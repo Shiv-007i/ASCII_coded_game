@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // What the curtain can recognise. Written to the alpha channel of the hidden image.
 export const ID = {
   SKY: 0, GROUND: 1, ROAD: 2, GRASS: 3, LEAF: 4, TRUNK: 5, WOOD: 6, ROOF: 7,
-  STONE: 8, LIGHT: 9, BODY: 10, SCARF: 11, STEEL: 12, MOTE: 13, SUN: 14, RIDGE: 15, WATER: 16, FISH: 17, WIND: 18,
+  STONE: 8, LIGHT: 9, BODY: 10, SCARF: 11, STEEL: 12, MOTE: 13, SUN: 14, RIDGE: 15, WATER: 16, FISH: 17,
 };
 
 // Collects small geometries and merges them into one, so a whole shrine is a single draw call.

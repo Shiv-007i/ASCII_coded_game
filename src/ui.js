@@ -24,7 +24,7 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-export function createUI({ onCurtain, onSize } = {}) {
+export function createUI({ onCurtain, onText, onSize } = {}) {
   const root = document.getElementById('ui');
   if (!root) throw new Error('Missing #ui container');
   root.replaceChildren();
@@ -89,6 +89,15 @@ export function createUI({ onCurtain, onSize } = {}) {
     sizeInput
   );
 
+  const textValue = el('span', { className: 'size-val' }, '60%');
+  const textInput = el('input', { id: 'kage-text', className: 'range', type: 'range', min: '0', max: '100', step: '5', value: '60' });
+  const textRow = el(
+    'div',
+    { className: 'row' },
+    el('label', { className: 'row-inline label', for: 'kage-text' }, el('span', {}, 'Text strength'), textValue),
+    textInput
+  );
+
   const fpsReadout = el('div', { className: 'fps', 'aria-hidden': 'true' }, '-- fps');
 
   const panel = el(
@@ -96,6 +105,7 @@ export function createUI({ onCurtain, onSize } = {}) {
     { id: 'kage-panel', className: 'panel', 'aria-label': 'KAGE controls' },
     el('h1', { className: 'panel-title' }, 'KAGE ', el('span', { lang: 'ja' }, '影')),
     curtainRow,
+    textRow,
     sizeRow,
     fpsReadout
   );
@@ -161,6 +171,12 @@ export function createUI({ onCurtain, onSize } = {}) {
     sizeValue.textContent = sizeInput.value;
     onSize?.(Number(sizeInput.value));
   });
+  textInput.addEventListener('input', () => {
+    textValue.textContent = `${textInput.value}%`;
+    onText?.(Number(textInput.value) / 100);
+  });
+  textInput.addEventListener('change', () => blurIfPointer(textInput));
+  textInput.addEventListener('pointerup', () => blurIfPointer(textInput));
   sizeInput.addEventListener('change', () => blurIfPointer(sizeInput));
   sizeInput.addEventListener('pointerup', () => blurIfPointer(sizeInput));
 
@@ -168,6 +184,10 @@ export function createUI({ onCurtain, onSize } = {}) {
     if (!state) return;
     if (state.curtain !== undefined) {
       applyCurtain(state.curtain);
+    }
+    if (state.text !== undefined) {
+      textInput.value = String(Math.round(state.text * 100));
+      textValue.textContent = `${textInput.value}%`;
     }
     if (state.size !== undefined) {
       sizeInput.value = String(state.size);

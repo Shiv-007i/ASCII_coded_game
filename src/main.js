@@ -13,14 +13,14 @@ import { createGround } from './world/ground.js';
 import { renderShadow } from './world/shadow.js';
 import { createPond } from './world/pond.js';
 import { createShrines } from './world/shrines.js';
-import { createMotes, createSky, createWindLines } from './world/sky.js';
+import { createMotes, createSky } from './world/sky.js';
 import { START } from './world/terrain.js';
 import { createTrees } from './world/trees.js';
 import { createVillage } from './world/village.js';
 
 const canvas = document.getElementById('view');
-const state = { curtain: true, size: 11 };
-const ui = createUI({ onCurtain: setCurtain, onSize: setSize });
+const state = { curtain: true, text: 0.6, size: 11 };
+const ui = createUI({ onCurtain: setCurtain, onText: (v) => { state.text = curtain.text = v; }, onSize: setSize });
 
 let renderer;
 try {
@@ -32,14 +32,15 @@ try {
 renderer.autoClear = true;
 
 // The curtain is made of letters, so the letters must exist first. If loading fails, system fonts take over.
-await Promise.allSettled([document.fonts.load(`700 16px ${FONT}`, 'Aa#'), document.fonts.load(`700 16px ${FONT}`, 'ニエロ井ミヨヲ彡三火日花魚∴≈')]);
+await Promise.allSettled([document.fonts.load(`700 16px ${FONT}`, 'Aa#')]);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 900);
 const curtain = new Curtain(renderer);
 const samurai = new Samurai(START.x, START.z);
 const shrines = createShrines(), village = createVillage(), pond = createPond(), trees = createTrees(), grass = createGrass();
-scene.add(createSky(), createGround(), grass.group, trees.group, pond.group, samurai.group, createMotes(), createWindLines());
+scene.add(createSky(), createGround(), grass.group, trees.group, pond.group, samurai.group, createMotes());
+curtain.overlay.add(samurai.arc);
 for (const { geometry } of [shrines, village]) {
   const mesh = new THREE.Mesh(geometry, surface);
   mesh.layers.enable(1);
@@ -96,7 +97,8 @@ function measure(real) {
   ui.setFps(Math.round(fps));
   slow = fps < 50 ? slow + 1 : 0;
   fast = fps > 57 ? fast + 1 : 0;
-  if (slow >= 3 && quality > 0.3) { quality -= 0.25; grass.setQuality(quality); slow = 0; drops++; }
+  if (slow >= 3 && curtain.sharp) { curtain.sharp = false; slow = 0; }
+  else if (slow >= 3 && quality > 0.3) { quality -= 0.25; grass.setQuality(quality); slow = 0; drops++; }
   // One bad moment is forgiven; a computer that keeps struggling is left alone.
   else if (fast >= 6 && quality < 1 && drops < 5) { quality += 0.25; grass.setQuality(quality); fast = 0; }
 }

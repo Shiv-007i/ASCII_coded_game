@@ -79,18 +79,38 @@ export function createGround() {
         vec2 uv = vP.xz / ${worldLit} + 0.5;
         vec4 m = texture2D(uMap, uv);
         float rd = m.g;
+        float density = m.b;
         float empty = m.a;
         float id = rd > 0.5 ? ${roadId} : ${groundId};
 
-        float nSlow = vnoise(vP.xz * 0.055);
-        float nMid = vnoise(vP.xz * 0.24 + 17.3);
-        float nMix = nSlow * 0.65 + nMid * 0.35;
+        float camDist = distance(vP, uEye);
+        float nearDetail = 1.0 - smoothstep(4.0, 18.0, camDist);
 
-        vec3 earth = vec3(0.085, 0.07, 0.035) * mix(0.76, 1.24, nMix);
-        earth += vec3(0.014, 0.008, -0.004) * (nMid - 0.5);
+        // Rotated coordinates avoid grid-aligned noise repetition across octaves.
+        vec2 pRot = vec2(vP.x * 0.8 - vP.z * 0.6, vP.x * 0.6 + vP.z * 0.8);
+        float nMacro = vnoise(vP.xz * 0.055);
+        float nMid = vnoise(pRot * 0.24 + 17.3);
+        float nFine = vnoise(vP.xz * 2.8 + 7.1) * 0.55 + vnoise(pRot * 7.5 + 23.4) * 0.45;
+        float nMicro = vnoise(pRot * 19.0 + 41.2);
 
-        float verge = smoothstep(0.0, 0.45, rd) * (1.0 - smoothstep(0.45, 0.9, rd));
-        earth *= 1.0 - 0.32 * verge;
+        // Soft dirt base with calm multi-scale soil variation.
+        vec3 dirt = vec3(0.095, 0.078, 0.044) * mix(0.84, 1.16, nMacro * 0.6 + nMid * 0.4);
+        dirt += vec3(0.012, 0.008, -0.002) * (nMid - 0.5);
+        dirt *= mix(1.0, 0.86 + 0.28 * nFine, 0.35 + 0.55 * nearDetail);
+        dirt *= 1.0 + (nMicro - 0.5) * 0.14 * nearDetail;
+
+        // Short-grass tint where density is high so gaps between blades read as green-gold turf.
+        float mossPatch = smoothstep(0.25, 0.78, vnoise(vP.xz * 0.065 + 4.1));
+        vec3 shortGrass = mix(vec3(0.072, 0.088, 0.030), vec3(0.135, 0.128, 0.046), mossPatch);
+        shortGrass *= mix(0.88, 1.12, nMacro * 0.45 + nFine * 0.55 * nearDetail);
+        shortGrass *= 1.0 + (nMicro - 0.5) * 0.16 * nearDetail;
+
+        float turfMask = smoothstep(0.12, 0.72, density) * (1.0 - smoothstep(0.05, 0.55, rd));
+        vec3 earth = mix(dirt, shortGrass, turfMask * 0.82);
+
+        // Worn road verge: trodden soil transition along the road borders.
+        float verge = smoothstep(0.02, 0.42, rd) * (1.0 - smoothstep(0.45, 0.92, rd));
+        earth = mix(earth, earth * 0.74 + vec3(0.018, 0.013, 0.006), verge * 0.75);
 
         // Symmetric cross-road asymmetry traces subtle parallel cart ruts along curves.
         float d = 1.2 / ${worldLit};
@@ -100,14 +120,47 @@ export function createGround() {
         float rutBand = smoothstep(0.16, 0.54, asym) * smoothstep(0.96, 0.56, asym);
         float rut = rutBand * smoothstep(0.72, 0.98, rd) * mix(0.45, 1.0, vnoise(vP.xz * 0.22 + 5.1));
 
-        float pebPatch = smoothstep(0.62, 0.80, vnoise(vP.xz * 0.38 + 31.7));
-        float peb = smoothstep(0.54, 0.78, vnoise(vP.xz * 6.5 + 4.2));
+        // Packed-earth road with worn edges and fine grit up close.
+        vec3 roadCol = vec3(0.34, 0.25, 0.16) * mix(0.88, 1.12, nMacro * 0.55 + nMid * 0.45);
+        roadCol *= 1.0 - 0.15 * rut;
+        roadCol *= 1.0 + (nFine - 0.5) * 0.14 * (0.35 + 0.65 * nearDetail) + (nMicro - 0.5) * 0.12 * nearDetail;
 
-        vec3 roadCol = vec3(0.42, 0.31, 0.2) * mix(0.88, 1.12, nSlow * 0.5 + nMid * 0.5);
-        roadCol *= 1.0 - 0.16 * rut;
-        roadCol = mix(roadCol, vec3(0.32, 0.27, 0.22), pebPatch * peb * 0.55);
+        float rdNoised = clamp(rd + (nMid - 0.5) * 0.15 + (nFine - 0.5) * 0.12 * nearDetail, 0.0, 1.0);
+        float roadMix = smoothstep(0.18, 0.80, rdNoised);
+        vec3 albedo = mix(earth, roadCol, roadMix);
 
-        vec3 albedo = mix(earth, roadCol, rd) * (.6 + .8 * vnoise(vP.xz * 3.1));
+        // Small stones along worn edges, dirt clearings, and sparse gravel patches.
+        vec2 stoneP = vP.xz * 3.1;
+        vec2 stoneCell = floor(stoneP);
+        vec2 stoneF = fract(stoneP);
+        float stonePatch = smoothstep(0.46, 0.78, vnoise(vP.xz * 0.36 + 31.7));
+        float stoneZone = clamp(verge * 0.95 + rd * 0.45 * stonePatch + (1.0 - turfMask) * 0.35 * stonePatch, 0.0, 1.0);
+        float stoneKeep = step(0.75, hash(stoneCell + 3.1)) * step(0.18, stoneZone);
+        vec2 stoneCenter = vec2(0.24 + 0.52 * hash(stoneCell + 1.3), 0.24 + 0.52 * hash(stoneCell + 7.9));
+        float stoneRad = 0.07 + 0.07 * hash(stoneCell + 11.4);
+        float stoneDist = length(stoneF - stoneCenter);
+        float stoneMask = stoneKeep * smoothstep(stoneRad, stoneRad * 0.52, stoneDist) * nearDetail;
+        vec3 stoneCol = mix(vec3(0.24, 0.21, 0.18), vec3(0.35, 0.30, 0.24), hash(stoneCell + 19.7));
+        albedo = mix(albedo, stoneCol, stoneMask * 0.82);
+
+        // Fallen leaves as sparse small warm specks fading cleanly with distance.
+        vec2 leafP = pRot * 4.2 + 5.3;
+        vec2 leafCell = floor(leafP);
+        vec2 leafF = fract(leafP);
+        float leafDrift = smoothstep(0.38, 0.82, vnoise(vP.xz * 0.11 + 29.3));
+        float leafKeep = step(0.87, hash(leafCell + 13.7)) * step(0.2, leafDrift);
+        vec2 leafCenter = vec2(0.22 + 0.56 * hash(leafCell + 2.7), 0.22 + 0.56 * hash(leafCell + 9.1));
+        float leafAng = hash(leafCell + 17.3) * 6.283;
+        float ca = cos(leafAng);
+        float sa = sin(leafAng);
+        vec2 dl = leafF - leafCenter;
+        dl = vec2(dl.x * ca - dl.y * sa, dl.x * sa + dl.y * ca);
+        dl.x *= 1.65;
+        float leafRad = 0.065 + 0.035 * hash(leafCell + 23.1);
+        float leafMask = leafKeep * smoothstep(leafRad, leafRad * 0.45, length(dl)) * nearDetail;
+        vec3 leafCol = mix(vec3(0.34, 0.14, 0.05), vec3(0.44, 0.27, 0.08), hash(leafCell + 5.1));
+        albedo = mix(albedo, leafCol, leafMask * 0.85);
+
         vec3 N = normalize(vN);
         vec3 c = shade(albedo, N, vP, 0.1, 0.0, 0.0);
         c = atmosphere(c, vP);

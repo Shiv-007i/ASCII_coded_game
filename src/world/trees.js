@@ -4,9 +4,7 @@ import { Kit, ID, rng, clamp, lerp, smooth } from '../kit.js';
 import { surface } from '../surface.js';
 import { height, pondDistance, roadDistance, n2, PLACES, START } from './terrain.js';
 
-const CORE_GEO = new THREE.IcosahedronGeometry(1, 1);
-
-function makeTaperedTube(points, rStart, rEnd, tubSeg = 6, radSeg = 5) {
+function makeTaperedTube(points, rStart, rEnd, tubSeg = 6, radSeg = 5, flare = 0, seedPhase = 0) {
   const curve = new THREE.CatmullRomCurve3(points);
   const count = tubSeg + 1;
   const positions = new Float32Array(count * radSeg * 3);
@@ -41,7 +39,8 @@ function makeTaperedTube(points, rStart, rEnd, tubSeg = 6, radSeg = 5) {
       v.crossVectors(tangents[i], u).normalize();
     }
 
-    const r = Math.max(lerp(rStart, rEnd, t), 0.055);
+    const r = Math.max(lerp(rStart, rEnd, t), 0.032);
+    const tFlare = flare > 0 ? Math.pow(Math.max(0, 1 - t / 0.24), 2.0) : 0;
     const p = pts[i];
     for (let j = 0; j < radSeg; j++) {
       const a = (j / radSeg) * Math.PI * 2;
@@ -51,10 +50,13 @@ function makeTaperedTube(points, rStart, rEnd, tubSeg = 6, radSeg = 5) {
         u.y * ca + v.y * sa,
         u.z * ca + v.z * sa
       ).normalize();
+      const lobe = 0.5 + 0.35 * Math.sin(a * 4 + seedPhase) + 0.20 * Math.cos(a * 3 - seedPhase * 1.3);
+      const rFinal = r * (1 + flare * tFlare * (0.45 + 0.75 * lobe));
+      const yDrop = tFlare > 0 ? -0.14 * tFlare * (0.4 + 0.6 * lobe) : 0;
       const idx = (i * radSeg + j) * 3;
-      positions[idx] = p.x + nrm.x * r;
-      positions[idx + 1] = p.y + nrm.y * r;
-      positions[idx + 2] = p.z + nrm.z * r;
+      positions[idx] = p.x + nrm.x * rFinal;
+      positions[idx + 1] = p.y + nrm.y * rFinal + yDrop;
+      positions[idx + 2] = p.z + nrm.z * rFinal;
       normals[idx] = nrm.x;
       normals[idx + 1] = nrm.y;
       normals[idx + 2] = nrm.z;
@@ -79,15 +81,53 @@ function makeTaperedTube(points, rStart, rEnd, tubSeg = 6, radSeg = 5) {
   return g;
 }
 
+function addRootFlares(kit, rand, baseR, barkCol, trunkSway, count = 4) {
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.6;
+    const reach = baseR * (2.0 + rand() * 0.9);
+    const startY = 0.24 + rand() * 0.18;
+    const midX = Math.cos(a) * reach * 0.52;
+    const midZ = Math.sin(a) * reach * 0.52;
+    const endX = Math.cos(a + (rand() - 0.5) * 0.3) * reach;
+    const endZ = Math.sin(a + (rand() - 0.5) * 0.3) * reach;
+    kit.add(makeTaperedTube([
+      new THREE.Vector3(Math.cos(a) * baseR * 0.35, startY, Math.sin(a) * baseR * 0.35),
+      new THREE.Vector3(midX, 0.08, midZ),
+      new THREE.Vector3(endX, -0.14, endZ),
+    ], baseR * 0.42, 0.038, 3, 4), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
+  }
+}
+
 function buildClusterGeometry(rx, ry, rz, cardCount, rand, droop = 0) {
   const positions = new Float32Array(cardCount * 6 * 3);
   const normals = new Float32Array(cardCount * 6 * 3);
   const euler = new THREE.Euler();
   const quat = new THREE.Quaternion();
   const cardN = new THREE.Vector3();
-  const vTmp = new THREE.Vector3();
   const up = new THREE.Vector3(0, 0, 1);
   const alignQ = new THREE.Quaternion();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  const fn1 = new THREE.Vector3();
+  const fn2 = new THREE.Vector3();
+  const n1 = new THREE.Vector3();
+  const n2 = new THREE.Vector3();
+
+  // Irregular sub-lobes break up spherical outlines and leave small natural gaps
+  const lobeCount = 4;
+  const lobes = [];
+  for (let l = 0; l < lobeCount; l++) {
+    const la = (l / lobeCount) * Math.PI * 2 + (rand() - 0.5) * 0.9;
+    const lr = 0.28 + rand() * 0.28;
+    lobes.push({
+      ox: Math.cos(la) * rx * lr,
+      oy: (rand() - 0.45) * ry * 0.42,
+      oz: Math.sin(la) * rz * lr,
+      sx: rx * (0.50 + rand() * 0.26),
+      sy: ry * (0.56 + rand() * 0.26),
+      sz: rz * (0.50 + rand() * 0.26),
+    });
+  }
 
   const corners = [
     new THREE.Vector3(),
@@ -97,33 +137,37 @@ function buildClusterGeometry(rx, ry, rz, cardCount, rand, droop = 0) {
   ];
 
   for (let i = 0; i < cardCount; i++) {
+    const lobe = lobes[i % lobeCount];
     const u = 1 - 2 * ((i + 0.5) / cardCount);
     const rXZ = Math.sqrt(Math.max(0, 1 - u * u));
-    const phi = i * 2.3999632297 + (rand() - 0.5) * 0.45;
+    const phi = i * 2.3999632297 + (rand() - 0.5) * 0.55;
     const dx = Math.cos(phi) * rXZ;
     const dz = Math.sin(phi) * rXZ;
-    const shell = 0.55 + Math.sqrt(rand()) * 0.55;
+    const shell = 0.28 + Math.pow(rand(), 0.65) * 0.78;
 
-    const cx = dx * rx * shell;
-    const cy = u * ry * shell - droop * (dx * dx + dz * dz);
-    const cz = dz * rz * shell;
+    const cx = lobe.ox + dx * lobe.sx * shell;
+    const cz = lobe.oz + dz * lobe.sz * shell;
+    const hDist2 = (cx * cx) / Math.max(rx * rx, 0.01) + (cz * cz) / Math.max(rz * rz, 0.01);
+    const cy = lobe.oy + u * lobe.sy * shell - droop * Math.min(hDist2, 1.3);
 
-    cardN.set(cx, cy + droop * 0.35, cz).normalize();
+    cardN.set(cx / Math.max(rx, 0.1), (cy + droop * 0.45) / Math.max(ry, 0.1) + 0.18, cz / Math.max(rz, 0.1)).normalize();
 
-    const len = 0.34 + rand() * 0.3;
-    const wid = len * (0.55 + rand() * 0.25);
+    const len = 0.16 + rand() * 0.16;
+    const wid = len * (0.62 + rand() * 0.28);
+    const fold = wid * (0.14 + rand() * 0.12);
 
     alignQ.setFromUnitVectors(up, cardN);
     euler.set(
-      (rand() - 0.5) * 1.35 + droop * 0.5 * (rXZ),
-      (rand() - 0.5) * 1.35,
+      (rand() - 0.5) * 1.45 + droop * 0.35 * rXZ,
+      (rand() - 0.5) * 1.45,
       rand() * Math.PI * 2
     );
     quat.setFromEuler(euler).premultiply(alignQ);
 
+    // Folded slightly along the central spine (corners 0 to 3)
     corners[0].set(0, len * 0.5, 0);
-    corners[1].set(-wid * 0.5, 0, 0);
-    corners[2].set(wid * 0.5, 0, 0);
+    corners[1].set(-wid * 0.5, 0, -fold);
+    corners[2].set(wid * 0.5, 0, -fold);
     corners[3].set(0, -len * 0.5, 0);
 
     for (let k = 0; k < 4; k++) {
@@ -133,17 +177,27 @@ function buildClusterGeometry(rx, ry, rz, cardCount, rand, droop = 0) {
       corners[k].z += cz;
     }
 
-    // Two triangles: (top, left, right) and (bottom, right, left)
-    const verts = [corners[0], corners[1], corners[2], corners[3], corners[2], corners[1]];
+    // Two triangles sharing the middle crease: (0, 1, 3) and (0, 3, 2)
+    e1.subVectors(corners[1], corners[0]);
+    e2.subVectors(corners[3], corners[0]);
+    fn1.crossVectors(e1, e2).normalize();
+    n1.copy(fn1).multiplyScalar(0.42).addScaledVector(cardN, 0.58).normalize();
+
+    e1.subVectors(corners[3], corners[0]);
+    e2.subVectors(corners[2], corners[0]);
+    fn2.crossVectors(e1, e2).normalize();
+    n2.copy(fn2).multiplyScalar(0.42).addScaledVector(cardN, 0.58).normalize();
+
+    const verts = [corners[0], corners[1], corners[3], corners[0], corners[3], corners[2]];
+    const vNorms = [n1, n1, n1, n2, n2, n2];
     const base = i * 18;
     for (let k = 0; k < 6; k++) {
-      vTmp.copy(verts[k]);
-      positions[base + k * 3] = vTmp.x;
-      positions[base + k * 3 + 1] = vTmp.y;
-      positions[base + k * 3 + 2] = vTmp.z;
-      normals[base + k * 3] = cardN.x;
-      normals[base + k * 3 + 1] = cardN.y;
-      normals[base + k * 3 + 2] = cardN.z;
+      positions[base + k * 3] = verts[k].x;
+      positions[base + k * 3 + 1] = verts[k].y;
+      positions[base + k * 3 + 2] = verts[k].z;
+      normals[base + k * 3] = vNorms[k].x;
+      normals[base + k * 3 + 1] = vNorms[k].y;
+      normals[base + k * 3 + 2] = vNorms[k].z;
     }
   }
 
@@ -153,19 +207,28 @@ function buildClusterGeometry(rx, ry, rz, cardCount, rand, droop = 0) {
   return g;
 }
 
-function addLeafCluster(kit, { cx, cy, cz, rx, ry, rz, cards, rand, baseColor, altColor, treeH, maxR, droop = 0 }) {
-  const geo = buildClusterGeometry(rx, ry, rz, Math.round(cards * 2.1), rand, droop);
+function addLeafCluster(kit, { cx, cy, cz, rx, ry, rz, cards, rand, baseColor, altColor, warmColor, treeH, maxR, droop = 0 }) {
+  const geo = buildClusterGeometry(rx, ry, rz, cards, rand, droop);
   const cBase = new THREE.Color(baseColor);
   const cAlt = altColor ? new THREE.Color(altColor) : cBase;
-  const cDark = cBase.clone().multiplyScalar(0.55);
-  const cLight = cAlt.clone().multiplyScalar(1.08);
+  const cWarm = new THREE.Color(warmColor || altColor || baseColor);
   const clusterMix = rand();
 
   const colorFn = (x, y, z) => {
-    const h = smooth(cy - ry * 1.05 - droop * 0.5, cy + ry * 0.95, y);
-    const mottling = 0.5 + 0.5 * Math.sin(x * 1.7 + z * 1.3 + clusterMix * 6.28);
-    const mid = cBase.clone().lerp(cAlt, clamp(clusterMix * 0.65 + mottling * 0.35));
-    return cDark.clone().lerp(mid, smooth(0, 0.72, h)).lerp(cLight, smooth(0.7, 1, h) * 0.4);
+    const dx = (x - cx) / Math.max(rx, 0.1);
+    const dy = (y - cy + droop * 0.25) / Math.max(ry, 0.1);
+    const dz = (z - cz) / Math.max(rz, 0.1);
+    const rClump = Math.hypot(dx, dy, dz);
+    const depthOcc = smooth(0.16, 0.90, rClump);
+    const localH = smooth(-0.95, 0.85, dy);
+    const treeH01 = clamp(y / treeH, 0, 1);
+
+    const occ = lerp(0.28, 1.0, depthOcc * 0.68 + localH * 0.32) * lerp(0.74, 1.0, treeH01);
+    const mottling = 0.5 + 0.5 * Math.sin(x * 1.9 + z * 1.5 + clusterMix * 6.283);
+    const mid = cBase.clone().lerp(cAlt, clamp(clusterMix * 0.6 + mottling * 0.4, 0, 1));
+    const outerTop = smooth(0.52, 1.0, rClump) * smooth(0.15, 0.90, localH) * (0.52 + 0.48 * treeH01);
+
+    return mid.multiplyScalar(occ).lerp(cWarm, outerTop * 0.55);
   };
 
   const swayFn = (x, y, z) => {
@@ -175,30 +238,28 @@ function addLeafCluster(kit, { cx, cy, cz, rx, ry, rz, cards, rand, baseColor, a
   };
 
   kit.add(geo, { id: ID.LEAF, color: colorFn, sway: swayFn, pos: [cx, cy, cz] });
-  kit.add(CORE_GEO, {
-    id: ID.LEAF,
-    color: colorFn,
-    sway: swayFn,
-    pos: [cx, cy - droop * 0.25, cz],
-    scale: [rx * 0.58, ry * 0.58, rz * 0.58],
-  });
 }
 
-function trunkColor(hex, variation = 0.08) {
+function trunkColor(hex, baseHex = '#241b15', variation = 0.14) {
   const base = new THREE.Color(hex);
+  const darkBase = new THREE.Color(baseHex);
   return (x, y, z) => {
-    const k = 1 - variation + variation * (0.5 + 0.5 * Math.sin(y * 1.9 + x * 2.3 - z * 1.7));
-    return base.clone().multiplyScalar(k);
+    const grain = 0.5 + 0.5 * Math.sin(x * 15.0 + z * 13.0 + Math.sin(y * 2.1) * 1.4);
+    const streak = 0.5 + 0.5 * Math.cos(x * 9.0 - z * 11.0 + y * 0.9);
+    const hShade = lerp(0.70, 1.12, smooth(0.0, 4.5, y));
+    const col = base.clone().lerp(darkBase, smooth(0.95, 0.0, y) * 0.5);
+    const k = hShade * (1 - variation + variation * 1.6 * (grain * 0.65 + streak * 0.35));
+    return col.multiplyScalar(k);
   };
 }
 
 function buildPineVariant(seed, leanX, leanZ, heightTarget, padSpecs) {
   const rand = rng(seed);
   const kit = new Kit();
-  const barkCol = trunkColor('#3a2a22', 0.12);
+  const barkCol = trunkColor('#453227', '#261c16', 0.14);
   const trunkSway = (x, y, z) => clamp((y / heightTarget) * 0.05 + (Math.hypot(x, z) / 4.5) * 0.03, 0, 0.07);
 
-  // Curving, leaning trunk
+  // Curving, leaning trunk with flared irregular roots
   const trunkPts = [
     new THREE.Vector3(0, 0, 0),
     new THREE.Vector3(leanX * 0.35, heightTarget * 0.28, leanZ * 0.25),
@@ -206,7 +267,8 @@ function buildPineVariant(seed, leanX, leanZ, heightTarget, padSpecs) {
     new THREE.Vector3(leanX * 0.62, heightTarget * 0.82, leanZ * 0.95),
     new THREE.Vector3(leanX * 0.92, heightTarget * 0.95, leanZ * 0.88),
   ];
-  kit.add(makeTaperedTube(trunkPts, 0.34, 0.08, 8, 6), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
+  kit.add(makeTaperedTube(trunkPts, 0.34, 0.07, 9, 6, 0.38, seed * 0.13), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
+  addRootFlares(kit, rand, 0.34, barkCol, trunkSway, 4);
 
   const curve = new THREE.CatmullRomCurve3(trunkPts);
   let maxR = 2.2;
@@ -216,17 +278,26 @@ function buildPineVariant(seed, leanX, leanZ, heightTarget, padSpecs) {
     const anchor = curve.getPoint(p.t);
     const mid = new THREE.Vector3(
       lerp(anchor.x, p.x, 0.52) + (rand() - 0.5) * 0.25,
-      lerp(anchor.y, p.y, 0.42) - 0.15,
+      lerp(anchor.y, p.y, 0.42) - 0.18,
       lerp(anchor.z, p.z, 0.52) + (rand() - 0.5) * 0.25
     );
-    const end = new THREE.Vector3(p.x, p.y - p.ry * 0.15, p.z);
-    kit.add(makeTaperedTube([anchor, mid, end], p.r0, 0.06, 5, 5), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
+    const end = new THREE.Vector3(p.x, p.y - p.ry * 0.28, p.z);
+    kit.add(makeTaperedTube([anchor, mid, end], p.r0, 0.048, 5, 5), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
+
+    // Exposed secondary twig fork visible below/beside the pad
+    const forkA = Math.atan2(p.z - anchor.z, p.x - anchor.x) + (rand() < 0.5 ? 0.65 : -0.65);
+    const forkTip = new THREE.Vector3(
+      mid.x + Math.cos(forkA) * p.rx * 0.72,
+      p.y - p.ry * 0.15,
+      mid.z + Math.sin(forkA) * p.rz * 0.72
+    );
+    kit.add(makeTaperedTube([mid, lerpVec(mid, forkTip, 0.55), forkTip], p.r0 * 0.55, 0.035, 3, 4), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
 
     addLeafCluster(kit, {
       cx: p.x, cy: p.y, cz: p.z,
       rx: p.rx, ry: p.ry, rz: p.rz,
       cards: p.cards, rand,
-      baseColor: '#3f4d2b', altColor: '#4c5b34',
+      baseColor: '#364724', altColor: '#475b30', warmColor: '#67783b',
       treeH: heightTarget, maxR,
     });
   }
@@ -234,30 +305,43 @@ function buildPineVariant(seed, leanX, leanZ, heightTarget, padSpecs) {
   return kit.build();
 }
 
-function buildMapleVariant(seed, heightTarget, clusterSpecs) {
+function lerpVec(a, b, t) {
+  return new THREE.Vector3(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t));
+}
+
+function buildMapleVariant(seed, heightTarget, palette, clusterSpecs) {
   const rand = rng(seed);
   const kit = new Kit();
-  const barkCol = trunkColor('#3a2a22', 0.1);
+  const barkCol = trunkColor('#43342c', '#251c17', 0.13);
   const trunkSway = (x, y, z) => clamp((y / heightTarget) * 0.05 + (Math.hypot(x, z) / 3.5) * 0.03, 0, 0.07);
 
-  // Short trunk splitting into forks
-  const forkY = heightTarget * 0.3;
+  // Short trunk with flared roots splitting into visible forks
+  const forkY = heightTarget * 0.29;
   kit.add(makeTaperedTube([
     new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3((rand() - 0.5) * 0.15, forkY * 0.5, (rand() - 0.5) * 0.15),
+    new THREE.Vector3((rand() - 0.5) * 0.16, forkY * 0.5, (rand() - 0.5) * 0.16),
     new THREE.Vector3(0, forkY, 0),
-  ], 0.28, 0.17, 4, 6), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
+  ], 0.28, 0.17, 5, 6, 0.36, seed * 0.17), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
+  addRootFlares(kit, rand, 0.28, barkCol, trunkSway, 4);
 
   const forkBase = new THREE.Vector3(0, forkY - 0.08, 0);
   let maxR = 2.0;
   for (const c of clusterSpecs) maxR = Math.max(maxR, Math.hypot(c.x, c.z) + c.rx);
 
-  // Real forked branches reaching into crown clusters
+  // Forked boughs and secondary limbs visible in the gaps between clumps
   const boughs = clusterSpecs.filter((c) => c.branch);
   for (const b of boughs) {
-    const mid = new THREE.Vector3(b.x * 0.48, lerp(forkY, b.y, 0.45), b.z * 0.48);
-    const tip = new THREE.Vector3(b.x * 0.9, b.y - 0.15, b.z * 0.9);
-    kit.add(makeTaperedTube([forkBase, mid, tip], 0.13, 0.06, 4, 5), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
+    const mid = new THREE.Vector3(b.x * 0.46, lerp(forkY, b.y, 0.42), b.z * 0.46);
+    const tip = new THREE.Vector3(b.x * 0.90, b.y - b.ry * 0.25, b.z * 0.90);
+    kit.add(makeTaperedTube([forkBase, mid, tip], 0.13, 0.048, 4, 5), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
+  }
+  for (const c of clusterSpecs) {
+    if (c.branch) continue;
+    const parent = boughs.reduce((best, b) =>
+      Math.hypot(b.x - c.x, b.z - c.z) < Math.hypot(best.x - c.x, best.z - c.z) ? b : best, boughs[0]);
+    const start = new THREE.Vector3(parent.x * 0.62, lerp(forkY, parent.y, 0.65), parent.z * 0.62);
+    const tip = new THREE.Vector3(c.x * 0.88, c.y - c.ry * 0.22, c.z * 0.88);
+    kit.add(makeTaperedTube([start, lerpVec(start, tip, 0.5), tip], 0.075, 0.036, 3, 4), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
   }
 
   for (const c of clusterSpecs) {
@@ -265,7 +349,7 @@ function buildMapleVariant(seed, heightTarget, clusterSpecs) {
       cx: c.x, cy: c.y, cz: c.z,
       rx: c.rx, ry: c.ry, rz: c.rz,
       cards: c.cards, rand,
-      baseColor: '#a5622b', altColor: '#c08a3c',
+      baseColor: palette.base, altColor: palette.alt, warmColor: palette.warm,
       treeH: heightTarget, maxR,
     });
   }
@@ -276,7 +360,7 @@ function buildMapleVariant(seed, heightTarget, clusterSpecs) {
 function buildCedarVariant(seed, heightTarget, tierCount, cardsPerTier) {
   const rand = rng(seed);
   const kit = new Kit();
-  const barkCol = trunkColor('#3a2a22', 0.09);
+  const barkCol = trunkColor('#3e2c22', '#221812', 0.14);
   const trunkSway = (x, y, z) => clamp((y / heightTarget) * 0.04, 0, 0.05);
 
   const trunkPts = [
@@ -285,32 +369,33 @@ function buildCedarVariant(seed, heightTarget, tierCount, cardsPerTier) {
     new THREE.Vector3((rand() - 0.5) * 0.15, heightTarget * 0.7, (rand() - 0.5) * 0.15),
     new THREE.Vector3(0, heightTarget * 0.97, 0),
   ];
-  kit.add(makeTaperedTube(trunkPts, 0.36, 0.07, 9, 6), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
+  kit.add(makeTaperedTube(trunkPts, 0.36, 0.06, 10, 6, 0.40, seed * 0.19), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
+  addRootFlares(kit, rand, 0.36, barkCol, trunkSway, 4);
 
-  const startY = heightTarget * 0.32;
+  const startY = heightTarget * 0.30;
   const maxR = 2.1;
 
   for (let i = 0; i < tierCount; i++) {
     const f = i / Math.max(1, tierCount - 1);
     const y = lerp(startY, heightTarget * 0.95, f);
-    const radius = lerp(1.85, 0.58, Math.pow(f, 0.85));
-    const ry = lerp(0.75, 0.48, f);
+    const radius = lerp(1.85, 0.56, Math.pow(f, 0.85));
+    const ry = lerp(0.68, 0.44, f);
     const ang = i * 2.1 + rand() * 0.5;
     const offR = f < 0.85 ? 0.25 : 0.05;
     const cx = Math.cos(ang) * offR;
     const cz = Math.sin(ang) * offR;
 
-    // Drooping short branches inside the lower/mid tiers
-    if (i < tierCount - 1 && i % 2 === 0) {
+    // Drooping branches visible between tiers
+    if (i < tierCount - 1) {
       for (let b = 0; b < 2; b++) {
-        const ba = ang + b * Math.PI + (rand() - 0.5) * 0.5;
-        const bx = Math.cos(ba) * radius * 0.72;
-        const bz = Math.sin(ba) * radius * 0.72;
+        const ba = ang + b * Math.PI + (rand() - 0.5) * 0.55;
+        const bx = Math.cos(ba) * radius * 0.76;
+        const bz = Math.sin(ba) * radius * 0.76;
         kit.add(makeTaperedTube([
-          new THREE.Vector3(0, y + 0.1, 0),
-          new THREE.Vector3(bx * 0.55, y - 0.08, bz * 0.55),
-          new THREE.Vector3(bx, y - 0.28, bz),
-        ], 0.08, 0.055, 3, 5), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
+          new THREE.Vector3(0, y + 0.08, 0),
+          new THREE.Vector3(bx * 0.55, y - 0.10, bz * 0.55),
+          new THREE.Vector3(bx, y - 0.34, bz),
+        ], 0.085, 0.038, 3, 4), { id: ID.TRUNK, color: barkCol, sway: trunkSway });
       }
     }
 
@@ -318,7 +403,7 @@ function buildCedarVariant(seed, heightTarget, tierCount, cardsPerTier) {
       cx, cy: y, cz,
       rx: radius, ry, rz: radius * (0.9 + rand() * 0.2),
       cards: cardsPerTier, rand,
-      baseColor: '#353d22', altColor: '#3f4929',
+      baseColor: '#2c371d', altColor: '#3a4726', warmColor: '#546333',
       treeH: heightTarget, maxR, droop: lerp(0.42, 0.14, f),
     });
   }
@@ -329,51 +414,51 @@ function buildCedarVariant(seed, heightTarget, tierCount, cardsPerTier) {
 function createTreeGeometries() {
   // 2 old Japanese pines (6 to 9 m)
   const pine1 = buildPineVariant(101, 1.35, -0.55, 7.4, [
-    { t: 0.45, x: -1.65, y: 3.7, z: 0.85, rx: 1.55, ry: 0.52, rz: 1.35, r0: 0.12, cards: 75 },
-    { t: 0.58, x: 2.15, y: 4.5, z: -0.95, rx: 1.75, ry: 0.56, rz: 1.45, r0: 0.13, cards: 82 },
-    { t: 0.70, x: -0.85, y: 5.5, z: -1.85, rx: 1.45, ry: 0.50, rz: 1.35, r0: 0.11, cards: 72 },
-    { t: 0.82, x: 1.85, y: 6.2, z: 1.15, rx: 1.50, ry: 0.48, rz: 1.25, r0: 0.10, cards: 72 },
-    { t: 0.92, x: -1.15, y: 6.9, z: 0.45, rx: 1.35, ry: 0.46, rz: 1.20, r0: 0.09, cards: 68 },
-    { t: 0.99, x: 1.15, y: 7.5, z: -0.45, rx: 1.60, ry: 0.50, rz: 1.40, r0: 0.08, cards: 78 },
+    { t: 0.45, x: -1.65, y: 3.7, z: 0.85, rx: 1.48, ry: 0.44, rz: 1.28, r0: 0.12, cards: 320 },
+    { t: 0.58, x: 2.15, y: 4.5, z: -0.95, rx: 1.65, ry: 0.48, rz: 1.38, r0: 0.13, cards: 350 },
+    { t: 0.70, x: -0.85, y: 5.5, z: -1.85, rx: 1.38, ry: 0.42, rz: 1.28, r0: 0.11, cards: 300 },
+    { t: 0.82, x: 1.85, y: 6.2, z: 1.15, rx: 1.42, ry: 0.42, rz: 1.20, r0: 0.10, cards: 300 },
+    { t: 0.92, x: -1.15, y: 6.9, z: 0.45, rx: 1.28, ry: 0.40, rz: 1.15, r0: 0.09, cards: 280 },
+    { t: 0.99, x: 1.15, y: 7.5, z: -0.45, rx: 1.52, ry: 0.44, rz: 1.32, r0: 0.08, cards: 330 },
   ]);
 
   const pine2 = buildPineVariant(202, -1.6, 0.7, 8.6, [
-    { t: 0.42, x: 1.75, y: 4.0, z: -0.95, rx: 1.65, ry: 0.54, rz: 1.40, r0: 0.12, cards: 75 },
-    { t: 0.54, x: -2.25, y: 4.9, z: 1.25, rx: 1.85, ry: 0.58, rz: 1.50, r0: 0.13, cards: 80 },
-    { t: 0.65, x: 0.65, y: 5.8, z: 1.95, rx: 1.50, ry: 0.50, rz: 1.35, r0: 0.11, cards: 70 },
-    { t: 0.75, x: -2.45, y: 6.6, z: -0.75, rx: 1.60, ry: 0.50, rz: 1.40, r0: 0.10, cards: 72 },
-    { t: 0.85, x: 0.95, y: 7.4, z: -1.55, rx: 1.40, ry: 0.46, rz: 1.25, r0: 0.09, cards: 68 },
-    { t: 0.93, x: -1.85, y: 8.1, z: 0.95, rx: 1.45, ry: 0.46, rz: 1.30, r0: 0.08, cards: 68 },
-    { t: 0.99, x: -1.35, y: 8.7, z: 0.45, rx: 1.65, ry: 0.52, rz: 1.45, r0: 0.07, cards: 76 },
+    { t: 0.42, x: 1.75, y: 4.0, z: -0.95, rx: 1.55, ry: 0.46, rz: 1.32, r0: 0.12, cards: 285 },
+    { t: 0.54, x: -2.25, y: 4.9, z: 1.25, rx: 1.72, ry: 0.48, rz: 1.42, r0: 0.13, cards: 310 },
+    { t: 0.65, x: 0.65, y: 5.8, z: 1.95, rx: 1.42, ry: 0.42, rz: 1.28, r0: 0.11, cards: 265 },
+    { t: 0.75, x: -2.45, y: 6.6, z: -0.75, rx: 1.52, ry: 0.44, rz: 1.32, r0: 0.10, cards: 275 },
+    { t: 0.85, x: 0.95, y: 7.4, z: -1.55, rx: 1.32, ry: 0.40, rz: 1.20, r0: 0.09, cards: 260 },
+    { t: 0.93, x: -1.85, y: 8.1, z: 0.95, rx: 1.38, ry: 0.40, rz: 1.24, r0: 0.08, cards: 260 },
+    { t: 0.99, x: -1.35, y: 8.7, z: 0.45, rx: 1.55, ry: 0.44, rz: 1.36, r0: 0.07, cards: 295 },
   ]);
 
-  // 2 round maples or cherries (5 to 6 m, wide crown)
-  const maple1 = buildMapleVariant(303, 5.4, [
-    { x: -1.45, y: 3.1, z: 0.85, rx: 1.35, ry: 0.95, rz: 1.25, cards: 72, branch: true },
-    { x: 1.55, y: 3.3, z: 0.65, rx: 1.40, ry: 0.95, rz: 1.30, cards: 72, branch: true },
-    { x: -0.85, y: 3.5, z: -1.40, rx: 1.30, ry: 0.90, rz: 1.30, cards: 68, branch: true },
-    { x: 1.10, y: 3.7, z: -1.15, rx: 1.25, ry: 0.90, rz: 1.20, cards: 68, branch: true },
-    { x: -1.05, y: 4.3, z: -0.15, rx: 1.25, ry: 0.88, rz: 1.25, cards: 68, branch: false },
-    { x: 0.95, y: 4.4, z: 0.25, rx: 1.25, ry: 0.88, rz: 1.20, cards: 68, branch: false },
-    { x: -0.10, y: 4.2, z: 1.25, rx: 1.20, ry: 0.85, rz: 1.15, cards: 65, branch: false },
-    { x: 0.05, y: 4.9, z: -0.15, rx: 1.35, ry: 0.92, rz: 1.30, cards: 74, branch: false },
+  // 2 autumn maples (5 to 6 m, wide crown, deep red-orange clearly more orange than pure red scarf)
+  const maple1 = buildMapleVariant(303, 5.4, { base: '#c64812', alt: '#df6b1a', warm: '#f0922a' }, [
+    { x: -1.52, y: 3.05, z: 0.88, rx: 1.18, ry: 0.74, rz: 1.12, cards: 245, branch: true },
+    { x: 1.60, y: 3.25, z: 0.68, rx: 1.22, ry: 0.74, rz: 1.16, cards: 245, branch: true },
+    { x: -0.88, y: 3.50, z: -1.45, rx: 1.14, ry: 0.72, rz: 1.14, cards: 235, branch: true },
+    { x: 1.15, y: 3.68, z: -1.18, rx: 1.12, ry: 0.72, rz: 1.08, cards: 235, branch: true },
+    { x: -1.10, y: 4.32, z: -0.15, rx: 1.10, ry: 0.70, rz: 1.10, cards: 230, branch: false },
+    { x: 0.98, y: 4.44, z: 0.25, rx: 1.10, ry: 0.70, rz: 1.08, cards: 230, branch: false },
+    { x: -0.12, y: 4.18, z: 1.28, rx: 1.08, ry: 0.68, rz: 1.05, cards: 225, branch: false },
+    { x: 0.06, y: 4.92, z: -0.15, rx: 1.22, ry: 0.74, rz: 1.18, cards: 255, branch: false },
   ]);
 
-  const maple2 = buildMapleVariant(404, 5.8, [
-    { x: -1.65, y: 3.2, z: -0.45, rx: 1.35, ry: 0.92, rz: 1.30, cards: 64, branch: true },
-    { x: 1.60, y: 3.4, z: 0.85, rx: 1.35, ry: 0.92, rz: 1.25, cards: 64, branch: true },
-    { x: 0.15, y: 3.3, z: 1.55, rx: 1.30, ry: 0.90, rz: 1.25, cards: 62, branch: true },
-    { x: -0.45, y: 3.6, z: -1.55, rx: 1.30, ry: 0.90, rz: 1.25, cards: 62, branch: true },
-    { x: 1.25, y: 4.1, z: -0.85, rx: 1.20, ry: 0.85, rz: 1.20, cards: 62, branch: false },
-    { x: -1.15, y: 4.3, z: 0.95, rx: 1.25, ry: 0.85, rz: 1.20, cards: 62, branch: false },
-    { x: 0.55, y: 4.7, z: 0.65, rx: 1.20, ry: 0.85, rz: 1.15, cards: 62, branch: false },
-    { x: -0.65, y: 4.8, z: -0.45, rx: 1.20, ry: 0.85, rz: 1.15, cards: 62, branch: false },
-    { x: 0.10, y: 5.3, z: 0.05, rx: 1.25, ry: 0.88, rz: 1.25, cards: 66, branch: false },
+  const maple2 = buildMapleVariant(404, 5.8, { base: '#cf5314', alt: '#e4791e', warm: '#f39c30' }, [
+    { x: -1.70, y: 3.15, z: -0.45, rx: 1.16, ry: 0.72, rz: 1.12, cards: 215, branch: true },
+    { x: 1.65, y: 3.38, z: 0.88, rx: 1.18, ry: 0.72, rz: 1.10, cards: 215, branch: true },
+    { x: 0.16, y: 3.28, z: 1.60, rx: 1.14, ry: 0.70, rz: 1.10, cards: 210, branch: true },
+    { x: -0.45, y: 3.58, z: -1.60, rx: 1.14, ry: 0.70, rz: 1.10, cards: 210, branch: true },
+    { x: 1.28, y: 4.14, z: -0.88, rx: 1.08, ry: 0.68, rz: 1.08, cards: 205, branch: false },
+    { x: -1.18, y: 4.32, z: 0.98, rx: 1.10, ry: 0.68, rz: 1.08, cards: 205, branch: false },
+    { x: 0.56, y: 4.72, z: 0.66, rx: 1.06, ry: 0.68, rz: 1.04, cards: 205, branch: false },
+    { x: -0.68, y: 4.82, z: -0.46, rx: 1.06, ry: 0.68, rz: 1.04, cards: 205, branch: false },
+    { x: 0.10, y: 5.32, z: 0.05, rx: 1.14, ry: 0.72, rz: 1.14, cards: 225, branch: false },
   ]);
 
   // 2 tall narrow cedars (11 to 15 m)
-  const cedar1 = buildCedarVariant(505, 11.8, 9, 64);
-  const cedar2 = buildCedarVariant(606, 14.2, 10, 60);
+  const cedar1 = buildCedarVariant(505, 11.8, 9, 230);
+  const cedar2 = buildCedarVariant(606, 14.2, 10, 205);
 
   return [pine1, pine2, maple1, maple2, cedar1, cedar2];
 }

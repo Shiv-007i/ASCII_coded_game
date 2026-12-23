@@ -14,16 +14,17 @@ function buildClumpGeometry({ gridN, spacing, blades, segments, baseWidth, seed 
 
   for (let b = 0; b < blades; b++) {
     const baseAngle = (b / blades) * Math.PI * 2 + (rand() - 0.5) * 0.65;
-    const radius = 0.05 + rand() * 0.24;
+    const radius = 0.04 + rand() * 0.22;
     const rootX = Math.cos(baseAngle) * radius;
     const rootZ = Math.sin(baseAngle) * radius;
-    const theta = baseAngle + (rand() - 0.5) * 0.5;
-    const heightMult = 0.82 + rand() * 0.36;
-    const lean = 0.18 + rand() * 0.22;
+    const theta = baseAngle + (rand() - 0.5) * 0.55;
+    // Negative heightMult marks blade 0 as a potential seed-head stem without extra attributes.
+    const heightMult = (0.86 + rand() * 0.28) * (b === 0 ? -1 : 1);
+    const lean = 0.14 + rand() * 0.18;
 
     for (let s = 0; s < segments; s++) {
       const t = s / segments;
-      const taper = 1.0 - Math.pow(t, 1.35) * 0.78;
+      const taper = 1.0 - Math.pow(t, 1.55) * 0.82;
       const hw = halfBase * taper;
 
       positions.push(rootX, t, rootZ);
@@ -112,9 +113,13 @@ function createGrassMaterial({ tileSize, isFar }) {
       }
       float pushLen = length(push);
       if (pushLen > 1.0) push /= pushLen;
-      dispXZ += push * (H * 0.82 * t * t);
+      bendVec1 += push * 0.55;
+      bendVec2 += push * 1.25;
     `;
-  const flattenCode = isFar ? '' : 'y *= 1.0 - 0.76 * flatAmt * smoothstep(0.0, 0.8, t);';
+  const flattenCode = isFar ? '' : 'spine.y *= 1.0 - 0.42 * flatAmt * smoothstep(0.0, 0.8, t);';
+  const seedStemCode = isFar
+    ? 'float isSeedStem = 0.0;'
+    : 'float isSeedStem = (aBlade.z < 0.0 && fract(aInst.w * 37.13) > 0.945 && roadNear < 0.15) ? 1.0 : 0.0;';
 
   return new THREE.ShaderMaterial({
     uniforms: U,
@@ -124,7 +129,7 @@ function createGrassMaterial({ tileSize, isFar }) {
       ${trailUniform}
       attribute vec4 aInst, aBlade;
       varying vec3 vP, vN;
-      varying float vT, vGust, vRand;
+      varying float vT, vGust, vRand, vBow, vSeed;
 
       void main() {
         vec2 rel = mod(aInst.xy - uHero.xz + ${halfLit}, ${tileLit}) - ${halfLit};
@@ -143,8 +148,28 @@ function createGrassMaterial({ tileSize, isFar }) {
           return;
         }
 
-        float meadow = smoothstep(0.2, 0.82, vnoise(clumpXZ * 0.045) * 0.7 + vnoise(clumpXZ * 0.14 + 5.7) * 0.3);
-        float H = mix(0.42, 0.95, meadow * 0.82 + aInst.w * 0.18) * aBlade.z * ${heightScale} * distScale;
+        // Check road proximity within 1.2 m around the clump to keep roadside grass below 0.6 m.
+        float roadOff = 1.2 / ${worldLit};
+        float roadNear = max(
+          m.g,
+          max(
+            max(texture2D(uMap, mapUV + vec2(roadOff, 0.0)).g, texture2D(uMap, mapUV - vec2(roadOff, 0.0)).g),
+            max(texture2D(uMap, mapUV + vec2(0.0, roadOff)).g, texture2D(uMap, mapUV - vec2(0.0, roadOff)).g)
+          )
+        );
+
+        float meadow = smoothstep(0.18, 0.84, vnoise(clumpXZ * 0.045) * 0.68 + vnoise(clumpXZ * 0.14 + 5.7) * 0.32);
+        float heightMult = abs(aBlade.z);
+        float H = mix(0.56, 1.12, meadow * 0.80 + aInst.w * 0.20) * heightMult;
+        H = mix(H, min(H, 0.56), smoothstep(0.03, 0.40, roadNear));
+
+        ${seedStemCode}
+        float lean = aBlade.w;
+        if (isSeedStem > 0.5) {
+          H *= 1.32 + 0.16 * fract(aInst.z * 19.7);
+          lean *= 0.45;
+        }
+        H *= ${heightScale} * distScale;
 
         float t = position.y;
         float theta = aBlade.y;
@@ -153,15 +178,46 @@ function createGrassMaterial({ tileSize, isFar }) {
 
         vec2 bladeRootXZ = clumpXZ + position.xz;
 
+        vec2 windDir = normalize(vec2(0.83, 0.55));
         float g = gust(clumpXZ);
-        float windBend = min(g * H * H * 0.6, 0.55 * H) * (t * t);
-        float sway = sin(uTime * 1.35 + clumpXZ.x * 0.7 + clumpXZ.y * 0.5 + theta) * 0.035 * (0.35 + g * 0.65);
+        float gClamped = clamp(g, 0.0, 1.0);
+        float strongGust = smoothstep(0.45, 0.95, gClamped);
 
-        vec2 dispXZ = leanDir * (aBlade.w * H * t * t) + vec2(0.83, 0.55) * (windBend + sway * t * t);
+        float clumpPhase = aInst.w * 1.35;
+        float ripplePhase = dot(clumpXZ, windDir) * 0.9 - uTime * 3.2 + clumpPhase;
+        float ripple1 = sin(ripplePhase);
+        float ripple2 = sin(ripplePhase - 0.9);
+        float rippleAmp = mix(0.025, 0.24, gClamped);
+
+        float flutter = sin(uTime * 6.2 + theta * 3.1 + clumpXZ.x * 2.1 + clumpXZ.y * 1.7) * 0.07 * strongGust;
+        vec2 flutterLat = vec2(-windDir.y, windDir.x) * (cos(uTime * 5.4 + theta * 2.7 + clumpXZ.x * 1.9) * 0.045 * strongGust);
+
+        // Gust bows the field from ~12 deg in calm up to ~60 deg at full gust.
+        float baseWindAng = mix(0.21, 1.05, gClamped);
+        vec2 restVec = leanDir * (lean * mix(0.85, 0.32, gClamped));
+
+        vec2 bendVec1 = windDir * (0.28 * baseWindAng + rippleAmp * 0.55 * ripple1) + restVec * 0.35;
+        vec2 bendVec2 = windDir * (baseWindAng + rippleAmp * ripple2 + flutter) + restVec + flutterLat;
         ${trailCode}
 
-        float horiz = length(dispXZ);
-        float y = max(0.015 * t, H * t - 0.45 * horiz * horiz / max(H, 0.1));
+        float ang1 = min(length(bendVec1), 1.32);
+        float ang2 = min(length(bendVec2), 1.46);
+        vec2 dir1 = ang1 > 1e-4 ? bendVec1 / length(bendVec1) : windDir;
+        vec2 dir2 = ang2 > 1e-4 ? bendVec2 / length(bendVec2) : windDir;
+
+        vec3 u1 = vec3(dir1.x * sin(ang1), cos(ang1), dir1.y * sin(ang1));
+        vec3 u2 = vec3(dir2.x * sin(ang2), cos(ang2), dir2.y * sin(ang2));
+
+        // 3-point Gauss-Legendre arc length of B'(t) = mix(u1, u2, t) preserves blade length.
+        float arcLen = (
+          5.0 * length(mix(u1, u2, 0.1127017)) +
+          8.0 * length(mix(u1, u2, 0.5)) +
+          5.0 * length(mix(u1, u2, 0.8872983))
+        ) / 18.0;
+        float scaleH = H / max(arcLen, 1e-4);
+
+        vec3 spine = ((t - 0.5 * t * t) * u1 + (0.5 * t * t) * u2) * scaleH;
+        vec3 tangent = normalize(mix(u1, u2, t));
         ${flattenCode}
 
         // Widen slightly when seen edge-on without turning blades into billboards.
@@ -172,51 +228,100 @@ function createGrassMaterial({ tileSize, isFar }) {
         float edge = pow(1.0 - abs(dot(viewXZ, leanDir)), 2.0);
         float flip = dot(sideDir, viewRight) >= 0.0 ? 1.0 : -1.0;
         vec2 widthAxis = normalize(mix(sideDir, viewRight * flip, edge * 0.65));
-        float w = aBlade.x * (1.0 + edge * 0.35);
+        float w = aBlade.x * (1.0 + edge * 0.32);
+        if (isSeedStem > 0.5) {
+          w *= mix(0.42, 2.75, smoothstep(0.52, 0.75, t));
+        }
 
         vec3 localPos = vec3(
-          bladeRootXZ.x + dispXZ.x + widthAxis.x * w,
-          groundY + y,
-          bladeRootXZ.y + dispXZ.y + widthAxis.y * w
+          bladeRootXZ.x + spine.x + widthAxis.x * w,
+          groundY + max(0.01 * t, spine.y),
+          bladeRootXZ.y + spine.z + widthAxis.y * w
         );
 
         vec4 worldPos = modelMatrix * vec4(localPos, 1.0);
-        vec3 rawN = normalize(vec3(leanDir.x, 0.35, leanDir.y));
-        vec3 calmN = normalize(mix(rawN, vec3(0.0, 1.0, 0.0), 0.84));
+
+        // Sky-facing normal perpendicular to the bent blade tangent, rounded across its width.
+        vec3 upBladeN = vec3(-tangent.x * tangent.y, dot(tangent.xz, tangent.xz), -tangent.z * tangent.y);
+        float horLen = length(tangent.xz);
+        vec3 skyFaceN = horLen > 0.001 ? upBladeN / horLen : vec3(0.0, 1.0, 0.0);
+        skyFaceN = normalize(mix(vec3(0.0, 1.0, 0.0), skyFaceN, smoothstep(0.0, 0.14, horLen)));
+        float across = sign(aBlade.x);
+        vec3 roundedN = normalize(skyFaceN + vec3(widthAxis.x, 0.0, widthAxis.y) * (across * 0.48));
+        vec3 calmN = normalize(mix(roundedN, vec3(0.0, 1.0, 0.0), 0.55));
 
         vP = worldPos.xyz;
         vN = normalize(mat3(modelMatrix) * calmN);
         vT = t;
-        vGust = g;
+        vGust = gClamped;
         vRand = aInst.w;
+        vBow = clamp(gClamped * 0.72 + max(ripple2, 0.0) * (0.14 + 0.32 * gClamped), 0.0, 1.0);
+        vSeed = isSeedStem;
 
         gl_Position = projectionMatrix * viewMatrix * worldPos;
       }
     `,
     fragmentShader: COMMON + LIGHTING + /* glsl */ `
       varying vec3 vP, vN;
-      varying float vT, vGust, vRand;
+      varying float vT, vGust, vRand, vBow, vSeed;
 
       void main() {
         if (hides(vP)) discard;
 
-        float p1 = smoothstep(0.28, 0.72, vnoise(vP.xz * 0.055 + 2.3));
-        float p2 = smoothstep(0.62, 0.86, vnoise(vP.xz * 0.075 + 19.1));
+        float pStraw = smoothstep(0.28, 0.74, vnoise(vP.xz * 0.042 + 2.3));
+        float pGreen = smoothstep(0.30, 0.75, vnoise(vP.xz * 0.058 + 11.7));
+        float pRust = smoothstep(0.66, 0.88, vnoise(vP.xz * 0.068 + 19.1));
 
-        vec3 rootCol = vec3(0.05, 0.055, 0.02);
-        vec3 tipOlive = vec3(0.18, 0.27, 0.06);
-        vec3 tipGold = vec3(0.42, 0.36, 0.12);
-        vec3 tipRust = vec3(0.38, 0.16, 0.05);
+        vec3 rootCol = vec3(0.032, 0.042, 0.016);
 
-        vec3 tipCol = mix(tipOlive, tipGold, p1);
-        tipCol = mix(tipCol, tipRust, p2 * 0.65);
-        tipCol *= mix(0.9, 1.1, vRand);
+        vec3 midGreen = vec3(0.13, 0.18, 0.05);
+        vec3 midGold = vec3(0.23, 0.21, 0.075);
+        vec3 midStraw = vec3(0.27, 0.21, 0.092);
+        vec3 midRust = vec3(0.24, 0.11, 0.042);
 
-        vec3 albedo = mix(rootCol, tipCol, smoothstep(0.0, 0.9, vT));
-        albedo *= 1.0 + clamp(vGust, 0.0, 1.0) * smoothstep(0.3, 1.0, vT) * 0.45;
+        vec3 midCol = mix(mix(midGreen, midGold, 0.55), midStraw, pStraw * 0.65);
+        midCol = mix(midCol, midGreen * 1.06, pGreen * 0.35);
+        midCol = mix(midCol, midRust, pRust * 0.55);
+
+        vec3 tipSage = vec3(0.24, 0.30, 0.09);
+        vec3 tipGold = vec3(0.42, 0.33, 0.10);
+        vec3 tipStraw = vec3(0.46, 0.34, 0.12);
+        vec3 tipRust = vec3(0.36, 0.17, 0.075);
+
+        vec3 tipCol = mix(tipSage, tipGold, 0.45 + 0.55 * pStraw);
+        tipCol = mix(tipCol, tipStraw, pStraw * 0.48);
+        tipCol = mix(tipCol, tipSage * 0.92, pGreen * 0.35);
+        tipCol = mix(tipCol, tipRust, pRust * 0.58);
+
+        vec3 albedo = mix(rootCol, midCol, smoothstep(0.0, 0.48, vT));
+        albedo = mix(albedo, tipCol, smoothstep(0.38, 0.96, vT));
+        albedo *= mix(0.88, 1.12, vRand);
+        albedo *= mix(0.60, 1.0, smoothstep(0.0, 0.34, vT));
+        albedo *= 1.0 + vBow * smoothstep(0.25, 1.0, vT) * 0.22;
+
+        float plumeMask = smoothstep(0.50, 0.66, vT);
+        if (vSeed > 0.5) {
+          vec3 stemCol = vec3(0.22, 0.20, 0.09) * mix(0.55, 1.0, smoothstep(0.0, 0.35, vT));
+          vec3 plumeCol = mix(vec3(0.46, 0.41, 0.28), vec3(0.60, 0.54, 0.39), smoothstep(0.62, 0.96, vT));
+          albedo = mix(stemCol, plumeCol, plumeMask);
+        }
 
         vec3 N = normalize(vN);
-        vec3 c = shade(albedo, N, vP, 0.6, 0.85, 0.25);
+        float through = mix(0.35, 1.15, smoothstep(0.30, 1.0, vT));
+        through = mix(through, 2.45, vSeed * plumeMask);
+        vec3 c = shade(albedo, N, vP, 0.58, through, 0.22 + 0.18 * vSeed * plumeMask);
+
+        // Soft waxy sun sheen on bowed blades and pale pampas plumes.
+        vec3 V = normalize(uEye - vP);
+        vec3 Hvec = normalize(uSunDir + V);
+        float ndh = max(dot(N, Hvec), 0.0);
+        float litEst = smoothstep(0.04, 0.55, dot(c, vec3(0.3, 0.55, 0.15)));
+        float sheenMask = smoothstep(0.20, 0.90, vBow) * smoothstep(0.25, 0.92, vT);
+        float sheen = pow(ndh, 12.0) * (0.28 * sheenMask + 0.22 * vSeed * plumeMask) * litEst;
+        c += uSun * sheen * mix(vec3(0.75, 0.72, 0.45), vec3(1.0, 0.92, 0.76), max(vT, vSeed * plumeMask));
+
+        // Bright grass keeps its colour instead of burning out.
+        c /= 1.0 + dot(c, vec3(0.3, 0.55, 0.15)) * 0.75;
         c = atmosphere(c, vP);
 
         gl_FragColor = vec4(c, ${grassId});
@@ -226,8 +331,8 @@ function createGrassMaterial({ tileSize, isFar }) {
 }
 
 export function createGrass() {
-  const nearCfg = { gridN: 124, spacing: 0.37, blades: 6, segments: 3, baseWidth: 0.075, seed: 1337 };
-  const farCfg = { gridN: 150, spacing: 0.98, blades: 3, segments: 2, baseWidth: 0.2, seed: 7331 };
+  const nearCfg = { gridN: 124, spacing: 0.37, blades: 8, segments: 4, baseWidth: 0.05, seed: 1337 };
+  const farCfg = { gridN: 150, spacing: 0.98, blades: 4, segments: 3, baseWidth: 0.13, seed: 7331 };
 
   const near = buildClumpGeometry(nearCfg);
   const far = buildClumpGeometry(farCfg);

@@ -12,7 +12,7 @@ export const U = {
   uShadow: { value: null }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowPass: { value: 0 },
   uHero: { value: V3() }, uEye: { value: V3() },
   uTrail: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, -999, 0, 0)) },
-  uMap: { value: null },
+  uMap: { value: null }, uDepth: { value: null }, uScreen: { value: new THREE.Vector2() },
 };
 
 export const COMMON = /* glsl */ `
@@ -105,6 +105,7 @@ export const surface = new THREE.ShaderMaterial({
       gl_Position = projectionMatrix * viewMatrix * w;
     }`,
   fragmentShader: COMMON + LIGHTING + /* glsl */ `
+    uniform vec3 uZenith;
     varying vec3 vCol, vN, vP; varying vec2 vMat;
     void main(){
       float id = floor(vMat.x + .5);
@@ -117,6 +118,11 @@ export const surface = new THREE.ShaderMaterial({
       // The samurai carries his own soft light, so he never sinks into the dark.
       if (hero) c += vCol * (uRim * .62 + uSky * 1.4) * (.3 + .7 * max(dot(N, normalize(uEye - vP)), 0.)) * (id == 11. ? 1.5 : 1.);
       c += vCol * vMat.y * mix(.5, 2.6, clamp(uLantern, 0., 1.));
+      if (id == 12.) { // polished metal: mirrors sky, ground and sun
+        vec3 R = reflect(normalize(vP - uEye), N);
+        vec3 env = mix(mix(uFog, uZenith, smoothstep(0., .6, R.y)), uFog * .18, smoothstep(.05, -.25, R.y));
+        c = vCol * (c * .25 + env * 1.1) + uSun * (pow(max(dot(R, uSunDir), 0.), 90.) * 3. + pow(max(dot(R, uSunDir), 0.), 8.) * .25);
+      }
       if (!hero) c = atmosphere(c, vP);
       gl_FragColor = vec4(c, id);
     }`,
