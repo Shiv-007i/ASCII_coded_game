@@ -3,7 +3,7 @@ import '@fontsource/m-plus-1-code/500.css';
 import '@fontsource/m-plus-1-code/700.css';
 import './style.css';
 import { simpleCloth } from './cloth.js';
-import { Curtain, FONT } from './curtain.js';
+import { Curtain, FONT, GLYPHS } from './curtain.js';
 import { Duel } from './duel.js';
 import { createDuelUI } from './duel-ui.js';
 import { Effects } from './fx.js';
@@ -42,7 +42,7 @@ try {
 renderer.autoClear = true;
 
 // The curtain is made of letters, so the letters must exist first. If loading fails, system fonts take over.
-await Promise.allSettled([document.fonts.load(`700 16px ${FONT}`, 'Aa#')]);
+await Promise.allSettled([document.fonts.load(`700 16px ${FONT}`, GLYPHS.join(''))]);
 
 // Tells the front page how far we are, and lets it draw a frame before the next heavy step.
 function loading(done, what) {

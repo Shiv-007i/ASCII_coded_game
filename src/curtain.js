@@ -15,7 +15,8 @@ import { COMMON, U } from './surface.js';
 
 export const FONT = '"M PLUS 1 Code"';
 // One calm vocabulary for everything, so the text reads as a single fabric.
-const GLYPHS = [...' .\'`,:;-~=+!|/\\<>()?ivrcxzsaeoJYCLTIUVXZ0%#&8WMB@$'];
+// Latin signs for light tones and edges, katakana for the body of the cloth.
+export const GLYPHS = [...' .\'`,:;-~=+!|/\\<>()?ivrcxzsaeoJYCLTIUVXZ0%#&8WMB@$アイウエオカキクコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン'];
 
 const quadVertex = 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }';
 
@@ -79,7 +80,7 @@ void main(){
 
 const cellFragment = SHARED + /* glsl */ `
 uniform sampler2D tShape, tPrev;
-uniform vec2 uTexel; uniform int uCount;
+uniform vec2 uTexel; uniform int uCount; uniform float uBeat, uStill;
 float tone(vec3 c){ return dot(film(c), vec3(.35, .5, .15)); }
 // Cells remember their last colour, so one bad value would stay forever. max() drops NaN; isnan() gets optimised away.
 vec4 clean4(vec4 c){ return min(max(c, vec4(0.)), vec4(64., 64., 64., 511.)); }
@@ -102,16 +103,20 @@ void main(){
     float shape = peak > .001 ? pow((v[i] - low * .75) / max(peak - low * .75, .001), 1.5) * peak : 0.;
     v[i] = clamp(mix(v[i] * (.24 + .6 * v[i]), shape * 1.05, edge), 0., 1.);
   }
-  int prev = int(old.a + .5), best = 0; float bestD = 1e9, prevD = 1e9;
+  int prev = int(old.a), best = 0; float fresh = fract(old.a), even = 1. - edge, flatInk = v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7]; float bestD = 1e9, prevD = 1e9;
   for (int g = 0; g < uCount; g++) {
-    float d = 0.;
-    for (int i = 0; i < 8; i++) { float e = v[i] - texelFetch(tShape, ivec2(i, g), 0).r; d += e * e; }
+    float d = 0., full = 0.;
+    for (int i = 0; i < 8; i++) { float w = texelFetch(tShape, ivec2(i, g), 0).r, e = v[i] - w; d += e * e; full += w; }
+    // On even ground only the amount of ink matters, and every place has its own favourites: the whole alphabet takes part.
+    full = (full - flatInk) * .354; d = mix(d, full * full + .05 * hash(vec2(cell) * .37 + float(g) * 3.71), even);
     if (g == prev) prevD = d;
     if (d < bestD) { bestD = d; best = g; }
   }
   // A cell waits for a clearly better character before it changes. This is what stops the shimmer.
   if (prevD < bestD * 1.45 + .025) best = prev;
-  gl_FragColor = vec4(mix(old.rgb, sum / 32., .75), float(best));
+  // The part behind the point remembers how new the letter is. New ones flash and cool down.
+  fresh = best != prev ? .9375 * uStill : max(0., fresh - (hash(vec2(cell) + uBeat) < .45 ? .0625 : 0.));
+  gl_FragColor = vec4(mix(old.rgb, sum / 32., .75), float(best) + fresh);
 }`;
 
 const HASH = /float hash\(vec2 p\)[^\n]*\n/;
@@ -132,7 +137,7 @@ vec3 smoothScene(vec2 uv){
   float a = luma(film(texture2D(tScene, uv + vec2(-1., -1.) * px).rgb)), b = luma(film(texture2D(tScene, uv + vec2(1., -1.) * px).rgb));
   float c = luma(film(texture2D(tScene, uv + vec2(-1., 1.) * px).rgb)), d = luma(film(texture2D(tScene, uv + vec2(1., 1.) * px).rgb)), e = luma(m);
   float lo = min(e, min(min(a, b), min(c, d))), hi = max(e, max(max(a, b), max(c, d)));
-  if (hi - lo < max(.03, hi * .08)) return m;
+  if (hi - lo < max(.03, hi * .08)) return m * clamp(1. + (e - (a + b + c + d) * .25) * 3., .85, 1.2); // fine grain, brought out again after the picture was enlarged
   vec2 dir = vec2(-((a + b) - (c + d)), (a + c) - (b + d));
   dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((a + b + c + d) * .03, .008)), -8., 8.) * px;
   vec3 A = .5 * (film(texture2D(tScene, uv - dir / 6.).rgb) + film(texture2D(tScene, uv + dir / 6.).rgb));
@@ -166,9 +171,11 @@ void main(){
 
   ivec2 cell = px / uCell;
   vec4 c = texelFetch(tCells, cell, 0);
-  int g = int(c.a + .5);
+  int g = int(c.a); float fresh = fract(c.a);
   ivec2 at = px - cell * uCell;
   float ink = texelFetch(tAtlas, ivec2(g % uAcross, g / uAcross) * uCell + ivec2(at.x, uCell.y - 1 - at.y), 0).r;
+  ivec2 lit = at + ivec2(-1, 1); // the same letter seen from the light: where only this one has ink, the letter throws its shadow
+  float shadow = lit.x < 0 || lit.y >= uCell.y ? 0. : texelFetch(tAtlas, ivec2(g % uAcross, g / uAcross) * uCell + ivec2(lit.x, uCell.y - 1 - lit.y), 0).r * (1. - ink);
   float on = 1. - clean, k = clamp(WEAVE[clamp(id, 0, 19)] * uText * 1.5, 0., 1.) * on;
 
   float seed = hash(vec2(cell)), beat = .85 + .15 * sin(uTime * (1.5 + seed * 3.) + seed * 40.);
@@ -185,12 +192,22 @@ void main(){
   vec3 base = film(c.rgb * 1.4 * (sky ? 1. : mix(1., light.a, .5)) + .012);
   float top = max(max(base.r, base.g), max(base.b, .001));
   vec3 letter = mix(base, base / top * pow(top, .7), .75) * mix(1., .5, uDusk * on) * beat + fire * (.3 + base) * 1.35;
+  letter *= 1. + (vec3(hash(vec2(cell) + 1.7), hash(vec2(cell) + 5.3), hash(vec2(cell) + 9.1)) - .5) * vec3(.2, .13, .26); // hand-dyed: no two letters have quite the same colour
+  letter += fresh * fresh * (base * 1.1 + vec3(.1, .13, .2)) * on;
   // Characters the sky lights up on its own: stars you only see through the curtain.
-  if (id == 0 && on > 0.) { float star = step(.991, seed) * smoothstep(.1, .5, uv.y) * (.5 + .5 * sin(uTime * (1. + seed * 2.) + seed * 90.)); letter += vec3(.7, .85, 1.) * star * 1.6 * uDusk; }
+  if (id == 0 && on > 0.) { float star = step(.991, seed) * smoothstep(.1, .5, uv.y) * (.5 + .5 * sin(uTime * (1. + seed * 2.) + seed * 90.)); letter += vec3(.7, .85, 1.) * star * 1.6 * uDusk;
+    // Here and there a thread of letters runs down the sky like slow rain.
+    float lane = hash(vec2(float(cell.x), 3.)), run = fract(lane * 17. + uTime * (.03 + lane * .05)) * 1.5 - .25, tail = (float(cell.y) * float(uCell.y) / uSize.y) - (1. - run);
+    letter += vec3(.45, .62, 1.) * step(.955, lane) * step(0., tail) * exp(-tail * 9.) * .55 * uDusk; }
+  under *= 1. - shadow * min(k, 1.) * .55;
   vec3 col = mix(under, letter, ink * min(k * 1.35, 1.));
 
   if (on > 0. && uDusk > 0.) {
-    if (id == 8 || id == 2 || id == 1 || id == 16) { vec4 wet = texture2D(tMirror, uv) * uDusk * on; col = col * (1. - wet.a * .58) + wet.rgb; }
+    if (id == 8 || id == 2 || id == 1 || id == 16) {
+      // Water is never perfectly still: the reflection is drawn soft, and softer the longer it is.
+      vec2 soft = vec2(1.1, 1.9) / vec2(textureSize(tMirror, 0)); vec4 wet = texture2D(tMirror, uv) * .28;
+      for (int i = 0; i < 6; i++) { float q = float(i) * 1.047; wet += texture2D(tMirror, uv + vec2(cos(q), sin(q)) * soft * (i % 2 == 0 ? 1. : 2.)) * .12; }
+      wet *= uDusk * on; col = col * (1. - wet.a * .58) + wet.rgb; }
     col = 1. - (1. - min(col, 1.)) * exp(-texture2D(tAir, uv).rgb * uDusk * on);
   }
 
@@ -330,7 +347,7 @@ export class Curtain {
   // How brightly the letters burn, and how dark it gets around them.
   glow = 0.8; dusk = 0.8; lens = { x: 0, y: 0, r: 0 };
   overlay = new THREE.Scene(); // drawn last, over the text: things made of pure light
-  #renderer; #flip = 0; #scene = new THREE.Scene(); #cam = new THREE.Camera(); #quad; #at = new THREE.Vector3(); #cells; #light; #pulses = Array.from({ length: 6 }, () => new THREE.Vector4()); #next = 0; #glow; #haze; #ghosts; #air; #hero; #haunted = 0; sharp = true;
+  #renderer; #flip = 0; #scene = new THREE.Scene(); #cam = new THREE.Camera(); #quad; #at = new THREE.Vector3(); #cells; #light; #pulses = Array.from({ length: 6 }, () => new THREE.Vector4()); #next = 0; #glow; #haze; #ghosts; #air; #hero; #eye = new THREE.Vector3(); #aim = new THREE.Quaternion(); #haunted = 0; sharp = true;
 
   constructor(renderer) {
     this.#renderer = renderer;
@@ -348,7 +365,7 @@ export class Curtain {
     const make = (fragmentShader, uniforms, more) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: quadVertex, fragmentShader, uniforms, ...more });
     this.lightMat = make(lightFragment, { ...both, uSize: v2(), uAspect: t(1) });
     this.blurMat = make(blurFragment, { tLight: t(), uStep: v2() });
-    this.cellMat = make(cellFragment, { ...both, tShape: t(), tPrev: t(), uTexel: v2(), uCount: t(GLYPHS.length) });
+    this.cellMat = make(cellFragment, { ...both, tShape: t(), tPrev: t(), uTexel: v2(), uCount: t(GLYPHS.length), uBeat: t(0), uStill: t(1) });
     this.ghostMat = make(ghostFragment, { ...both, tPast: t(), uFresh: t(0) });
     this.glowMat = make(glowFragment, { tWoven: t(this.woven.texture), uSize: v2() });
     this.finishMat = make(finishFragment, { tWoven: t(this.woven.texture), tGlow: t(this.#glow[0].texture), tHaze: t(this.#haze[0].texture), uSize: v2(), uGlow: t(0) });
@@ -474,6 +491,9 @@ export class Curtain {
     this.#soften(this.#light, 1);
     const was = this.#cells[this.#flip], now = this.#cells[this.#flip ^= 1];
     this.cellMat.uniforms.tPrev.value = was.texture;
+    // While the camera moves every letter is new, so the flashing waits until it rests.
+    const cu = this.cellMat.uniforms, moved = this.#eye.distanceTo(camera.position) + this.#aim.angleTo(camera.quaternion) * 6; this.#eye.copy(camera.position); this.#aim.copy(camera.quaternion);
+    cu.uStill.value = lerp(cu.uStill.value, moved < 0.012 ? 1 : 0, moved < 0.012 ? 0.06 : 0.5); cu.uBeat.value = (cu.uBeat.value + 0.618) % 61;
     this.#pass(this.cellMat, now);
     // Afterimages: in fast moves his shape stays on the picture for a moment, cooling from white to blue.
     // Once they have faded there is nothing to draw.
