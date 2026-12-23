@@ -1,4 +1,5 @@
 // The phone's side of the kit: joining, tilt, shake, buttons, reconnecting. Knows nothing about cars.
+import { direct } from './direct.js';
 import { OneEuro, ShakeDetector, bankDegrees, shapeSteer } from './motion.js';
 
 const KEY = 'tilt-seat-secret';
@@ -9,7 +10,7 @@ const store = { // private tabs can refuse storage; the seat then simply is not 
 
 export class PhonePad extends EventTarget {
   x = 0; y = 0; buttons = 0; shakes = 0; seat = null; tiltWorks = false; useTouch = false;
-  #presses = Array(12).fill(0); #turned = [0, 0]; #sent = '';
+  #link = null; #presses = Array(12).fill(0); #turned = [0, 0]; #sent = '';
   #n = 0; #center = 0; #bank = 0; #lastSend = 0; #started = false; #filter = new OneEuro(); #shake = new ShakeDetector();
 
   /** Call from a tap: fullscreen, wake lock and vibration all need one. */
@@ -77,7 +78,10 @@ export class PhonePad extends EventTarget {
     ws.onopen = () => ws.send(JSON.stringify({ t: 'phone', secret: store.get() }));
     ws.onmessage = (e) => {
       const msg = JSON.parse(e.data);
-      if (msg.t === 'ping') ws.send(JSON.stringify({ t: 'pong', id: msg.id }));
+      if (msg.t === 'rtc') {
+        if (msg.sdp?.type === 'offer') { this.#link?.close(); this.#link = direct((m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, () => {}); }
+        this.#link?.hear(msg);
+      } else if (msg.t === 'ping') ws.send(JSON.stringify({ t: 'pong', id: msg.id }));
       else if (msg.t === 'seat') { store.set(msg.secret); this.seat = msg.seat; this.#emit('seat', msg); }
       else if (msg.t === 'buzz') { if (!globalThis.kageQuiet) navigator.vibrate?.(msg.p); } // the page may have switched it off
       else if (msg.t === 'tell') this.#emit('tell', msg.data);
@@ -85,7 +89,7 @@ export class PhonePad extends EventTarget {
     };
     ws.onclose = (e) => {
       if (ws !== this.ws) return;
-      this.seat = null;
+      this.seat = null; this.#link?.close(); this.#link = null;
       this.#emit('lost', { replaced: e.code === 4001 });
       if (e.code !== 4001) setTimeout(() => { if (ws === this.ws) this.#open(); }, 500);
     };
@@ -96,12 +100,13 @@ export class PhonePad extends EventTarget {
     const t = performance.now();
     if (!this.#started || this.seat === null || this.ws?.readyState !== 1) return;
     if (!now && t - this.#lastSend < 14) return;
-    if (this.ws.bufferedAmount > 400) return; // Wi-Fi is behind: old steering is worthless, skip it
     // Totals, not changes: whatever goes missing is made good by the next message. Unchanged news is only repeated now and then,
     // so two phones do not crowd each other out.
     const news = { x: +this.x.toFixed(3), y: +this.y.toFixed(3), b: this.buttons, k: this.shakes, c: this.#presses, l: this.#turned.map((v) => +v.toFixed(4)) }, same = JSON.stringify(news);
     if (same === this.#sent && t - this.#lastSend < 60) return;
     this.#sent = same; this.#lastSend = t;
-    this.ws.send(JSON.stringify({ t: 'in', n: ++this.#n, ...news }));
+    const text = JSON.stringify({ t: 'in', n: ++this.#n, ...news });
+    this.#link?.send(text);
+    if (this.ws.bufferedAmount < 400) this.ws.send(text); // Wi-Fi is behind: old steering is worthless, skip it
   }
 }

@@ -1,4 +1,6 @@
 // The game's side of the phone kit. Games only hear: joined, left, and the current input of a seat.
+import { direct } from './direct.js';
+
 export const BUTTON = { A: 1, B: 2, C: 4, D: 8, E: 16 }; // right thumb, left thumb, then small ones
 
 const SILENT_MS = 700; // no news for this long means let go of everything
@@ -28,16 +30,19 @@ export class PhoneHost extends EventTarget {
 
   #send(msg) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(msg)); }
   #emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
-  #leave(seat) { if (this.seats.delete(seat)) this.#emit('leave', { seat }); }
+  #leave(seat) { this.seats.get(seat)?.link.close(); if (this.seats.delete(seat)) this.#emit('leave', { seat }); }
 
   #read(msg) {
     if (msg.t === 'join') {
-      this.seats.set(msg.seat, { n: -1, x: 0, y: 0, buttons: 0, shakes: null, presses: null, turned: null, tapped: 0, drag: [0, 0], at: -1e9, rtts: [], sent: new Map(), rate: 0, count: 0 });
+      const { seat } = msg; this.seats.get(seat)?.link.close();
+      const link = direct((m) => this.#send({ ...m, to: seat }), (text) => { let m; try { m = JSON.parse(text); } catch { return; } if (m?.t === 'in') this.#read({ ...m, seat }); }, true);
+      this.seats.set(seat, { link, n: -1, x: 0, y: 0, buttons: 0, shakes: null, presses: null, turned: null, tapped: 0, drag: [0, 0], at: -1e9, rtts: [], sent: new Map(), rate: 0, count: 0 });
       this.#emit('join', { seat: msg.seat, back: msg.back });
     } else if (msg.t === 'gone') this.#leave(msg.seat);
     const s = this.seats.get(msg.seat);
     if (!s) return;
-    if (msg.t === 'in' && msg.n > s.n) {
+    if (msg.t === 'rtc') s.link.hear(msg);
+    else if (msg.t === 'in' && msg.n > s.n) { // each message comes twice, straight and through the server: the first one counts
       const shaken = s.shakes !== null && msg.k > s.shakes;
       // Presses are counted by the phone. A count that grew means a press, even if it was over before we looked.
       if (Array.isArray(msg.c)) { if (s.presses) msg.c.forEach((v, i) => { if (i < 12 && v > s.presses[i]) s.tapped |= 1 << i; }); s.presses = msg.c.slice(0, 12); }
@@ -74,6 +79,9 @@ export class PhoneHost extends EventTarget {
     const { tapped, drag } = s; s.tapped = 0; s.drag = [0, 0];
     return { x: live ? s.x : 0, y: live ? s.y : 0, buttons: live ? s.buttons : 0, tapped, drag, live };
   }
+
+  /** Is this phone talking to us without the detour through the server? */
+  isDirect(seat) { return !!this.seats.get(seat)?.link.open; }
 
   stats(seat) {
     const s = this.seats.get(seat);

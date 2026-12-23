@@ -5,7 +5,7 @@ import { WebSocketServer } from 'ws';
 const RECLAIM_MS = 120_000; // how long a lost phone's seat is kept for it
 
 export function createHub() {
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 2048 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
   let host = null;
   let maxPlayers = 1;
   const seats = []; // seat number -> { secret, socket, lostAt }
@@ -62,7 +62,7 @@ export function createHub() {
         if (Number.isInteger(msg.to)) send(seats[msg.to]?.socket, msg);
       } else if (msg.t === 'host') setHost(ws, msg);
       else if (msg.t === 'phone') seatPhone(ws, msg);
-      else if (ws.seat !== undefined && (msg.t === 'in' || msg.t === 'pong')) send(host, { ...msg, seat: ws.seat });
+      else if (ws.seat !== undefined && (msg.t === 'in' || msg.t === 'pong' || msg.t === 'rtc')) send(host, { ...msg, seat: ws.seat });
     });
     ws.on('close', () => {
       if (ws === host) {

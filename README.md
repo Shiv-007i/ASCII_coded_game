@@ -46,6 +46,8 @@ The game needs a host that runs Node and keeps connections open. [render.yaml](r
 
 Everywhere else: build with `npm ci --include=dev && npm run build`, start with `node server/index.mjs`, and set `PUBLIC=1`. Each game screen gets its own room, and its code leads only there.
 
+The server only introduces a phone to the laptop. After that, presses go straight between them ([kit/direct.js](kit/direct.js)), with a second copy through the server in case a network blocks the short way. The lobby says **Phone directly connected** when it works.
+
 ## Controls
 
 | Phone, PS pad | Xbox pad | Keyboard | Action |

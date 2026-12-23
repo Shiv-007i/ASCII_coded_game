@@ -30,6 +30,9 @@ test('on the internet every game has its own room', { skip: !fs.existsSync('dist
   const phone = await join(a.room, { t: 'phone', secret: null });
   assert.equal(screenA.code, undefined); // the second game did not push the first one out
   assert.equal(phone.heard[0].t, 'seat'); assert.ok(screenA.heard.some((m) => m.t === 'join')); assert.equal(screenB.heard.length, 0);
+  // The introduction: what each side says about its line reaches the other, and only the other.
+  screenA.send(JSON.stringify({ t: 'rtc', to: 0, sdp: { type: 'offer', sdp: 'x'.repeat(3000) } })); phone.send(JSON.stringify({ t: 'rtc', ice: 1 })); await new Promise((ok) => setTimeout(ok, 80));
+  assert.equal(phone.heard.find((m) => m.t === 'rtc').sdp.type, 'offer'); assert.equal(screenA.heard.find((m) => m.t === 'rtc').seat, 0); assert.equal(screenB.heard.length, 0);
   await assert.rejects(join('guess', { t: 'host' })); await assert.rejects(join(a.room, { t: 'host' }, 'https://elsewhere.example'));
   await new Promise((done) => { const s = net.connect(PORT, '127.0.0.1', () => s.write('GET // HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n')); s.on('close', done); s.on('error', done); }); // nonsense
   assert.equal((await fetch(at)).status, 200); // and it is still there

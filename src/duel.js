@@ -86,7 +86,7 @@ export class Duel {
     if (state === 'lobby' || state === 'over') this.#listen();
     if (state === 'lobby') {
       for (const m of men) {
-        const own = this.input.who(m.i), here = own.phone !== null || own.pads.length || own.keys, device = own.phone !== null ? 'Phone' : own.pads.length ? 'Gamepad' : 'Keyboard';
+        const own = this.input.who(m.i), here = own.phone !== null || own.pads.length || own.keys, device = own.phone !== null ? (this.input.phone.isDirect?.(own.phone) ? 'Phone directly' : 'Phone') : own.pads.length ? 'Gamepad' : 'Keyboard';
         ui.slot(m.i, { ready: m.ready, status: !here ? 'Waiting for a phone' : m.ready ? 'Ready' : own.phone !== null || own.pads.length ? `${device} connected. Press ✕ when ready` : 'No phone yet. Or press K to use the keyboard' });
       }
       if (men.every((m) => m.ready)) this.#enter();
