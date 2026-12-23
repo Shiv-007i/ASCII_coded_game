@@ -46,7 +46,7 @@ export class Player {
 
   // In a duel: foe is the other samurai, side tells on which side of the screen he stands (1: right), frozen: may not act.
   // view: how far the player has turned the fight camera.
-  foe = null; side = 1; frozen = false; view = [0, 0]; #low = false; #shield = -1; #shieldLow = false;
+  foe = null; side = 1; frozen = false; view = [0, 0]; #low = false; #called = 0; #calledLast = 0; #shield = -1; #shieldLow = false;
 
   // canvas: null for the second player, who has no mouse and no camera.
   // trunks: [{x, z, r}], round and endless upwards, cheaper than triangles.
@@ -56,6 +56,7 @@ export class Player {
     if (!canvas) return;
     addEventListener('keydown', (e) => {
       // A focused control in the panel keeps its own keys.
+      if (this.foe && !this.input.who?.(0).keys) return; // the keyboard is playing the other one
       if (this.frozen || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('#ui')) return;
       if (e.code === 'KeyR' && !e.repeat) samurai.toggleRest();
       const k = KEYS[e.code];
@@ -89,12 +90,13 @@ export class Player {
 
   // The eight buttons. Cross: roll, or jump when standing still. Circle: guard while held, parry when tapped.
   #buttons(real) {
-    const s = this.samurai, { bits, look, walk, drag, taps } = this.#toward(this.input.read()), t = (this.#clock += real), fresh = (bits & ~this.#now) | taps, gone = this.#now & ~bits;
+    const s = this.samurai, { bits, look, walk, drag, taps, call = bits } = this.#toward(this.input.read()), t = (this.#clock += real), fresh = (bits & ~this.#now) | taps, gone = this.#now & ~bits;
     this.#before = this.#now; this.#now = bits; this.#walk = walk;
     if (this.foe) { this.view[0] += look[0] * real * 1.6 + drag[0] * 2.2; this.view[1] += look[1] * real + drag[1] * 1.4; if (fresh & RECENTER) this.view = [0, 0, true]; }
     else { if (look[0] || look[1] || drag[0] || drag[1]) this.look(look[0] * real * 3.2 + drag[0] * 3.4, look[1] * real * 2.2 + drag[1] * 2.4); if (fresh & RECENTER) { this.yaw = s.yaw; this.pitch = 0.1; } }
+    for (const way of [B.up, B.down, B.left, B.right]) if (call & way & ~this.#called) { this.combos.way(this.foe && way === B.up && this.#calledLast === B.down ? B.right : way, t); this.#calledLast = way; }
+    this.#called = call & 15;
     for (const way of [B.up, B.down, B.left, B.right]) if (fresh & way) {
-      this.combos.way(way, t);
       if (!walk && t - (this.#taps[way] ?? -9) < 0.3) this.#dash = true; // twice and hold: run
       this.#taps[way] = t;
     }
@@ -102,7 +104,7 @@ export class Player {
     if (fresh & 255) this.log.push(fresh & 255);
     for (const button of [B.circle, B.cross, B.square, B.triangle]) if (fresh & button) {
       const at = { air: !this.#grounded && this.#air > 0.05, roll: s.rolling || this.#sinceRoll < 0.25, guard: s.guarding, busy: s.sword.busy && !s.guarding };
-      const hit = this.combos.press(button, bits, t, at);
+      const hit = this.combos.press(button, call, t, at);
       if (hit) {
         this.#aim = bits & 15 || this.foe ? this.yaw : null; // called moves face where the camera looks
         s.attack(hit.move, hit.urgent); this.combo = hit.combo; this.#hopAt = 0;
@@ -137,7 +139,10 @@ export class Player {
       if (!(bits & (B.circle | back))) { if (b & B.up) out |= f ? B.left : B.right; if (b & B.down) out |= f ? B.right : B.left; }
       return out;
     };
-    return { bits: turn(bits), taps: turn(taps), look, drag, walk: walk && [walk[1] * this.side, -walk[0] * this.side] };
+    // Attacks are called with the same buttons on both sides: left or right is always the attack towards him, down is low or away,
+    // up goes around him. Only walking depends on where he stands.
+    const raw = bits | taps, call = (raw & ~15) | (raw & (B.left | B.right) ? B.up : 0) | (raw & B.down) | (raw & B.up ? B.left : 0);
+    return { bits: turn(bits), taps: turn(taps), call, look, drag, walk: walk && [walk[1] * this.side, -walk[0] * this.side] };
   }
   reset() { this.combos.reset(); this.#dash = false; this.#now = this.#before = 0; this.#walk = null; this.#aim = null; this.#hopAt = 0; this.#shield = -1; this.#vy = 0; this.#grounded = true; }
   #roll(bits) { if (this.samurai.roll()) { this.#rollTo = this.yaw + Math.atan2(!!(bits & B.left) - !!(bits & B.right), !!(bits & B.up) - !!(bits & B.down)); this.combos.reset(); } }

@@ -18,7 +18,8 @@ You need [Node](https://nodejs.org) 22 or newer. Open http://localhost:3220. `np
 After the opening, choose **Multiplayer**. Both players scan the same code. The first phone becomes **Kage 影**, the ember blade; the second becomes **Yuki 雪**, the frost blade. Each phone glows in the colour of its fighter. Press ✕ to be ready.
 
 - Best of three rounds, 60 seconds each, 180 health. Both fighters use the same moves and the same numbers.
-- Forward is always towards the other samurai. ▲ and ▼ step around him.
+- Walk with ◀ and ▶, step around him with ▲ and ▼.
+- Attacks use the same buttons for both fighters: ◀ or ▶ with □ or △ strikes towards him, ▼ with △ is the low sweep, ▼ with □ cuts and leaps back, ▲ with □ slips to his side.
 - Standing still or stepping back blocks high and middle cuts by itself, but a heavy blow breaks that. Hold ○ (or L1) for a real guard, ○ with ▼ for a low one. Low cuts must be guarded low, high cuts pass over a low guard, middle cuts beat it.
 - An attack that starts within about 2.4 metres always reaches him.
 - Tap ○ at the last moment to parry. A roll slips through a cut.

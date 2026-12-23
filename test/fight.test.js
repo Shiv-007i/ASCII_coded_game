@@ -30,3 +30,18 @@ test('the camera never loses a fighter, on wide and narrow screens', () => {
     }
   }
 });
+
+test('the same buttons, or the same push of the stick, call the same attack with the same damage on both sides', () => {
+  const tries = [[8, 16], [4, 16], [8, 32], [4, 32], [2, 32], [2, 16], [1, 16], [0, 16], [0, 32]], sticks = [[1, 0], [-1, 0], [0, 1]];
+  const strike = (who, way, button, walk) => {
+    const g = still(make()), A = g.duel.men[who], B = g.duel.men[1 - who], side = who ? 1 : -1; start(g);
+    for (const m of g.duel.men) { m.player.reset(); m.push.set(0, 0, 0); }
+    A.body.position.x = side * 0.9; B.body.position.x = -side * 0.9; Object.defineProperty(B.player, 'instinct', { get: () => null });
+    for (let i = 0; i < 5; i++) g.step();
+    const press = (bits, n) => { g.P[who].bits = bits; g.P[who].walk = walk; for (let i = 0; i < n; i++) g.step(); };
+    press(way, 2); press(way | button, 3); const move = A.body.sword.move.replace(/Left|Right/, ''); g.P[who].walk = null; walk = null; press(0, 70);
+    return `${move} ${180 - B.health}`;
+  };
+  for (const [way, button] of tries) { const a = strike(0, way, button); assert.equal(a, strike(1, way, button), `${way}+${button}`); if (way !== 2) assert.ok(!a.endsWith(' 0'), a); }
+  for (const s of sticks) { const bits = (s[0] > 0 && 8) | (s[0] < 0 && 4) | (s[1] > 0 && 2); assert.equal(strike(0, bits, 32, s), strike(1, bits, 32, s), `stick ${s}`); }
+});
