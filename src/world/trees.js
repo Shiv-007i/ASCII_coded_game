@@ -524,6 +524,29 @@ function isValidTreePos(x, z, placed, minDist = 4.5, checkWedge = true) {
   return true;
 }
 
+// Far version of a tree: one leaf card in four, twice as wide. Same outline, a fraction of the work.
+function simplify(geometry) {
+  const CARD = 6, keep = [], { position, aMat } = geometry.attributes;
+  for (let i = 0, leaf = 0; i < position.count; ) {
+    if (aMat.getX(i) !== ID.LEAF) { keep.push([i, 3, 1]); i += 3; continue; }
+    if (leaf++ % 4 === 0) keep.push([i, CARD, 2]);
+    i += CARD;
+  }
+  const out = new THREE.BufferGeometry(), total = keep.reduce((n, k) => n + k[1], 0);
+  for (const [name, attr] of Object.entries(geometry.attributes)) {
+    const data = new Float32Array(total * attr.itemSize); let n = 0;
+    for (const [from, count, grow] of keep) {
+      const middle = [0, 1, 2].map((k) => { let sum = 0; for (let i = 0; i < count; i++) sum += attr.array[(from + i) * 3 + k]; return sum / count; });
+      for (let i = 0; i < count; i++) for (let k = 0; k < attr.itemSize; k++) {
+        const value = attr.array[(from + i) * attr.itemSize + k];
+        data[n++] = name === 'position' ? middle[k] + (value - middle[k]) * grow : value;
+      }
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(data, attr.itemSize));
+  }
+  return out;
+}
+
 export function createTrees() {
   const rand = rng(90421);
   const group = new THREE.Group();
@@ -616,21 +639,23 @@ export function createTrees() {
   }
 
   const dummy = new THREE.Object3D();
+  const stands = [];
   for (let v = 0; v < treeGeos.length; v++) {
     const list = placements[v];
     if (!list.length) continue;
-    const mesh = new THREE.InstancedMesh(treeGeos[v], surface, list.length);
-    mesh.frustumCulled = false;
-    for (let i = 0; i < list.length; i++) {
-      const t = list[i];
-      dummy.position.set(t.x, t.y, t.z);
-      dummy.rotation.set(0, t.rotY, 0);
-      dummy.scale.setScalar(t.scale);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-    }
-    mesh.instanceMatrix.needsUpdate = true;
-    group.add(mesh);
+    const trees = list.map((p) => {
+      dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(0, p.rotY, 0); dummy.scale.setScalar(p.scale); dummy.updateMatrix();
+      return { ...p, matrix: dummy.matrix.clone() };
+    });
+    const make = (geo, layer) => {
+      const mesh = new THREE.InstancedMesh(geo, surface, list.length);
+      mesh.frustumCulled = false; mesh.layers.set(layer); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      group.add(mesh);
+      return mesh;
+    };
+    const simple = simplify(treeGeos[v]);
+    treeGeos[v].computeBoundingSphere();
+    stands.push({ trees, radius: treeGeos[v].boundingSphere.radius, middle: treeGeos[v].boundingSphere.center.y, near: make(treeGeos[v], 0), far: make(simple, 0), shade: make(simple, 1) });
   }
 
   // About 40 rocks in one InstancedMesh, some lonely ones out to 130
@@ -682,8 +707,25 @@ export function createTrees() {
     rocks.push(new THREE.BufferGeometry().setAttribute('position', rockGeo.getAttribute('position').clone()).applyMatrix4(dummy.matrix));
   }
   rockMesh.instanceMatrix.needsUpdate = true;
+  rockMesh.layers.enable(1);
   group.add(rockMesh);
 
   // Trunks are round posts; rocks are real shapes the player can stand on.
-  return { group, trunks: colliders, solid: mergeGeometries(rocks) };
+  const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), ball = new THREE.Sphere();
+  // Each frame: full trees close by, simple ones further off, nothing outside the view, shadows only around the player.
+  function update(camera, hero) {
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const { trees, radius, middle, near, far, shade } of stands) {
+      near.count = far.count = shade.count = 0;
+      for (const p of trees) {
+        ball.center.set(p.x, p.y + middle * p.scale, p.z); ball.radius = radius * p.scale + 1.5;
+        if (Math.hypot(p.x - hero.x, p.z - hero.z) < 48) shade.setMatrixAt(shade.count++, p.matrix);
+        if (!frustum.intersectsSphere(ball)) continue;
+        const mesh = Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 24 ? near : far;
+        mesh.setMatrixAt(mesh.count++, p.matrix);
+      }
+      for (const mesh of [near, far, shade]) { mesh.instanceMatrix.needsUpdate = true; mesh.visible = mesh.count > 0; }
+    }
+  }
+  return { group, update, trunks: colliders, solid: mergeGeometries(rocks) };
 }

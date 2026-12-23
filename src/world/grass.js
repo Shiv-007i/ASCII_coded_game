@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ID, rng, clamp } from '../kit.js';
 import { U, COMMON, LIGHTING } from '../surface.js';
-import { WORLD } from './terrain.js';
+import { height, WORLD } from './terrain.js';
 
 function buildClumpGeometry({ gridN, spacing, blades, segments, baseWidth, seed }) {
   const rand = rng(seed);
@@ -84,7 +84,6 @@ function buildClumpGeometry({ gridN, spacing, blades, segments, baseWidth, seed 
 function createGrassMaterial({ tileSize, isFar }) {
   const worldLit = WORLD.toFixed(1);
   const tileLit = tileSize.toFixed(2);
-  const halfLit = (tileSize * 0.5).toFixed(2);
   const heightScale = isFar ? '1.15' : '1.0';
   const grassId = ID.GRASS.toFixed(1);
 
@@ -92,7 +91,7 @@ function createGrassMaterial({ tileSize, isFar }) {
     ? 'float distScale = smoothstep(15.0, 21.0, distHero) * (1.0 - smoothstep(62.0, 72.0, distHero));'
     : 'float distScale = 1.0 - smoothstep(17.0, 22.0, distHero);';
 
-  const trailUniform = isFar ? '' : 'uniform vec4 uTrail[10];';
+  const trailUniform = isFar ? '' : 'uniform vec4 uTrail[10], uShock;';
   const trailCode = isFar
     ? ''
     : /* glsl */ `
@@ -110,6 +109,11 @@ function createGrassMaterial({ tileSize, isFar }) {
             flatAmt = max(flatAmt, f);
           }
         }
+      }
+      // A blow against the ground sends a ring outwards through the field.
+      if (uShock.w > 0.0) {
+        vec2 d = bladeRootXZ - uShock.xy; float r = length(d), ring = exp(-pow(r - uShock.z, 2.0) * 0.5) * uShock.w * 1.3;
+        push += d / max(r, 0.01) * ring; flatAmt = max(flatAmt, min(ring, 1.0) * 0.8);
       }
       float pushLen = length(push);
       if (pushLen > 1.0) push /= pushLen;
@@ -132,8 +136,13 @@ function createGrassMaterial({ tileSize, isFar }) {
       varying float vT, vGust, vRand, vBow, vSeed;
 
       void main() {
-        vec2 rel = mod(aInst.xy - uHero.xz + ${halfLit}, ${tileLit}) - ${halfLit};
-        vec2 clumpXZ = uHero.xz + rel;
+        // Every tile holds the same clumps, mirrored and shuffled by where the tile stands in the world.
+        vec2 tile = vec2(modelMatrix[3].x, modelMatrix[3].z);
+        float mixup = hash(floor(tile / ${tileLit} + 0.5) + 3.7);
+        vec2 spot = mixup > 0.5 ? aInst.yx : aInst.xy;
+        if (fract(mixup * 4.0) > 0.5) spot.x = ${tileLit} - spot.x;
+        vec2 clumpXZ = tile + spot;
+        vec2 luck = fract(aInst.zw + mixup * vec2(7.13, 3.71));
         float distHero = length(clumpXZ - uHero.xz);
 
         ${distFadeCode}
@@ -143,7 +152,7 @@ function createGrassMaterial({ tileSize, isFar }) {
         float groundY = m.r;
         float density = m.b;
 
-        if (density <= aInst.z || density < 0.002 || distScale <= 0.001) {
+        if (density <= luck.x || density < 0.002 || distScale <= 0.001) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
           return;
         }
@@ -160,13 +169,13 @@ function createGrassMaterial({ tileSize, isFar }) {
 
         float meadow = smoothstep(0.18, 0.84, vnoise(clumpXZ * 0.045) * 0.68 + vnoise(clumpXZ * 0.14 + 5.7) * 0.32);
         float heightMult = abs(aBlade.z);
-        float H = mix(0.56, 1.12, meadow * 0.80 + aInst.w * 0.20) * heightMult;
+        float H = mix(0.56, 1.12, meadow * 0.80 + luck.y * 0.20) * heightMult;
         H = mix(H, min(H, 0.56), smoothstep(0.03, 0.40, roadNear));
 
         ${seedStemCode}
         float lean = aBlade.w;
         if (isSeedStem > 0.5) {
-          H *= 1.32 + 0.16 * fract(aInst.z * 19.7);
+          H *= 1.32 + 0.16 * fract(luck.x * 19.7);
           lean *= 0.45;
         }
         H *= ${heightScale} * distScale;
@@ -183,7 +192,7 @@ function createGrassMaterial({ tileSize, isFar }) {
         float gClamped = clamp(g, 0.0, 1.0);
         float strongGust = smoothstep(0.45, 0.95, gClamped);
 
-        float clumpPhase = aInst.w * 1.35;
+        float clumpPhase = luck.y * 1.35;
         float ripplePhase = dot(clumpXZ, windDir) * 0.9 - uTime * 3.2 + clumpPhase;
         float ripple1 = sin(ripplePhase);
         float ripple2 = sin(ripplePhase - 0.9);
@@ -239,7 +248,7 @@ function createGrassMaterial({ tileSize, isFar }) {
           bladeRootXZ.y + spine.z + widthAxis.y * w
         );
 
-        vec4 worldPos = modelMatrix * vec4(localPos, 1.0);
+        vec4 worldPos = vec4(localPos, 1.0);
 
         // Sky-facing normal perpendicular to the bent blade tangent, rounded across its width.
         vec3 upBladeN = vec3(-tangent.x * tangent.y, dot(tangent.xz, tangent.xz), -tangent.z * tangent.y);
@@ -251,10 +260,10 @@ function createGrassMaterial({ tileSize, isFar }) {
         vec3 calmN = normalize(mix(roundedN, vec3(0.0, 1.0, 0.0), 0.55));
 
         vP = worldPos.xyz;
-        vN = normalize(mat3(modelMatrix) * calmN);
+        vN = normalize(calmN);
         vT = t;
         vGust = gClamped;
-        vRand = aInst.w;
+        vRand = luck.y;
         vBow = clamp(gClamped * 0.72 + max(ripple2, 0.0) * (0.14 + 0.32 * gClamped), 0.0, 1.0);
         vSeed = isSeedStem;
 
@@ -330,33 +339,44 @@ function createGrassMaterial({ tileSize, isFar }) {
   });
 }
 
+// The grass is laid in square tiles that follow the player. Tiles outside the view are never drawn,
+// and only the tiles around his feet use the finest blades: further out, the text hides the difference.
 export function createGrass() {
-  const nearCfg = { gridN: 124, spacing: 0.37, blades: 8, segments: 4, baseWidth: 0.05, seed: 1337 };
-  const farCfg = { gridN: 150, spacing: 0.98, blades: 4, segments: 3, baseWidth: 0.13, seed: 7331 };
-
-  const near = buildClumpGeometry(nearCfg);
-  const far = buildClumpGeometry(farCfg);
-
-  const nearMat = createGrassMaterial({ tileSize: nearCfg.gridN * nearCfg.spacing, isFar: false });
-  const farMat = createGrassMaterial({ tileSize: farCfg.gridN * farCfg.spacing, isFar: true });
-
-  const nearMesh = new THREE.Mesh(near.geo, nearMat);
-  nearMesh.frustumCulled = false;
-  nearMesh.name = 'grassNear';
-
-  const farMesh = new THREE.Mesh(far.geo, farMat);
-  farMesh.frustumCulled = false;
-  farMesh.name = 'grassFar';
-
+  const kinds = {
+    fine: buildClumpGeometry({ gridN: 20, spacing: 0.37, blades: 8, segments: 4, baseWidth: 0.05, seed: 1337 }),
+    plain: buildClumpGeometry({ gridN: 20, spacing: 0.37, blades: 5, segments: 2, baseWidth: 0.075, seed: 1337 }),
+    far: buildClumpGeometry({ gridN: 19, spacing: 0.98, blades: 4, segments: 3, baseWidth: 0.13, seed: 7331 }),
+  };
+  const NEAR = 20 * 0.37, FAR = 19 * 0.98;
+  const nearMat = createGrassMaterial({ tileSize: NEAR, isFar: false });
+  const farMat = createGrassMaterial({ tileSize: FAR, isFar: true });
   const group = new THREE.Group();
   group.name = 'grass';
-  group.add(nearMesh, farMesh);
+  const tiles = [];
+  const lay = (n, size, geo, mat) => {
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(size / 2, 0.5, size / 2), size * 0.71 + 2.5);
+    for (let i = 0; i < n * n; i++) {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.userData = { i: (i % n) - (n - 1) / 2, j: Math.floor(i / n) - (n - 1) / 2, size };
+      group.add(mesh); tiles.push(mesh);
+    }
+  };
+  kinds.plain.geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(NEAR / 2, 0.5, NEAR / 2), NEAR * 0.71 + 2.5);
+  lay(7, NEAR, kinds.fine.geo, nearMat);
+  lay(9, FAR, kinds.far.geo, farMat);
 
-  function setQuality(q) {
-    const k = clamp(q, 0, 1);
-    near.geo.instanceCount = Math.round(near.count * k);
-    far.geo.instanceCount = Math.round(far.count * k);
+  function update(hero) {
+    for (const mesh of tiles) {
+      const { i, j, size } = mesh.userData;
+      const x = (Math.floor(hero.x / size) + i) * size, z = (Math.floor(hero.z / size) + j) * size;
+      if (mesh.position.x !== x || mesh.position.z !== z) mesh.position.set(x, height(x + size / 2, z + size / 2), z);
+      const d = Math.hypot(x + size / 2 - hero.x, z + size / 2 - hero.z);
+      if (size === NEAR) { mesh.visible = d < 22 + size * 0.71; mesh.geometry = (d < 11 ? kinds.fine : kinds.plain).geo; }
+      else mesh.visible = d < 72 + size * 0.71 && d > 15 - size * 0.71;
+    }
   }
-
-  return { group, setQuality };
+  function setQuality(q) {
+    for (const { geo, count } of Object.values(kinds)) geo.instanceCount = Math.round(count * clamp(q, 0, 1));
+  }
+  return { group, setQuality, update };
 }

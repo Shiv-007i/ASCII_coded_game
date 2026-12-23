@@ -5,6 +5,7 @@ const HINTS = [
   [['Esc'], 'free mouse'],
   [['Space'], 'jump'],
   [['Click', 'F'], 'sword'],
+  [['Hold Q'], 'flash draw'],
   [['R'], 'rest'],
   [['V'], 'clean lens'],
   [['C'], 'curtain'],

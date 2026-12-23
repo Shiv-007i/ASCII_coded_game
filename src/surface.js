@@ -13,6 +13,7 @@ export const U = {
   uHero: { value: V3() }, uEye: { value: V3() },
   uTrail: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, -999, 0, 0)) },
   uMap: { value: null }, uDepth: { value: null }, uScreen: { value: new THREE.Vector2() },
+  uShock: { value: new THREE.Vector4() }, // x, z, radius, strength of a blow against the ground
 };
 
 export const COMMON = /* glsl */ `
@@ -114,7 +115,7 @@ export const surface = new THREE.ShaderMaterial({
       // Normals can cancel out to nothing on thin parts; normalising zero would give NaN.
       vec3 N = normalize(vN + vec3(0., 1e-4, 0.));
       if (!gl_FrontFacing && !leaf) N = -N;
-      vec3 c = shade(vCol, N, vP, leaf ? .5 : .15, leaf ? .9 : hero ? .25 : 0., id == 11. ? .12 : hero ? .75 : id == 7. ? .45 : .1);
+      vec3 c = shade(vCol, N, vP, leaf ? .5 : .15, leaf ? .9 : hero ? .25 : 0., id == 11. ? .12 : hero ? .5 : id == 7. ? .45 : .1);
       // The samurai carries his own soft light, so he never sinks into the dark.
       if (hero) c += vCol * (uRim * .62 + uSky * 1.4) * (.3 + .7 * max(dot(N, normalize(uEye - vP)), 0.)) * (id == 11. ? 1.5 : 1.);
       c += vCol * vMat.y * mix(.5, 2.6, clamp(uLantern, 0., 1.));

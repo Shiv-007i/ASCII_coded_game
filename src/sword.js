@@ -8,58 +8,85 @@ const GUARD = 0.06;                    // from the middle of the right hand to t
 const bow = (s) => (0.25 - (0.5 - s) ** 2) * 0.16; // curve shared by blade and scabbard, so one fits the other
 
 // ---- the motions ----
-// Written from iaido basics: hips turn first, the scabbard pulls back as the blade leaves it, the foot lands with
-// the cut, then stillness, a flick (chiburi) and a slow return without looking down (noto).
-// Keys: t seconds, hand / dir / edge in body space (x to his left, y up, z forward), or `saya`: how far the blade is out.
-// yaw, pitch: chest. drop: knees. two: left hand on the grip. pull: scabbard drawn back. lead: which foot is in front.
-const k = (t, hand, dir, edge, body = {}) => ({ t, hand, dir, edge, ...body });
+// Body mechanics from iaido, timing from anime: a long coil, a strike of two or three frames, then stillness.
+// Keys: t seconds, hand / dir in body space (x to his left, y up, z forward), or `saya`: how far the blade is out.
+// yaw, pitch: chest. drop: knees. two: left hand on the grip. pull: scabbard drawn back. spin: whole body. hop: height.
+// The edge always turns into the cut by itself. `events` tell the effects when something lands.
+const k = (t, hand, dir, body = {}) => ({ t, hand, dir, ...body });
 const s = (t, saya, body = {}) => ({ t, saya, ...body });
+const TURN = Math.PI * 2;
 export const MOVES = {
-  draw: { lead: -1, lunge: [0.24, 0.44, 3.2], free: 0.5, end: 0.8, reach: [0, 0.13], keys: [
-    s(0.13, 0, { yaw: 0.42, drop: 0.07, pitch: 0.1 }),
-    s(0.25, 0.4, { yaw: 0.4, drop: 0.09, pitch: 0.1, pull: 1 }),
-    k(0.31, [0.02, 1.2, 0.46], [0.86, 0.02, 0.5], [-0.5, 0, 0.86], { yaw: 0.2, drop: 0.1, pitch: 0.1, pull: 1 }),
-    k(0.36, [-0.2, 1.25, 0.52], [-0.05, 0.05, 1], [-1, 0, -0.05], { yaw: -0.1, drop: 0.12, pitch: 0.1, pull: 1 }),
-    k(0.43, [-0.54, 1.29, 0.3], [-0.9, 0.1, 0.42], [-0.42, 0, -0.9], { yaw: -0.48, drop: 0.13, pitch: 0.08, pull: 0.8 }),
-    k(0.8, [-0.58, 1.27, 0.22], [-0.95, 0.16, 0.24], [-0.24, 0, -0.95], { yaw: -0.52, drop: 0.12, pitch: 0.07, pull: 0.4 })] },
-  slant: { lead: -1, lunge: [0.22, 0.42, 3], free: 0.46, end: 0.78, keys: [
-    k(0.2, [-0.2, 1.66, 0.04], [-0.28, 0.72, -0.62], [0.1, 0.65, 0.75], { yaw: -0.5, drop: 0.03, pitch: -0.05, two: 1 }),
-    k(0.28, [-0.06, 1.58, 0.38], [-0.14, 0.86, 0.5], [0.3, -0.45, 0.84], { yaw: -0.25, drop: 0.05, pitch: 0.04, two: 1 }),
-    k(0.33, [0.08, 1.3, 0.5], [0.3, 0.05, 0.95], [0.55, -0.83, -0.1], { yaw: 0.12, drop: 0.09, pitch: 0.14, two: 1 }),
-    k(0.4, [0.22, 1.04, 0.38], [0.68, -0.55, 0.48], [0.35, -0.6, -0.72], { yaw: 0.5, drop: 0.14, pitch: 0.2, two: 1 }),
-    k(0.78, [0.24, 1.0, 0.35], [0.72, -0.58, 0.38], [0.3, -0.55, -0.78], { yaw: 0.54, drop: 0.13, pitch: 0.18, two: 1 })] },
-  rising: { lead: 1, lunge: [0.2, 0.4, 2.8], free: 0.46, end: 0.78, keys: [
-    k(0.17, [0.27, 1.02, 0.22], [0.62, -0.6, -0.5], [0.1, -0.64, 0.76], { yaw: 0.68, drop: 0.16, pitch: 0.2, two: 1 }),
-    k(0.25, [0.14, 1.06, 0.47], [0.45, -0.5, 0.74], [-0.2, 0.75, 0.62], { yaw: 0.35, drop: 0.14, pitch: 0.12, two: 1 }),
-    k(0.3, [-0.1, 1.34, 0.5], [-0.2, 0.42, 0.88], [-0.55, 0.75, -0.4], { yaw: -0.05, drop: 0.08, pitch: 0.02, two: 1 }),
-    k(0.38, [-0.34, 1.64, 0.24], [-0.6, 0.78, 0.12], [-0.62, -0.35, -0.7], { yaw: -0.48, drop: 0.03, pitch: -0.06, two: 1 }),
-    k(0.78, [-0.36, 1.64, 0.18], [-0.62, 0.78, 0.02], [-0.55, -0.4, -0.73], { yaw: -0.52, drop: 0.04, pitch: -0.05, two: 1 })] },
-  overhead: { lead: -1, lunge: [0.3, 0.52, 3.8], free: 0.62, end: 1.15, keys: [
-    k(0.3, [-0.05, 1.8, 0.02], [0, 0.5, -0.86], [0, 0.86, 0.5], { yaw: -0.08, drop: -0.01, pitch: -0.14, two: 1 }),
-    k(0.38, [-0.05, 1.74, 0.34], [0, 0.96, 0.28], [0, -0.28, 0.96], { yaw: -0.04, drop: 0.04, pitch: 0.02, two: 1 }),
-    k(0.43, [-0.04, 1.4, 0.5], [0, 0.12, 0.99], [0, -0.99, 0.12], { yaw: 0, drop: 0.13, pitch: 0.18, two: 1 }),
-    k(0.5, [-0.03, 1.04, 0.42], [0, -0.38, 0.92], [0, -0.92, -0.38], { yaw: 0.03, drop: 0.23, pitch: 0.27, two: 1 }),
-    k(1.15, [-0.03, 1.05, 0.4], [0, -0.32, 0.95], [0, -0.95, -0.32], { yaw: 0.03, drop: 0.21, pitch: 0.24, two: 1 })] },
-  flick: { lead: -1, free: 0, end: 0.95, keys: [
-    k(0.3, [-0.14, 1.42, 0.38], [0.1, 0.8, 0.6], [0, -0.6, 0.8], { yaw: 0.08, drop: 0.05 }),
-    k(0.4, [-0.42, 1.2, 0.34], [-0.45, 0.0, 0.88], [-0.75, -0.55, -0.35], { yaw: -0.16, drop: 0.07 }),
-    k(0.46, [-0.5, 1.04, 0.22], [-0.52, -0.62, 0.58], [-0.5, -0.45, -0.72], { yaw: -0.24, drop: 0.08 }),
-    k(0.95, [-0.5, 1.03, 0.2], [-0.5, -0.66, 0.54], [-0.5, -0.4, -0.74], { yaw: -0.22, drop: 0.06 })] },
-  sheathe: { lead: -1, free: 0, end: 2.0, reach: [2.0, 1.78], keys: [
-    k(0.34, [-0.16, 1.22, 0.42], [0.55, 0.25, 0.78], [-0.3, 0.9, 0.0], { yaw: 0.1, drop: 0.05 }),
-    k(0.58, [-0.06, 1.2, 0.5], [0.86, -0.1, 0.1], [0, 1, 0.1], { yaw: 0.22, drop: 0.05, pull: 0.8 }),
-    s(0.8, 0.44, { yaw: 0.3, drop: 0.05, pull: 1 }),
-    s(1.35, 0.13, { yaw: 0.32, drop: 0.06, pull: 0.45 }),
-    s(1.55, 0.09, { yaw: 0.3, drop: 0.06, pull: 0.3 }),
-    s(1.68, 0, { yaw: 0.26, drop: 0.04 }),
-    s(2.0, 0, { yaw: 0.02, drop: 0 })] },
+  draw: { lead: -1, lunge: [0.17, 0.33, 7], free: 0.38, end: 0.78, reach: [0, 0.08], events: [[0.24, 'cut']], keys: [
+    s(0.09, 0, { yaw: 0.5, drop: 0.17, pitch: 0.24 }),
+    s(0.18, 0.1, { yaw: 0.66, drop: 0.23, pitch: 0.3, pull: 0.7 }),
+    k(0.215, [0.04, 1.2, 0.44], [0.88, 0, 0.45], { yaw: 0.3, drop: 0.22, pitch: 0.22, pull: 1 }),
+    k(0.24, [-0.2, 1.27, 0.52], [-0.05, 0.08, 1], { yaw: -0.2, drop: 0.24, pitch: 0.18, pull: 1 }),
+    k(0.27, [-0.53, 1.33, 0.26], [-0.94, 0.16, 0.22], { yaw: -0.68, drop: 0.26, pitch: 0.14, pull: 1 }),
+    k(0.36, [-0.52, 1.36, 0.02], [-0.72, 0.3, -0.62], { yaw: -0.84, drop: 0.25, pitch: 0.12, pull: 0.7 }),
+    k(0.78, [-0.52, 1.34, 0.04], [-0.76, 0.26, -0.58], { yaw: -0.78, drop: 0.23, pitch: 0.12, pull: 0.4 })] },
+  slant: { lead: -1, lunge: [0.13, 0.28, 6], free: 0.34, end: 0.74, events: [[0.21, 'cut']], keys: [
+    k(0.14, [-0.24, 1.68, -0.06], [-0.35, 0.55, -0.76], { yaw: -0.8, drop: 0.08, pitch: -0.12, two: 1 }),
+    k(0.18, [-0.06, 1.62, 0.36], [-0.2, 0.9, 0.38], { yaw: -0.3, drop: 0.12, pitch: 0.06, two: 1 }),
+    k(0.205, [0.08, 1.32, 0.5], [0.3, 0.05, 0.95], { yaw: 0.2, drop: 0.18, pitch: 0.2, two: 1 }),
+    k(0.24, [0.24, 1.0, 0.34], [0.74, -0.6, 0.3], { yaw: 0.72, drop: 0.27, pitch: 0.32, two: 1 }),
+    k(0.32, [0.27, 1.0, 0.16], [0.72, -0.5, -0.48], { yaw: 0.86, drop: 0.28, pitch: 0.32, two: 1 }),
+    k(0.74, [0.27, 1.0, 0.18], [0.74, -0.5, -0.42], { yaw: 0.8, drop: 0.25, pitch: 0.28, two: 1 })] },
+  whirl: { lead: -1, lunge: [0.1, 0.36, 5.5], free: 0.48, end: 0.84, events: [[0.2, 'cut'], [0.32, 'cut']], keys: [
+    k(0.12, [0.26, 1.12, 0.26], [0.86, -0.05, 0.4], { yaw: 0.9, drop: 0.3, pitch: 0.26 }),
+    k(0.18, [-0.3, 1.18, 0.46], [-0.6, 0.02, 0.8], { yaw: 0, drop: 0.24, pitch: 0.16, spin: -1.5, hop: 0.1 }),
+    k(0.25, [-0.44, 1.22, 0.36], [-0.85, 0.05, 0.5], { yaw: -0.3, drop: 0.16, pitch: 0.1, spin: -3.6, hop: 0.2 }),
+    k(0.33, [-0.48, 1.26, 0.3], [-0.92, 0.1, 0.36], { yaw: -0.5, drop: 0.18, pitch: 0.1, spin: -5.6, hop: 0.1 }),
+    k(0.4, [-0.52, 1.3, 0.16], [-0.9, 0.2, -0.2], { yaw: -0.74, drop: 0.28, pitch: 0.14, spin: -TURN }),
+    k(0.84, [-0.52, 1.3, 0.12], [-0.86, 0.22, -0.34], { yaw: -0.74, drop: 0.25, pitch: 0.14, spin: -TURN })] },
+  heaven: { lead: 1, lunge: [0.16, 0.66, 4.5], free: 0.9, end: 1.35, events: [[0.24, 'cut'], [0.44, 'float'], [0.66, 'slam']], keys: [
+    k(0.15, [0.28, 0.98, 0.14], [0.55, -0.6, -0.55], { yaw: 0.86, drop: 0.38, pitch: 0.36, two: 1 }),
+    k(0.2, [0.12, 1.1, 0.48], [0.4, -0.45, 0.8], { yaw: 0.35, drop: 0.24, pitch: 0.16, two: 1, hop: 0.1 }),
+    k(0.235, [-0.12, 1.42, 0.48], [-0.2, 0.5, 0.84], { yaw: -0.15, drop: 0.08, pitch: 0, two: 1, hop: 0.5 }),
+    k(0.29, [-0.32, 1.74, 0.16], [-0.55, 0.82, -0.15], { yaw: -0.6, drop: 0, pitch: -0.16, two: 1, hop: 1.05 }),
+    k(0.44, [-0.06, 1.82, -0.04], [0, 0.35, -0.94], { yaw: -0.15, drop: 0.06, pitch: -0.24, two: 1, hop: 1.5 }),
+    k(0.56, [-0.05, 1.82, 0.02], [0, 0.45, -0.89], { yaw: -0.05, drop: 0.06, pitch: -0.18, two: 1, hop: 1.25 }),
+    k(0.62, [-0.05, 1.6, 0.42], [0, 0.72, 0.69], { yaw: 0, drop: 0.12, pitch: 0.14, two: 1, hop: 0.55 }),
+    k(0.66, [-0.04, 0.98, 0.44], [0, -0.42, 0.9], { yaw: 0.04, drop: 0.42, pitch: 0.46, two: 1 }),
+    k(0.78, [-0.03, 0.94, 0.38], [0.05, -0.5, 0.86], { yaw: 0.06, drop: 0.45, pitch: 0.48, two: 1 }),
+    k(1.35, [-0.03, 0.98, 0.38], [0.05, -0.42, 0.9], { yaw: 0.05, drop: 0.36, pitch: 0.4, two: 1 })] },
+  cross: { lead: -1, lunge: [0.1, 0.4, 5], free: 0.5, end: 1.0, events: [[0.15, 'cut'], [0.32, 'cut']], keys: [
+    k(0.1, [-0.26, 1.66, 0.0], [-0.4, 0.6, -0.7], { yaw: -0.72, drop: 0.1, pitch: -0.06, two: 1 }),
+    k(0.145, [0.06, 1.34, 0.5], [0.28, 0.1, 0.95], { yaw: 0.15, drop: 0.16, pitch: 0.18, two: 1 }),
+    k(0.18, [0.26, 1.02, 0.3], [0.78, -0.5, 0.2], { yaw: 0.66, drop: 0.24, pitch: 0.24, two: 1 }),
+    k(0.26, [0.2, 1.62, 0.06], [0.4, 0.6, -0.7], { yaw: 0.8, drop: 0.12, pitch: 0, two: 1 }),
+    k(0.305, [-0.06, 1.36, 0.5], [-0.2, 0.12, 0.97], { yaw: -0.05, drop: 0.2, pitch: 0.2 }),
+    k(0.34, [-0.5, 1.06, 0.22], [-0.8, -0.44, 0.2], { yaw: -0.74, drop: 0.32, pitch: 0.28 }),
+    k(0.44, [-0.52, 1.08, 0.0], [-0.72, -0.3, -0.62], { yaw: -0.9, drop: 0.34, pitch: 0.28 }),
+    k(1.0, [-0.52, 1.1, 0.02], [-0.76, -0.26, -0.58], { yaw: -0.84, drop: 0.3, pitch: 0.25 })] },
+  // Hold: he sinks, thumb on the guard, and waits. Release: gone. The cuts appear when the blade clicks home.
+  coil: { lead: -1, free: Infinity, end: Infinity, reach: [0, 0.12], keys: [
+    s(0.22, 0, { yaw: 0.7, drop: 0.36, pitch: 0.42 }), s(0.5, 0.03, { yaw: 0.82, drop: 0.4, pitch: 0.48, pull: 0.3 }), s(9, 0.03, { yaw: 0.82, drop: 0.4, pitch: 0.48, pull: 0.3 })] },
+  flash: { lead: -1, lunge: [0, 0.11, 118], free: 0.6, end: 0.95, events: [[0.02, 'dash'], [0.05, 'cut']], keys: [
+    k(0.03, [0.0, 1.2, 0.48], [0.7, 0, 0.7], { yaw: 0.3, drop: 0.34, pitch: 0.4, pull: 1 }),
+    k(0.055, [-0.3, 1.26, 0.46], [-0.5, 0.05, 0.86], { yaw: -0.4, drop: 0.36, pitch: 0.36, pull: 1 }),
+    k(0.09, [-0.55, 1.3, 0.1], [-0.92, 0.12, -0.3], { yaw: -0.85, drop: 0.38, pitch: 0.32, pull: 1 }),
+    k(0.2, [-0.54, 1.3, 0.0], [-0.8, 0.12, -0.58], { yaw: -0.95, drop: 0.38, pitch: 0.32, pull: 0.8 }),
+    k(0.95, [-0.54, 1.27, 0.02], [-0.82, 0.08, -0.55], { yaw: -0.88, drop: 0.32, pitch: 0.26, pull: 0.4 })] },
+  flick: { lead: -1, free: 0, end: 0.8, keys: [
+    k(0.24, [-0.12, 1.44, 0.38], [0.1, 0.84, 0.5], { yaw: 0.1, drop: 0.06 }),
+    k(0.31, [-0.42, 1.2, 0.34], [-0.45, 0.0, 0.88], { yaw: -0.2, drop: 0.1 }),
+    k(0.35, [-0.5, 1.02, 0.2], [-0.55, -0.66, 0.5], { yaw: -0.3, drop: 0.11 }),
+    k(0.8, [-0.5, 1.03, 0.18], [-0.52, -0.68, 0.48], { yaw: -0.26, drop: 0.07 })] },
+  sheathe: { lead: -1, free: 0, end: 1.95, reach: [1.95, 1.75], events: [[1.66, 'click']], keys: [
+    k(0.3, [-0.16, 1.24, 0.42], [0.45, 0.4, 0.78], { yaw: 0.1, drop: 0.05 }),
+    k(0.5, [-0.06, 1.2, 0.5], [0.86, -0.1, 0.1], { yaw: 0.24, drop: 0.05, pull: 0.8 }),
+    s(0.7, 0.44, { yaw: 0.32, drop: 0.05, pull: 1 }),
+    s(1.35, 0.1, { yaw: 0.34, drop: 0.07, pull: 0.45 }),
+    s(1.58, 0.07, { yaw: 0.32, drop: 0.07, pull: 0.3 }),
+    s(1.66, 0, { yaw: 0.24, drop: 0.03 }),
+    s(1.95, 0, { yaw: 0.02, drop: 0 })] },
 };
-const FLOW = { draw: 'slant', slant: 'rising', rising: 'overhead', overhead: 'slant' };
-const NUMBERS = ['yaw', 'pitch', 'drop', 'two', 'pull'];
+const FLOW = { draw: 'slant', slant: 'whirl', whirl: 'heaven', heaven: 'cross', cross: 'slant', flash: 'slant' };
+const NUMBERS = ['yaw', 'pitch', 'drop', 'two', 'pull', 'spin', 'hop'];
 
 export class Sword {
   move = null; t = 0; reach = 0; lunge = 0; lead = -1; out = 0;
-  body = { yaw: 0, pitch: 0, drop: 0, two: 0, pull: 0 }; hips = 0;
+  body = { yaw: 0, pitch: 0, drop: 0, two: 0, pull: 0, spin: 0, hop: 0 }; hips = 0; events = [];
   hand = V(); dir = V(0, -1, 0); edge = V(0, 0, 1);
   sayaMatrix = new THREE.Matrix4();
   #from = null; #queued = false; #last = null;
@@ -81,28 +108,32 @@ export class Sword {
   get busy() { return this.move && this.move !== 'flick' && this.move !== 'sheathe'; }
   get drawn() { return this.move !== null; }
 
+  coil() { if (!this.busy) this.#start('coil'); }
+  release() { if (this.move === 'coil') this.#start(this.t > 0.3 ? 'flash' : 'draw'); }
+
   // Pressed attack: starts at once, or flows on from the running cut.
   attack() {
     if (!this.move) return this.#start('draw');
-    if (this.busy) { if (this.t > 0.18) this.#queued = true; return; }
+    if (this.busy) { if (this.t > 0.12) this.#queued = true; return; }
     const inside = this.move === 'sheathe' && this.t > 0.7;
     this.#start(inside ? 'draw' : FLOW[this.#last] ?? 'slant');
   }
 
   #start(name) {
-    const from = { t: 0, hand: this.hand.clone(), dir: this.dir.clone(), edge: this.edge.clone(), ...this.body };
+    const from = { t: 0, hand: this.hand.clone(), dir: this.dir.clone(), ...this.body, spin: 0 }; // a full turn ends where it began
     // The hand is already on the grip when a draw interrupts sheathing.
     this.reachFrom = this.reach;
-    this.#from = this.move || name !== 'draw' ? from : null;
+    this.#from = this.move ? from : null;
     this.move = name; this.t = 0; this.#queued = false; this.lead = MOVES[name].lead;
     if (this.busy) this.#last = name;
+    this.said = 0; this.wasSpin = 0;
   }
 
   // Turns a key into real vectors. Scabbard keys follow the hip wherever it is right now.
   #solve(key) {
-    if (key.saya === undefined) return { hand: V(...key.hand), dir: V(...key.dir).normalize(), edge: V(...key.edge) };
+    if (key.saya === undefined) return { hand: V(...key.hand), dir: V(...key.dir).normalize(), home: 0 };
     const m = this.sayaMatrix, out = V(0, 0, 1).transformDirection(m);
-    return { hand: V(0, 0, SAYA / 2 + GUARD + key.saya).applyMatrix4(m), dir: out.negate(), edge: V(0, 1, 0).transformDirection(m) };
+    return { hand: V(0, 0, SAYA / 2 + GUARD + key.saya).applyMatrix4(m), dir: out.negate(), home: 1 };
   }
 
   // Smooth curve through the keys, with real timing: slow in, whip through, settle.
@@ -114,7 +145,7 @@ export class Sword {
     const slope = (p, q, r, f) => (p && r ? (f(r) - f(p)) / (r.t - p.t) : 0) * h;
     const mix = (f) => w[0] * f(a) + w[1] * slope(pre, a, b, f) + w[2] * f(b) + w[3] * slope(a, b, post, f);
     const vec = (name) => V(mix((q) => q[name].x), mix((q) => q[name].y), mix((q) => q[name].z));
-    const out = { hand: vec('hand'), dir: vec('dir').normalize(), edge: vec('edge') };
+    const out = { hand: vec('hand'), dir: vec('dir').normalize(), home: mix((q) => q.home ?? 0) };
     for (const name of NUMBERS) out[name] = mix((q) => q[name] ?? 0);
     return out;
   }
@@ -125,6 +156,7 @@ export class Sword {
     this.sayaMatrix.copy(this.root.matrixWorld).invert().multiply(this.scabbard.matrixWorld);
     if (!this.move) {
       Object.assign(this, this.#solve({ saya: 0 }));
+      this.edge.set(0, 1, 0).transformDirection(this.sayaMatrix);
       this.reach = 0; this.hips = lerp(this.hips, 0, 1 - Math.exp(-dt * 10));
       for (const name of NUMBERS) this.body[name] = lerp(this.body[name], 0, 1 - Math.exp(-dt * 10));
       return;
@@ -138,9 +170,16 @@ export class Sword {
       else { this.move = null; return this.update(0, resting); }
       m = MOVES[this.move];
     }
-    this.keys = [this.#from ?? { t: 0, saya: 0 }, ...m.keys].map((key) => (key.saya === undefined && key.hand.isVector3 ? key : { ...key, ...this.#solve(key) }));
+    this.keys = [this.#from ?? { t: 0, saya: 0 }, ...m.keys].map((key) => (key.hand?.isVector3 ? key : { ...key, ...this.#solve(key) }));
     const now = this.#sample(this.t);
-    this.hand.copy(now.hand); this.dir.copy(now.dir); this.edge.copy(now.edge);
+    // The edge leads: it faces wherever the blade is travelling, and turns up again near the scabbard.
+    const turn = V().subVectors(now.dir, this.dir), speed0 = (now.spin - this.wasSpin) || 0;
+    turn.x += speed0 * now.dir.z; turn.z -= speed0 * now.dir.x; this.wasSpin = now.spin; // the whole body may be turning too
+    const speed = turn.length() / Math.max(dt, 1e-3);
+    if (speed > 3 && now.home < 0.5) this.edge.lerp(turn.normalize(), Math.min(1, dt * 45));
+    else if (now.home > 0.02) this.edge.lerp(turn.set(0, 1, 0).transformDirection(this.sayaMatrix), Math.min(1, dt * 30 * now.home));
+    this.hand.copy(now.hand); this.dir.copy(now.dir);
+    for (const [at, what] of m.events ?? []) if (this.t >= at && this.said < at) { this.said = at; this.events.push(what); }
     for (const name of NUMBERS) this.body[name] = now[name];
     this.hips = this.#sample(Math.min(this.t + 0.055, m.end)).yaw; // hips arrive first, the blade last
     this.reach = 1;
@@ -153,7 +192,9 @@ export class Sword {
 
   // Puts the steel where the hand really ended up (arms have a limited reach).
   place(hand) {
-    const y = this.dir, z = this.edge.addScaledVector(y, -this.edge.dot(y)).normalize(), x = V().crossVectors(y, z);
+    const y = this.dir, z = this.edge.addScaledVector(y, -this.edge.dot(y)), x = V().crossVectors(y, z);
+    if (z.lengthSq() < 1e-6) z.set(y.y, -y.x, 0).addScaledVector(y, 0); // blade straight along its own edge: pick any side
+    z.normalize(); x.crossVectors(y, z);
     this.mesh.position.copy(this.reach >= 1 ? hand : this.hand);
     this.mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
   }
@@ -190,7 +231,7 @@ export function scabbardGeometry(kit, length = SAYA, color = '#4a1614') {
 
 // The light a fast blade leaves behind. Drawn over the text, as pure light.
 class Trail {
-  #past = []; #life = 0.15;
+  #past = []; #life = 0.2;
   constructor() {
     const max = 160, g = new THREE.BufferGeometry(), index = [];
     this.pos = new THREE.BufferAttribute(new Float32Array(max * 6), 3); this.fade = new THREE.BufferAttribute(new Float32Array(max * 4), 2);
@@ -198,20 +239,25 @@ class Trail {
     g.setAttribute('position', this.pos); g.setAttribute('aFade', this.fade); g.setIndex(index);
     this.max = max;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uDepth: U.uDepth, uScreen: U.uScreen }, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uDepth: U.uDepth, uScreen: U.uScreen, uTime: U.uTime }, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: 'attribute vec2 aFade; varying vec2 vFade; void main(){ vFade = aFade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: /* glsl */ `
-        uniform sampler2D uDepth; uniform vec2 uScreen; varying vec2 vFade;
+        uniform sampler2D uDepth; uniform vec2 uScreen; uniform float uTime; varying vec2 vFade;
+        float h(float n){ return fract(sin(n * 91.7) * 4375.5); }
         void main(){
           if (texture2D(uDepth, gl_FragCoord.xy / uScreen).r < gl_FragCoord.z - .00002) discard;
-          float body = pow(vFade.y, 2.5) * .5, rim = smoothstep(.86, .97, vFade.y) * smoothstep(1., .985, vFade.y);
-          gl_FragColor = vec4(mix(vec3(1., .82, .6), vec3(1.), rim) * (body + rim * .9) * vFade.x * vFade.x, 1.);
+          // A drawn crescent: white-hot at the edge, gold behind it, torn into brush streaks as it dies.
+          float a = vFade.x, across = vFade.y, inner = 1. - a * .85;
+          float lane = floor(across * 22.), streak = mix(1., step(1. - a * 1.5, h(lane)), smoothstep(.75, .2, a));
+          float body = smoothstep(inner, 1., across), core = smoothstep(.8, .95, across) * smoothstep(1., .985, across);
+          vec3 c = mix(vec3(1., .42, .12), vec3(1., .85, .6), body) * body * .75 + vec3(1.) * core * 1.3;
+          gl_FragColor = vec4(c * streak * smoothstep(0., .25, a), 1.);
         }`,
     }));
     this.mesh.frustumCulled = false; this.mesh.visible = false;
   }
   update(dt, mesh, cutting) {
-    const past = this.#past, tip = mesh.localToWorld(V(0, GUARD + BLADE, 0)), base = mesh.localToWorld(V(0, GUARD + BLADE * 0.35, 0));
+    const past = this.#past, tip = mesh.localToWorld(V(0, GUARD + BLADE, 0)), base = mesh.localToWorld(V(0, GUARD + BLADE * 0.1, 0));
     for (const p of past) p.age += dt;
     while (past.length && past.at(-1).age > this.#life) past.pop();
     const speed = this.was ? tip.distanceTo(this.was) / Math.max(dt, 1e-3) : 0; this.was = tip;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lerp } from './kit.js';
 import { U } from './surface.js';
 
 // THE CURTAIN
@@ -73,7 +74,7 @@ void main(){
 
 const cellFragment = SHARED + /* glsl */ `
 uniform sampler2D tShape, tPrev;
-uniform int uSub, uCount;
+uniform vec2 uTexel; uniform int uCount;
 float tone(vec3 c){ return dot(film(c), vec3(.35, .5, .15)); }
 // Cells remember their last colour, so one bad value would stay forever. max() drops NaN; isnan() gets optimised away.
 vec4 clean4(vec4 c){ return min(max(c, vec4(0.)), vec4(64., 64., 64., 511.)); }
@@ -82,7 +83,7 @@ void main(){
   vec4 old = clean4(texelFetch(tPrev, cell, 0));
   vec3 sum = vec3(0.); float v[8]; for (int i = 0; i < 8; i++) v[i] = 0.;
   for (int y = 0; y < 8; y++) for (int x = 0; x < 4; x++) {
-    vec4 s = clean4(texelFetch(tScene, (cell * ivec2(4, 8) + ivec2(x, y)) * uSub + uSub / 2, 0));
+    vec4 s = clean4(texelFetch(tScene, ivec2((vec2(cell * ivec2(4, 8) + ivec2(x, y)) + .5) * uTexel), 0));
     s.rgb = min(s.rgb, 4.);
     // Slots go top-left, top-right, next row... The hidden image starts at the bottom.
     v[(3 - y / 2) * 2 + x / 2] += tone(s.rgb) * .25;
@@ -112,7 +113,7 @@ const printFragment = SHARED + /* glsl */ `
 uniform sampler2D tCells, tAtlas, tLight;
 uniform ivec2 uCell; uniform int uAcross;
 uniform vec2 uSize, uLens;
-uniform float uWipe, uLensR, uText;
+uniform float uWipe, uLensR, uText, uRush, uDim, uInk;
 // How strongly each material turns to text, in ID order. Light, steel, petals, sun and fish are real.
 const float WEAVE[20] = float[20](.3, .85, .8, .9, 1., .95, 1., 1.05, .95, 0., .55, .45, 0., 0., 0., .5, .6, 0., 0., 0.);
 void main(){
@@ -160,11 +161,24 @@ void main(){
   col = mix(col, col * mix(vec3(.9, .97, 1.12), vec3(1.05, 1.01, .93), smoothstep(.1, .7, l)), .8);
   col *= 1. - .38 * smoothstep(.4, .95, length((uv - .5) * vec2(1.05, 1.)));
   col = mix(col, vec3(.95, .84, .66), smoothstep(2.5, 0., abs(rim)) * step(1., uLensR) * .6);
+  // Before the strike the world goes quiet and dark; only he and his steel stay lit.
+  bool his = id >= 10 && id <= 12;
+  col *= 1. - uDim * (his ? .1 : .3 + .55 * smoothstep(.12, .6, length((uv - .5) * vec2(aspect * .7, 1.))));
+  // Speed lines rush in from the edges.
+  if (uRush > .02) {
+    vec2 q = (uv - .5) * vec2(aspect, 1.); float r = length(q), a = atan(q.y, q.x), lane = floor(a * 46.);
+    float line = step(.72, hash(vec2(lane, floor(uRush * 9.)))) * smoothstep(.28 + hash(vec2(lane, 3.)) * .35, .95, r);
+    col = mix(col, vec3(1., .93, .8), line * uRush * .75);
+  }
+  // One frame of ink: black, paper, and his red.
+  float dark = smoothstep(.34, .4, dot(col, vec3(.3, .59, .11)));
+  vec3 print = id == 11 ? vec3(.85, .06, .03) : id == 10 ? vec3(.05, .03, .03) : mix(vec3(.07, .04, .03), vec3(.96, .9, .8), dark);
+  col = mix(col, print, uInk * .9);
   gl_FragColor = vec4(col + (hash(gl_FragCoord.xy) - .5) / 200., 1.);
 }`;
 
 export class Curtain {
-  wipe = 0; text = 0.6; sharp = true; lens = { x: 0, y: 0, r: 0 };
+  wipe = 0; text = 0.6; detail = 0.8; rush = 0; dim = 0; ink = 0; lens = { x: 0, y: 0, r: 0 };
   overlay = new THREE.Scene(); // drawn last, over the text: things made of pure light
   #renderer; #flip = 0; #scene = new THREE.Scene(); #cam = new THREE.Camera(); #quad; #at = new THREE.Vector3(); #cells; #light;
 
@@ -180,9 +194,9 @@ export class Curtain {
     const make = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: quadVertex, fragmentShader, uniforms });
     this.lightMat = make(lightFragment, { ...both, uSize: v2(), uAspect: t(1) });
     this.blurMat = make(blurFragment, { tLight: t(), uStep: v2() });
-    this.cellMat = make(cellFragment, { ...both, tShape: t(), tPrev: t(), uSub: t(1), uCount: t(GLYPHS.length) });
+    this.cellMat = make(cellFragment, { ...both, tShape: t(), tPrev: t(), uTexel: v2(), uCount: t(GLYPHS.length) });
     this.printMat = make(printFragment, { ...both, tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture),
-      uCell: t([8, 16]), uAcross: t(16), uSize: v2(), uLens: v2(), uWipe: t(0), uLensR: t(0), uText: t(0) });
+      uCell: t([8, 16]), uAcross: t(16), uSize: v2(), uLens: v2(), uWipe: t(0), uLensR: t(0), uText: t(0), uRush: t(0), uDim: t(0), uInk: t(0) });
     this.#quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.printMat);
     this.#quad.frustumCulled = false;
     this.#scene.add(this.#quad);
@@ -255,9 +269,11 @@ export class Curtain {
   }
 
   render(scene, camera, sunDir) {
-    // About one hidden pixel per real pixel, in whole steps per character. Slow computers get half.
-    const sub = this.sharp ? Math.max(1, Math.round(this.cell[1] / 8)) : 1;
-    this.hidden.setSize(this.cols * 4 * sub, this.rows * 8 * sub);
+    // The text hides fine detail, so the picture under it is drawn smaller. Wiped clean, it needs every pixel.
+    const detail = this.wipe > 0 || this.lens.r > 0 ? 1 : lerp(1, this.detail, Math.min(1, this.text * 2));
+    const [w, h] = this.cell, W = Math.round(this.cols * w * detail), H = Math.round(this.rows * h * detail);
+    this.hidden.setSize(W, H);
+    this.cellMat.uniforms.uTexel.value.set(W / (this.cols * 4), H / (this.rows * 8));
     const s = this.#at.copy(camera.position).addScaledVector(sunDir, 500).project(camera);
     const ahead = s.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(s.x), Math.abs(s.y)) - 1) / 0.7) : 0;
     this.sun.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, ahead);
@@ -270,9 +286,10 @@ export class Curtain {
     blur.tLight.value = a.texture; blur.uStep.value.set(1 / a.width, 0); this.#pass(this.blurMat, b);
     blur.tLight.value = b.texture; blur.uStep.value.set(0, 1 / a.height); this.#pass(this.blurMat, a);
     const was = this.#cells[this.#flip], now = this.#cells[this.#flip ^= 1];
-    this.cellMat.uniforms.tPrev.value = was.texture; this.cellMat.uniforms.uSub.value = sub;
+    this.cellMat.uniforms.tPrev.value = was.texture;
     this.#pass(this.cellMat, now);
     p.tCells.value = now.texture; p.uText.value = this.text;
+    p.uRush.value = this.rush; p.uDim.value = this.dim; p.uInk.value = this.ink;
     p.uWipe.value = this.wipe; p.uLens.value.set(this.lens.x, this.lens.y); p.uLensR.value = this.lens.r;
     this.#pass(this.printMat, null);
     r.autoClear = false;

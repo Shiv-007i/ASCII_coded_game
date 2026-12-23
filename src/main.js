@@ -3,6 +3,7 @@ import '@fontsource/m-plus-1-code/500.css';
 import '@fontsource/m-plus-1-code/700.css';
 import './style.css';
 import { Curtain, FONT } from './curtain.js';
+import { Effects } from './fx.js';
 import { clamp, lerp } from './kit.js';
 import { Player, Solid } from './player.js';
 import { Samurai } from './samurai.js';
@@ -40,13 +41,13 @@ const curtain = new Curtain(renderer);
 const samurai = new Samurai(START.x, START.z);
 const shrines = createShrines(), village = createVillage(), pond = createPond(), trees = createTrees(), grass = createGrass();
 scene.add(createSky(), createGround(), grass.group, trees.group, pond.group, samurai.group, createMotes());
-curtain.overlay.add(samurai.arc);
+const fx = new Effects();
+curtain.overlay.add(samurai.arc, fx.group);
 for (const { geometry } of [shrines, village]) {
   const mesh = new THREE.Mesh(geometry, surface);
   mesh.layers.enable(1);
   scene.add(mesh);
 }
-trees.group.traverse((o) => o.layers.enable(1));
 const solid = new Solid([shrines.solid, village.solid, pond.solid, trees.solid]);
 const player = new Player(canvas, camera, samurai, solid, trees.trunks);
 const floorAt = (x, z, from) => solid.floor(x, z, from);
@@ -97,7 +98,7 @@ function measure(real) {
   ui.setFps(Math.round(fps));
   slow = fps < 50 ? slow + 1 : 0;
   fast = fps > 57 ? fast + 1 : 0;
-  if (slow >= 3 && curtain.sharp) { curtain.sharp = false; slow = 0; }
+  if (slow >= 2 && curtain.detail > 0.5) { curtain.detail -= 0.1; slow = 0; }
   else if (slow >= 3 && quality > 0.3) { quality -= 0.25; grass.setQuality(quality); slow = 0; drops++; }
   // One bad moment is forgiven; a computer that keeps struggling is left alone.
   else if (fast >= 6 && quality < 1 && drops < 5) { quality += 0.25; grass.setQuality(quality); fast = 0; }
@@ -105,22 +106,24 @@ function measure(real) {
 
 const forward = new THREE.Vector3();
 let time = 0, last = performance.now(), walked = 0;
-function step(dt) {
+function step(real) {
+  const dt = real * fx.update(real, samurai, camera);
   time += dt;
   const calm = clamp(0.7 + samurai.speed * 0.15, 0.7, 1); // he stands still, the world grows quieter
   U.uWind.value = lerp(U.uWind.value, calm, 1 - Math.exp(-dt * 0.8));
   U.uTime.value = time; U.uGust.value += dt * (2.2 + U.uWind.value * 3.4);
-  player.update(dt);
+  player.update(dt, real, fx);
   samurai.shelter = player.indoor;
   samurai.update(dt, time, floorAt);
   pond.update(dt, time, samurai.position);
   lightLamps();
   trail(dt);
   U.uHero.value.copy(samurai.position); U.uEye.value.copy(camera.position);
-  curtain.wipe += clamp((state.curtain ? 0 : 1) - curtain.wipe, -dt / 1.1, dt / 1.1);
+  curtain.wipe += clamp((state.curtain ? 0 : 1) - curtain.wipe, -real / 1.1, real / 1.1);
   const lens = player.held.has('lens') && state.curtain ? canvas.height * 0.27 : 0;
-  curtain.lens.r = lens < 1 && curtain.lens.r < 2 ? 0 : lerp(curtain.lens.r, lens, 1 - Math.exp(-dt * 11));
+  curtain.lens.r = lens < 1 && curtain.lens.r < 2 ? 0 : lerp(curtain.lens.r, lens, 1 - Math.exp(-real * 11));
   curtain.lens.x = canvas.width / 2; curtain.lens.y = canvas.height * 0.5;
+  Object.assign(curtain, { rush: fx.rush, dim: fx.dim, ink: fx.ink });
   walked += samurai.speed * dt;
   if (walked > 9) ui.hint(false);
 }
@@ -128,8 +131,9 @@ let odd = false;
 function draw() {
   camera.updateMatrixWorld();
   odd = !odd;
-  // On slower computers the shadows refresh every second frame.
-  if (quality === 1 || odd) renderShadow(renderer, scene, camera.getWorldDirection(forward).setY(0).normalize());
+  grass.update(samurai.position); trees.update(camera, samurai.position);
+  // Shadows move slowly, so every second frame is enough.
+  if (odd) renderShadow(renderer, scene, camera.getWorldDirection(forward).setY(0).normalize());
   curtain.render(scene, camera, U.uSunDir.value);
 }
 function frame(now) {
@@ -142,4 +146,4 @@ function frame(now) {
 ui.set(state); ui.hint(true);
 fit();
 renderer.setAnimationLoop(frame);
-if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, step, draw, solid, pond, setCurtain, setSize, grass };
+if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, step, draw, solid, pond, setCurtain, setSize, grass, scene, fx };
