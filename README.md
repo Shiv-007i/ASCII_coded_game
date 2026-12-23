@@ -16,26 +16,34 @@ Then open the address it prints. `npm test` checks the world, `npm run build` ma
 |---|---|
 | WASD or arrows | Walk, relative to the camera |
 | Shift | Run |
-| Click, then mouse (or drag) | Look around. Esc frees the mouse |
+| Space | Jump. A short tap is a small hop |
+| Click the view, then mouse (or drag) | Look around. Esc frees the mouse |
+| Click again, or F | Draw the sword and cut. Keep pressing for a combo |
+| R | Kneel and rest |
 | Wheel | Camera distance |
-| Space (hold) | Look through a clean circle in the lens |
+| V (hold) | Look through a clean circle in the lens |
 | C | Wipe the curtain away, or bring it back |
-| 1 2 3 | Day, evening, night |
 | H | Hide the panel |
+
+Places to find: the main shrine, the pagoda, the lone gate, a tea house by the koi pond, a farmhouse, a storehouse and a bell tower. The shrine, pagoda and houses can be entered.
 
 ## How it works
 
 1. The real world is drawn to a small hidden image, 4 x 8 samples per character. Its alpha channel says *what* each sample is: grass, roof, samurai and so on.
 2. For each character cell the graphics card finds which material owns it, measures the shape inside it, and picks the closest character from that material's own vocabulary. A cell only changes when a clearly better character appears, which stops shimmer.
-3. Only the characters are printed. In daylight the picture flips to dark ink on paper.
+3. This happens on two grids. Things near the samurai, and landmarks, use small crisp characters. Far things use characters twice as big.
+4. Each character is printed on a dim tile of its own color, so big shapes read at a glance.
+
+One wind field moves everything: grass, trees, petals, the cloak and the scarf (`gust()` in `src/surface.js`, mirrored in `src/wind.js`).
+Buildings, the bridge and rocks collide as real triangles through Three.js's Octree. Tree trunks are simple round posts.
 
 | File | Job |
 |---|---|
 | `src/curtain.js` | The curtain: vocabularies, character choice, printing, wipe and lens |
-| `src/surface.js` | Shared light, mist, and the look of each time of day |
-| `src/samurai.js` | Body, walk and run, cloth |
-| `src/player.js` | Movement and camera |
-| `src/world/` | Land, grass, trees, shrines, sky, shadow |
+| `src/surface.js` | Shared light, mist, wind and the golden-hour colors |
+| `src/samurai.js` | Body, animations, sword and cloth |
+| `src/player.js` | Movement, collisions, jumping and camera |
+| `src/world/` | Land, grass, trees, shrines, village, pond, sky, shadow |
 | `src/kit.js` | Merges small shapes and labels them for the curtain |
 
 ## Credits

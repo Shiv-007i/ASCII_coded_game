@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit, ID, rng, clamp, lerp, smooth } from '../kit.js';
 import { surface } from '../surface.js';
-import { height, roadDistance, n2, PLACES, START } from './terrain.js';
+import { height, pondDistance, roadDistance, n2, PLACES, START } from './terrain.js';
 
 const CORE_GEO = new THREE.IcosahedronGeometry(1, 1);
 
@@ -417,7 +418,7 @@ function isValidTreePos(x, z, placed, minDist = 4.5, checkWedge = true) {
   // Keep the evening sun whole when seen from the start.
   const sunSide = Math.atan2(x - START.x, START.z - z);
   if (sunSide > 0.02 && sunSide < 0.36 && Math.hypot(x - START.x, z - START.z) < 105) return false;
-  if (roadDistance(x, z) < 4.2) return false;
+  if (roadDistance(x, z) < 4.2 || pondDistance(x, z) < 1.45) return false;
   if (Math.hypot(x - START.x, z - START.z) < 7) return false;
   for (const p of Object.values(PLACES)) {
     if (Math.hypot(x - p.x, z - p.z) < p.flat + 3) return false;
@@ -583,6 +584,7 @@ export function createTrees() {
     rockList.push({ x, y: height(x, z) - sy * 0.35, z, sx, sy, sz, rotX: rand() * 0.4, rotY: rand() * Math.PI * 2, rotZ: rand() * 0.4, s });
   }
 
+  const rocks = [];
   const rockMesh = new THREE.InstancedMesh(rockGeo, surface, rockList.length);
   rockMesh.frustumCulled = false;
   for (let i = 0; i < rockList.length; i++) {
@@ -592,12 +594,11 @@ export function createTrees() {
     dummy.scale.set(r.sx, r.sy, r.sz);
     dummy.updateMatrix();
     rockMesh.setMatrixAt(i, dummy.matrix);
-    if (r.s > 0.8) {
-      colliders.push({ x: r.x, z: r.z, r: Math.max(r.sx, r.sz) * 0.85 });
-    }
+    rocks.push(new THREE.BufferGeometry().setAttribute('position', rockGeo.getAttribute('position').clone()).applyMatrix4(dummy.matrix));
   }
   rockMesh.instanceMatrix.needsUpdate = true;
   group.add(rockMesh);
 
-  return { group, colliders };
+  // Trunks are round posts; rocks are real shapes the player can stand on.
+  return { group, trunks: colliders, solid: mergeGeometries(rocks) };
 }

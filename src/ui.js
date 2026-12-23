@@ -1,17 +1,13 @@
-const TIMES = [
-  ['day', 'Day'],
-  ['evening', 'Evening'],
-  ['night', 'Night'],
-];
-
 const HINTS = [
   [['WASD'], 'move'],
   [['Shift'], 'run'],
-  [['Click'], 'mouse look'],
+  [['Mouse'], 'look'],
   [['Esc'], 'free mouse'],
-  [['Space'], 'clean lens'],
+  [['Space'], 'jump'],
+  [['Click', 'F'], 'sword'],
+  [['R'], 'rest'],
+  [['V'], 'clean lens'],
   [['C'], 'curtain'],
-  [['1', '2', '3'], 'time'],
   [['H'], 'panel'],
 ];
 
@@ -28,7 +24,7 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-export function createUI({ onTime, onCurtain, onSize } = {}) {
+export function createUI({ onCurtain, onSize } = {}) {
   const root = document.getElementById('ui');
   if (!root) throw new Error('Missing #ui container');
   root.replaceChildren();
@@ -51,24 +47,6 @@ export function createUI({ onTime, onCurtain, onSize } = {}) {
     el('span', { 'aria-hidden': 'true' }, '−')
   );
 
-  const radios = TIMES.map(([value, label]) => {
-    const input = el('input', {
-      type: 'radio',
-      name: 'kage-time',
-      value,
-      checked: value === 'day',
-    });
-    const option = el('label', { className: 'radio-opt' }, input, el('span', {}, label));
-    return { value, input, option };
-  });
-
-  const timeGroup = el(
-    'fieldset',
-    { className: 'row field' },
-    el('legend', { className: 'label' }, 'Time'),
-    el('div', { className: 'radio-group' }, ...radios.map((r) => r.option))
-  );
-
   const curtainSwitch = el(
     'button',
     {
@@ -88,15 +66,15 @@ export function createUI({ onTime, onCurtain, onSize } = {}) {
     curtainSwitch
   );
 
-  const sizeValue = el('span', { className: 'size-val' }, '14');
+  const sizeValue = el('span', { className: 'size-val' }, '11');
   const sizeInput = el('input', {
     id: 'kage-size',
     className: 'range',
     type: 'range',
-    min: '10',
-    max: '26',
-    step: '2',
-    value: '14',
+    min: '8',
+    max: '20',
+    step: '1',
+    value: '11',
   });
 
   const sizeRow = el(
@@ -117,7 +95,6 @@ export function createUI({ onTime, onCurtain, onSize } = {}) {
     'section',
     { id: 'kage-panel', className: 'panel', 'aria-label': 'KAGE controls' },
     el('h1', { className: 'panel-title' }, 'KAGE ', el('span', { lang: 'ja' }, '影')),
-    timeGroup,
     curtainRow,
     sizeRow,
     fpsReadout
@@ -131,7 +108,7 @@ export function createUI({ onTime, onCurtain, onSize } = {}) {
     ...HINTS.map(([keys, text]) => {
       const item = el('span', { className: 'hint-item' });
       keys.forEach((k, i) => {
-        if (i > 0) item.append(' ');
+        if (i > 0) item.append(' or ');
         item.append(el('kbd', {}, k));
       });
       item.append(` ${text}`);
@@ -174,14 +151,6 @@ export function createUI({ onTime, onCurtain, onSize } = {}) {
     blurIfPointer(toggleBtn);
   });
 
-  for (const { value, input } of radios) {
-    input.addEventListener('change', () => {
-      if (input.checked) onTime?.(value);
-      blurIfPointer(input);
-    });
-    input.addEventListener('click', () => blurIfPointer(input));
-  }
-
   curtainSwitch.addEventListener('click', () => {
     applyCurtain(!curtainOn);
     onCurtain?.(curtainOn);
@@ -197,9 +166,6 @@ export function createUI({ onTime, onCurtain, onSize } = {}) {
 
   function set(state = {}) {
     if (!state) return;
-    if (state.time !== undefined) {
-      for (const r of radios) r.input.checked = r.value === state.time;
-    }
     if (state.curtain !== undefined) {
       applyCurtain(state.curtain);
     }
@@ -217,10 +183,6 @@ export function createUI({ onTime, onCurtain, onSize } = {}) {
     fpsReadout.textContent = text;
   }
 
-  function setPaper(isPaper) {
-    root.classList.toggle('paper', Boolean(isPaper));
-  }
-
   function hint(visible) {
     hintBar.classList.toggle('is-hidden', !visible);
   }
@@ -235,5 +197,5 @@ export function createUI({ onTime, onCurtain, onSize } = {}) {
     failBox.firstChild.textContent = message || 'WebGL2 is required.';
   }
 
-  return { set, setFps, setPaper, toggle, hint, fail };
+  return { set, setFps, toggle, hint, fail };
 }

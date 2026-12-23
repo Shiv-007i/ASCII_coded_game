@@ -11,12 +11,25 @@ export const PLACES = {
   hall:   { x: 0,   z: -58, y: 6.2, flat: 13, rot: 0 },
   pagoda: { x: 55,  z: -26, y: 3.4, flat: 9,  rot: -1.15 },
   gate:   { x: -46, z: -18, y: 1.6, flat: 7,  rot: 1.25 },
+  tea:    { x: -45, z: 11,  y: 1.5, flat: 7,  rot: Math.PI / 2 },
+  farm:   { x: 25,  z: 13,  y: 1.3, flat: 8,  rot: -Math.PI / 2 },
+  store:  { x: 28,  z: -29, y: 2.0, flat: 6,  rot: 0 },
+  bell:   { x: -24, z: -44, y: 4.2, flat: 5,  rot: 0.7 },
 };
+
+// An oval pond. The bridge crosses it along x at z = POND.bridgeZ.
+export const POND = { x: -24, z: 10, rx: 8.5, rz: 13, level: 0.55, depth: 0.95, bridgeZ: 9 };
+// 0 at the centre, 1 at the waterline, more on land.
+export const pondDistance = (x, z) => Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz) + n2(x / 5, z / 5, 5) * 0.09;
 
 const ROADS = [
   [[7, 118], [-5, 84], [4, 52], [0, 26], [1, 6], [-3, -12], [1, -30], [0, -46]],
   [[-3, -11], [14, -15], [32, -13], [47, -21]],
   [[-2, -9], [-16, -7], [-29, -15], [-40, -16]],
+  [[0, 12], [-7, 9.5], [-14.5, 9], [-33.5, 9], [-39, 10.5]],
+  [[1, 21], [9, 20], [18, 14.5]],
+  [[14, -15], [23, -17], [28, -23]],
+  [[-1, -34], [-11, -38], [-19, -42]],
 ];
 
 const noise = new ImprovedNoise();
@@ -57,19 +70,21 @@ export function height(x, z) {
     const d = Math.hypot(x - p.x, z - p.z);
     h = lerp(h, p.y, smooth(p.flat + 20, p.flat, d));
   }
-  return h;
+  const d = pondDistance(x, z);
+  h = lerp(h, POND.level + 0.22, smooth(1.75, 1.12, d));
+  return lerp(h, POND.level - POND.depth, smooth(1.06, 0.6, d));
 }
 
 // 1 on the road, 0 off it. The southern road crumbles as it leaves the heart.
 export function road(x, z) {
   const wobble = n2(x / 3, z / 3, 2) * 0.55;
-  return smooth(2.1, 1.25, roadDistance(x, z) + wobble) * smooth(118, 55, z);
+  return smooth(2.1, 1.25, roadDistance(x, z) + wobble) * smooth(118, 55, z) * smooth(1, 1.15, pondDistance(x, z));
 }
 
 export const emptiness = (x, z) => smooth(62, 142, Math.hypot(x, z));
 
 export function grassDensity(x, z) {
-  let d = clamp(1.05 + n2(x / 11, z / 11, 3) * 1.1) * (1 - road(x, z));
+  let d = smooth(1.02, 1.12, pondDistance(x, z)) * clamp(1.05 + n2(x / 11, z / 11, 3) * 1.1) * (1 - road(x, z));
   for (const p of Object.values(PLACES)) d *= smooth(p.flat - 4, p.flat + 1, Math.hypot(x - p.x, z - p.z));
   return d * (1 - emptiness(x, z)) ** 1.6;
 }

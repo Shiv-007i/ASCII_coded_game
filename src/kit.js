@@ -4,17 +4,19 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // What the curtain can recognise. Written to the alpha channel of the hidden image.
 export const ID = {
   SKY: 0, GROUND: 1, ROAD: 2, GRASS: 3, LEAF: 4, TRUNK: 5, WOOD: 6, ROOF: 7,
-  STONE: 8, LIGHT: 9, BODY: 10, SCARF: 11, STEEL: 12, MOTE: 13, SUN: 14, RIDGE: 15,
+  STONE: 8, LIGHT: 9, BODY: 10, SCARF: 11, STEEL: 12, MOTE: 13, SUN: 14, RIDGE: 15, WATER: 16, FISH: 17, WIND: 18,
 };
 
 // Collects small geometries and merges them into one, so a whole shrine is a single draw call.
 // Every vertex carries a color and aMat = (id, emissive, windSway).
 export class Kit {
   parts = [];
+  solids = [];
 
-  // options: { color, id, emissive, sway, pos:[x,y,z], rot:[x,y,z], scale:number|[x,y,z] }
+  // options: { color, id, emissive, sway, pos:[x,y,z], rot:[x,y,z], scale:number|[x,y,z], solid }
+  // solid: false lets the player pass through it (cloth, ropes, paper, leaves, small clutter).
   // color is anything THREE.Color accepts, or (x, y, z) => THREE.Color using the placed position.
-  add(geometry, { color = '#888', id = ID.WOOD, emissive = 0, sway = 0, pos = [0, 0, 0], rot = [0, 0, 0], scale = 1 } = {}) {
+  add(geometry, { color = '#888', id = ID.WOOD, emissive = 0, sway = 0, pos = [0, 0, 0], rot = [0, 0, 0], scale = 1, solid = true } = {}) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     const s = Array.isArray(scale) ? scale : [scale, scale, scale];
     g.applyMatrix4(new THREE.Matrix4().compose(
@@ -31,11 +33,18 @@ export class Kit {
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     g.setAttribute('aMat', new THREE.BufferAttribute(mats, 3));
     this.parts.push(g);
+    if (solid) this.solids.push(g);
     return this;
   }
 
   build() {
     return mergeGeometries(this.parts);
+  }
+
+  // Moves a finished building to its place in the world: { geometry, solid }. solid is what the player bumps into.
+  settle({ x, y, z, rot = 0 }) {
+    const m = new THREE.Matrix4().makeRotationY(rot).setPosition(x, y, z);
+    return { geometry: this.build().applyMatrix4(m), solid: mergeGeometries(this.solids).applyMatrix4(m) };
   }
 }
 

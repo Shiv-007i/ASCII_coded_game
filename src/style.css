@@ -33,12 +33,6 @@ body {
   line-height: 1.4;
 }
 
-#ui.paper {
-  --ink: #2a2420;
-  --paper: rgba(238, 230, 214, 0.8);
-  --muted: 0.76;
-}
-
 #ui button,
 #ui input {
   font: inherit;
@@ -129,12 +123,6 @@ body {
   transition: border-color 600ms ease;
 }
 
-.field {
-  border-left: 0;
-  border-right: 0;
-  border-bottom: 0;
-}
-
 .label {
   display: block;
   padding: 0;
@@ -147,50 +135,6 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-
-.radio-group {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.radio-opt {
-  position: relative;
-  min-height: 28px;
-  display: inline-flex;
-  align-items: center;
-  cursor: pointer;
-}
-
-.radio-opt input {
-  position: absolute;
-  opacity: 0;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-}
-
-.radio-opt span {
-  opacity: var(--muted);
-  border-radius: 2px;
-  transition: color 600ms ease, opacity 150ms ease;
-}
-
-.radio-opt:hover span {
-  opacity: 0.92;
-}
-
-.radio-opt input:checked + span {
-  opacity: 1;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-decoration-thickness: 1px;
-}
-
-.radio-opt input:focus-visible + span {
-  outline: 1px solid var(--ink);
-  outline-offset: 2px;
 }
 
 .switch {

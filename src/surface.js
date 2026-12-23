@@ -7,7 +7,7 @@ export const U = {
   uTime: { value: 0 }, uWind: { value: 1 }, uGust: { value: 0 },
   uSunDir: { value: V3() }, uSun: { value: V3() }, uSky: { value: V3() }, uBounce: { value: V3() },
   uFog: { value: V3() }, uZenith: { value: V3() }, uVoid: { value: V3() }, uRim: { value: V3() },
-  uFogDensity: { value: 0.01 }, uLantern: { value: 0 }, uDisc: { value: 0.1 }, uStars: { value: 0 },
+  uFogDensity: { value: 0.01 }, uLantern: { value: 0 }, uDisc: { value: 0.1 },
   uLights: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 0, 0)) },
   uShadow: { value: null }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowPass: { value: 0 },
   uHero: { value: V3() }, uEye: { value: V3() },
@@ -26,7 +26,7 @@ float vnoise(vec2 p){
 // Wide waves rolling across the land: calm between, strong inside. uGust is the travelled distance.
 float gust(vec2 p){
   vec2 q = p - vec2(.83, .55) * uGust;
-  return smoothstep(.38, .85, vnoise(q * .055) * .7 + vnoise(q * .16 + 9.) * .3) * uWind;
+  return smoothstep(.3, .75, vnoise(q * .055) * .7 + vnoise(q * .16 + 9.) * .3) * uWind;
 }`;
 
 export const LIGHTING = /* glsl */ `
@@ -34,13 +34,13 @@ uniform vec4 uLights[8];
 uniform sampler2D uShadow;
 uniform mat4 uShadowMatrix;
 float shadowAt(vec3 P, vec3 N){
-  vec3 s = (uShadowMatrix * vec4(P + N * .09, 1.)).xyz;
+  vec3 s = (uShadowMatrix * vec4(P + N * .05, 1.)).xyz;
   if (any(lessThan(s, vec3(0.))) || any(greaterThan(s, vec3(1.)))) return 1.;
   float lit = 0.;
   for (int i = 0; i < 4; i++) {
     float a = (float(i) + hash(gl_FragCoord.xy)) * 1.571;
     vec2 o = vec2(cos(a), sin(a)) * (.6 + float(i) * .5) / 2048.;
-    lit += step(s.z - .0016, texture2D(uShadow, s.xy + o).r);
+    lit += step(s.z - .0005, texture2D(uShadow, s.xy + o).r);
   }
   vec2 e = smoothstep(vec2(.5), vec2(.4), abs(s.xy - .5));
   return mix(1., lit * .25, e.x * e.y);
@@ -98,7 +98,9 @@ export const surface = new THREE.ShaderMaterial({
       #endif
       vec4 w = modelMatrix * p;
       float g = aMat.z > 0. ? gust(w.xz) : 0.;
-      w.xz += vec2(.83, .55) * aMat.z * (g * .55 + sin(uTime * 1.7 + w.x * .6 + w.z * .4) * .05 * (.3 + g));
+      w.xz += vec2(.83, .55) * aMat.z * (.12 + g * 1.05 + sin(uTime * 2.1 + w.x * .6 + w.z * .4) * .16 * (.2 + g));
+      // Whole trees lean together with their leaves.
+      if (aMat.x == 4. || aMat.x == 5.) w.xz += vec2(.83, .55) * position.y * position.y * .0055 * (.25 + gust(w.xz) + .12 * sin(uTime * 1.1 + w.x));
       vCol = color * (1. + g * .25); vN = mat3(modelMatrix) * n; vN /= max(length(vN), 1e-4); vP = w.xyz; vMat = aMat.xy;
       gl_Position = projectionMatrix * viewMatrix * w;
     }`,
@@ -106,7 +108,7 @@ export const surface = new THREE.ShaderMaterial({
     varying vec3 vCol, vN, vP; varying vec2 vMat;
     void main(){
       float id = floor(vMat.x + .5);
-      bool hero = id > 9.5 && id < 12.5, leaf = id == 4.;
+      bool hero = vMat.x > 9.5 && vMat.x < 11.5, leaf = id == 4.;
       if (!hero && hides(vP)) discard;
       // Normals can cancel out to nothing on thin parts; normalising zero would give NaN.
       vec3 N = normalize(vN + vec3(0., 1e-4, 0.));
@@ -120,23 +122,10 @@ export const surface = new THREE.ShaderMaterial({
     }`,
 });
 
-// Day, evening and night. Every value is blended, so any moment in between also works.
-const c = (hex, k = 1) => { const q = new THREE.Color(hex); return [q.r * k, q.g * k, q.b * k]; };
-const dir = (x, y, z) => new THREE.Vector3(x, y, z).normalize().toArray();
-export const TIMES = {
-  day: {
-    uSunDir: dir(-0.55, 0.62, -0.4), uSun: c('#fff1d6', 1.25), uSky: c('#cfdbe0', 0.62), uBounce: c('#b8a688', 0.4),
-    uFog: c('#ece4d3'), uZenith: c('#d9d8cf'), uVoid: c('#eee6d6'), uRim: c('#ffffff', 0.1),
-    uFogDensity: 0.0125, uLantern: 0.12, uDisc: 0.045, uStars: 0, paper: 1, exposure: 1,
-  },
-  evening: {
-    uSunDir: dir(0.2, 0.185, -1), uSun: c('#ff9140', 2.5), uSky: c('#7a5566', 0.34), uBounce: c('#5a2c1c', 0.2),
-    uFog: c('#a2491d', 0.5), uZenith: c('#1a0d14', 0.5), uVoid: [0, 0, 0], uRim: c('#ffb273', 1.7),
-    uFogDensity: 0.0088, uLantern: 0.75, uDisc: 0.105, uStars: 0, paper: 0, exposure: 1,
-  },
-  night: {
-    uSunDir: dir(-0.42, 0.5, -0.8), uSun: c('#7fa2d8', 0.34), uSky: c('#2b3d63', 0.16), uBounce: c('#101828', 0.1),
-    uFog: c('#101b30', 0.55), uZenith: c('#04060c', 0.5), uVoid: [0, 0, 0], uRim: c('#a9c8ff', 0.95),
-    uFogDensity: 0.0105, uLantern: 1.35, uDisc: 0.05, uStars: 1, paper: 0, exposure: 1,
-  },
-};
+// Golden hour: the sun is low but not gone. Warm light from behind, cool blue left in the sky above.
+const c = (hex, k = 1) => { const q = new THREE.Color(hex); return new THREE.Vector3(q.r * k, q.g * k, q.b * k); };
+for (const [k, v] of Object.entries({
+  uSunDir: new THREE.Vector3(0.25, 0.25, -1).normalize(), uSun: c('#ffb765', 2.9), uSky: c('#8f93b8', 0.42), uBounce: c('#a8602e', 0.3),
+  uFog: c('#f29a4a', 0.6), uZenith: c('#3f5f92', 0.5), uVoid: c('#120a07'), uRim: c('#ffdca6', 1.5),
+  uFogDensity: 0.0062, uLantern: 0.62, uDisc: 0.07,
+})) U[k].value = v;
