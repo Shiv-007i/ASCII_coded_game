@@ -237,10 +237,15 @@ export class Player {
 
   // While the opening plays, it holds the camera. Then the picture glides from there to its place behind him.
   #cinema(dt) {
-    if (this.stage < 1) this.stage = Math.max(0, this.stage - dt / 1.1);
+    if (this.stage < 1) this.stage = Math.max(0, this.stage - dt / 1.3);
     const cam = this.camera, k = smooth(0, 1, this.stage), here = cam.position.clone(), turned = cam.quaternion.clone();
     if (this.stage === 1 && !this.director) return;
     if (this.stage === 1) { this.director(cam); this.last = [cam.position.clone(), cam.quaternion.clone()]; return; }
-    cam.position.lerpVectors(here, this.last[0], k); cam.quaternion.copy(turned).slerp(this.last[1], k);
+    // It circles around him: the straight way would lead right through his hat.
+    const c = this.samurai.position, [from, looked] = this.last, a = Math.atan2(here.x - c.x, here.z - c.z), b = a + wrap(Math.atan2(from.x - c.x, from.z - c.z) - a) * k;
+    const far = lerp(Math.hypot(here.x - c.x, here.z - c.z), Math.hypot(from.x - c.x, from.z - c.z), k);
+    cam.position.set(c.x + Math.sin(b) * far, lerp(here.y, from.y, k), c.z + Math.cos(b) * far);
+    cam.lookAt(c.x, c.y + 1.1, c.z); // keeps him in the picture on the way
+    cam.quaternion.slerp(looked, smooth(0.75, 1, k)).slerp(turned, 1 - smooth(0, 0.35, k));
   }
 }

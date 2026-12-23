@@ -749,7 +749,7 @@ export function createTrees() {
       near.count = far.count = shade.count = 0;
       for (const p of trees) {
         ball.center.set(p.x, p.y + middle * p.scale, p.z); ball.radius = radius * p.scale + 1.5;
-        if (Math.hypot(p.x - hero.x, p.z - hero.z) < 48) shade.setMatrixAt(shade.count++, p.matrix);
+        if (Math.hypot(p.x - hero.x, p.z - hero.z) < 64) shade.setMatrixAt(shade.count++, p.matrix);
         if (!frustum.intersectsSphere(ball)) continue;
         const mesh = Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 24 ? near : far;
         mesh.setMatrixAt(mesh.count++, p.matrix);

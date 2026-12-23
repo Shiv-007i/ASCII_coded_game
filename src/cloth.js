@@ -12,7 +12,7 @@ function sheetMesh(geometry, count, color, id, pattern) {
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.setAttribute('aMat', new THREE.BufferAttribute(mats, 3));
   const mesh = new THREE.Mesh(geometry, pattern ? makeSurface(pattern) : surface);
-  mesh.frustumCulled = false; mesh.layers.enable(1);
+  mesh.frustumCulled = false; mesh.layers.enable(2);
   return mesh;
 }
 

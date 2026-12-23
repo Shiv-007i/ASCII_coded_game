@@ -168,9 +168,10 @@ export const MOVES = {
     k(0.1, [-0.3, 1.8, -0.02], [-0.4, 0.75, -0.5], { yaw: -0.8, pitch: -0.3, two: 1 }), k(0.16, [-0.06, 1.62, 0.44], [-0.3, 0.7, 0.65], { yaw: -0.2, pitch: 0.1, two: 1 }),
     k(0.2, [0.14, 1.25, 0.5], [0.6, -0.1, 0.78], { yaw: 0.45, pitch: 0.35, two: 1 }), k(0.26, [0.28, 0.98, 0.2], [0.72, -0.62, -0.3], { yaw: 0.95, pitch: 0.5, two: 1 }), k(9, [0.28, 1.0, 0.08], [0.6, -0.5, -0.62], { yaw: 1.0, pitch: 0.46 })] },
   // One knee, one fist, blade swept out behind: the pose every hero earns once.
-  landing: { lead: 1, free: 0.9, end: 1.9, events: [[0.2, 'quake']], keys: [
-    k(0.12, [-0.34, 1.6, 0.2], [-0.5, 0.8, 0.2], { yaw: -0.3, drop: 0.1, pitch: 0.1 }), k(0.2, [-0.55, 0.98, 0.0], [-0.82, -0.1, -0.56], { yaw: -0.6, drop: 0.5, pitch: 0.62 }),
-    k(0.32, [-0.56, 1.02, -0.12], [-0.72, 0.16, -0.68], { yaw: -0.66, drop: 0.54, pitch: 0.66 }), k(1.3, [-0.56, 1.06, -0.12], [-0.72, 0.2, -0.66], { yaw: -0.62, drop: 0.5, pitch: 0.58 }), k(1.9, [-0.5, 1.12, 0.06], [-0.7, 0.1, -0.5], { yaw: -0.4, drop: 0.26, pitch: 0.24 })] },
+  landing: { lead: 1, free: 0.8, end: 1.6, events: [[0.2, 'quake']], keys: [
+    k(0.1, [-0.42, 1.62, 0.02], [-0.5, 0.75, -0.42], { yaw: -0.25, pitch: 0.05 }), k(0.2, [-0.52, 0.86, -0.16], [-0.78, 0.2, -0.6], { yaw: -0.3, pitch: 0.75, kneel: 0.85 }),
+    k(0.3, [-0.55, 0.84, -0.26], [-0.74, 0.34, -0.58], { yaw: -0.36, pitch: 0.98, kneel: 1 }), k(0.9, [-0.55, 0.86, -0.25], [-0.74, 0.32, -0.58], { yaw: -0.34, pitch: 0.92, kneel: 1 }),
+    k(1.25, [-0.54, 1.0, -0.06], [-0.8, 0.12, -0.58], { yaw: -0.5, drop: 0.2, pitch: 0.4, kneel: 0.3 }), k(1.6, [-0.5, 1.12, 0.06], [-0.7, 0.1, -0.5], { yaw: -0.4, drop: 0.22, pitch: 0.2 })] },
   // ---- defence ----
   // High guard: blade across the face. Low guard: point to the ground. Both last as long as the button is held.
   guard: { lead: -1, free: Infinity, end: Infinity, events: [[0.05, 'guard']], keys: [
@@ -260,11 +261,11 @@ export const MOVES = {
     s(1.95, 0, { yaw: 0.02, drop: 0 })] },
 };
 const CALM = new Set(['flick', 'sheathe', 'wary', 'tuck']);
-const NUMBERS = ['yaw', 'pitch', 'drop', 'two', 'pull', 'spin', 'hop', 'flip'];
+const NUMBERS = ['yaw', 'pitch', 'drop', 'two', 'pull', 'spin', 'hop', 'flip', 'kneel'];
 
 export class Sword {
   move = null; t = 0; reach = 0; lunge = 0; lead = -1; out = 0;
-  body = { yaw: 0, pitch: 0, drop: 0, two: 0, pull: 0, spin: 0, hop: 0, flip: 0 }; hips = 0; events = []; slide = 0; turning = false;
+  body = { yaw: 0, pitch: 0, drop: 0, two: 0, pull: 0, spin: 0, hop: 0, flip: 0, kneel: 0 }; hips = 0; events = []; slide = 0; turning = false;
   hand = V(); dir = V(0, -1, 0); edge = V(0, 0, 1);
   sayaMatrix = new THREE.Matrix4();
   #from = null; #queued = false;
@@ -279,7 +280,7 @@ export class Sword {
     for (let i = 0; i < 9; i++) kit.add(new THREE.CylinderGeometry(0.0175, 0.0175, 0.027, 8), { color: i % 2 ? '#d9d2c0' : '#2a2a33', id: ID.BODY, pos: [0, GUARD - 0.022 - i * 0.027, 0], scale: [0.85, 1, 1.15] });
     kit.add(new THREE.SphereGeometry(0.02, 8, 6), { color: '#8a6a3a', id: ID.STEEL, pos: [0, GUARD - 0.25, 0] });
     this.mesh = new THREE.Mesh(kit.build(), surface);
-    this.mesh.frustumCulled = false; this.mesh.layers.enable(1);
+    this.mesh.frustumCulled = false; this.mesh.layers.enable(2);
     this.trail = new Trail();
   }
 

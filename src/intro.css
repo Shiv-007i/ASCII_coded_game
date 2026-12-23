@@ -19,53 +19,6 @@
 }
 
 .intro-line,
-.intro-begin {
-  position: absolute;
-  left: 50%;
-  top: 90%;
-  transform: translateX(-50%);
-  margin: 0;
-  white-space: nowrap;
-  font: inherit;
-  font-size: 15px;
-  color: inherit;
-}
-
-.intro-line {
-  opacity: 0.75;
-}
-
-.intro-begin {
-  min-height: 44px;
-  padding: 10px 26px;
-  background: rgba(8, 7, 12, 0.6);
-  border: 1px solid rgba(243, 230, 207, 0.55);
-  border-radius: 2px;
-  cursor: pointer;
-  animation: intro-breathe 2.6s ease-in-out infinite;
-}
-
-.intro-begin:focus-visible {
-  outline: 2px solid #f0b23e;
-  outline-offset: 4px;
-}
-
-.intro-phone {
-  position: absolute;
-  right: 28px;
-  bottom: 28px;
-  width: 132px;
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.intro-phone svg {
-  display: block;
-  width: 100%;
-  margin-bottom: 8px;
-  background: #fff;
-}
-
 body.intro-on #ui {
   visibility: hidden;
 }
@@ -77,16 +30,3 @@ body.intro-on #ui {
   overflow: hidden;
   clip-path: inset(50%);
 }
-
-@keyframes intro-breathe {
-  50% { opacity: 0.55; }
-}
-
-@media (max-width: 700px) {
-  .intro-phone { display: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .intro-begin { animation: none; }
-}
-

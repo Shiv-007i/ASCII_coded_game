@@ -51,9 +51,11 @@ Places to find: the duelling arena (its floor is a drum: listen to your steps), 
 ## How it stays fast
 
 - Grass lies in tiles. Tiles outside the view are never drawn, and only those at his feet use the finest blades.
-- Trees have a full and a simple model. Only visible ones are drawn, and only near ones cast shadows. Shadows refresh every second frame.
-- The picture under the text is drawn smaller when the computer struggles.
-- If the frame rate drops, resolution goes first, then grass.
+- Trees have a full and a simple model. Only visible ones are drawn, and only near ones cast shadows.
+- The world is drawn at 60 % size, because the letters carry the look. The number of screen pixels has a fixed budget too.
+- Soft things (fire in the letters, wet mirrors, mist, glow) are worked out on a picture nine times smaller.
+- The shadow of the land is drawn once and kept until he has walked eight metres. Only his own small shadow is redrawn.
+- If the frame rate drops, the world gets smaller first, then loses grass. It recovers by itself.
 
 ## Good to know
 

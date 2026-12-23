@@ -83,7 +83,7 @@ function lightLamps() {
   for (const l of lamps) l.d = Math.hypot(l.x - samurai.position.x, l.z - samurai.position.z);
   lamps.sort((p, q) => p.d - q.d);
   const limit = lamps[8]?.d ?? Infinity;
-  U.uLights.value.forEach((u, i) => { const l = lamps[i]; if (l) u.set(l.x, l.y, l.z, l.strength * clamp((limit - l.d) / 4)); });
+  U.uLights.value.forEach((u, i) => { const l = lamps[i]; if (l) u.set(l.x, l.y, l.z, l.strength * clamp((limit - l.d) / 4) * (0.9 + 0.1 * Math.sin(time * (7 + i) + i * 4))); });
 }
 
 function setCurtain(on) { if (on !== state.curtain) sound?.on(on ? 'curtain' : 'uncurtain'); state.curtain = on; ui.set(state); }
@@ -95,12 +95,12 @@ function change(name, value) {
 }
 
 // ---- sound: browsers only allow it after the first key or click ----
-let sound = null;
-function wake() {
-  removeEventListener('pointerdown', wake); removeEventListener('keydown', wake);
-  try { sound = new Sound(); sound.level('music', state.music); sound.level('sounds', state.sounds); } catch { sound = null; } // no audio device: the game goes on silently
-}
-addEventListener('pointerdown', wake); addEventListener('keydown', wake);
+let sound = null; // stays empty until the browser really lets it play, so nothing piles up in silence
+try {
+  const s = new Sound(), wake = () => s.ctx.resume();
+  const live = () => { if (sound || s.ctx.state !== 'running') return; sound = s; s.level('music', state.music); s.level('sounds', state.sounds); removeEventListener('pointerdown', wake); removeEventListener('keydown', wake); };
+  s.ctx.addEventListener('statechange', live); addEventListener('pointerdown', wake); addEventListener('keydown', wake); live();
+} catch { /* no audio device: the game goes on silently */ }
 addEventListener('visibilitychange', () => { if (document.hidden) sound?.ctx.suspend(); else sound?.ctx.resume(); });
 // The arena floor is a giant drum. Only the arena.
 const onDrum = (p) => Math.hypot(p.x - PLACES.arena.x, p.z - PLACES.arena.z) < 17 && p.y > PLACES.arena.y + 0.2;
@@ -126,7 +126,8 @@ function listen(dt) {
 
 
 function fit() {
-  const ratio = Math.min(devicePixelRatio, 2), w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio);
+  // A budget of pixels, not a multiple of the window: a huge or very sharp screen must not cost four times as much.
+  const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(2.1e6 / (innerWidth * innerHeight))), w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio);
   if (!w || !h) return;
   renderer.setSize(w, h, false);
   curtain.resize(w, h, state.size * ratio);
@@ -152,21 +153,22 @@ function trail(dt) {
 }
 
 // ---- quality: gives up grass before it gives up smoothness ----
-let quality = 1, frames = 0, clock = 0, slow = 0, fast = 0, drops = 0;
+let best = 60, quality = 1, frames = 0, clock = 0, slow = 0, fast = 0, drops = 0;
 function measure(real) {
   frames++; clock += real;
   if (clock < 1) return;
   const fps = frames / clock; frames = clock = 0;
   ui.setFps(Math.round(fps));
-  slow = fps < 50 ? slow + 1 : 0;
-  fast = fps > 57 ? fast + 1 : 0;
-  if (slow >= 2 && curtain.detail > 0.5) { curtain.detail -= 0.1; slow = 0; }
+  best = Math.min(Math.max(best, fps), 120); // how fast this screen can go
+  slow = fps < best * 0.88 ? slow + 1 : 0;
+  fast = fps > best * 0.96 ? fast + 1 : 0;
+  if (slow >= 1 && curtain.detail > 0.36) { curtain.detail -= 0.12; slow = 0; drops++; }
   else if (slow >= 3 && quality > 0.3) { quality -= 0.25; grass.setQuality(quality); slow = 0; drops++; }
   // One bad moment is forgiven; a computer that keeps struggling is left alone.
+  else if (fast >= 6 && drops < 5 && curtain.detail < 0.59) { curtain.detail += 0.12; fast = 0; }
   else if (fast >= 6 && quality < 1 && drops < 5) { quality += 0.25; grass.setQuality(quality); fast = 0; }
 }
 
-const forward = new THREE.Vector3();
 let call = 6, time = 0, last = performance.now(), walked = 0;
 function step(real) {
   const dt = real * fx.update(real, samurai, camera);
@@ -198,14 +200,15 @@ function draw() {
   camera.updateMatrixWorld();
   odd = !odd;
   grass.update(samurai.position); trees.update(camera, samurai.position);
-  // Shadows move slowly, so every second frame is enough.
-  if (odd) renderShadow(renderer, scene, camera.getWorldDirection(forward).setY(0).normalize());
+  // Every second frame is enough for a shadow.
+  if (odd) renderShadow(renderer, scene);
   if (opening) opening.draw(scene, camera, U.uSunDir.value); else curtain.render(scene, camera, U.uSunDir.value);
 }
 function frame(now) {
   const real = (now - last) / 1000; last = now;
-  if (real < 0.4) measure(real); // a hidden tab is not a slow computer
   const dt = clamp(real, 0.001, 0.05);
+  if (player.stage === 1 && !opening) return player.update(dt, dt, fx); // behind the title page nothing needs drawing
+  if (real < 0.4) measure(real); // a hidden tab is not a slow computer
   if (opening && !opening.update(dt)) { opening.dispose(); opening = null; }
   step(dt); draw();
 }
@@ -215,6 +218,7 @@ fit();
 renderer.setAnimationLoop(frame);
 // Shaders compile on first use: draw once here, while the front page still covers everything.
 await loading(0.9, 'Lighting the lanterns');
+renderer.compile(scene, camera); renderer.compile(curtain.overlay, camera); // also what is still invisible, so the first slash does not stutter
 step(0.016); draw(); draw();
 
 // What the front page needs. onButton: called when a phone or gamepad button starts the game.

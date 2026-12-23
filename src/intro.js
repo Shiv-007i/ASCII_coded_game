@@ -1,16 +1,17 @@
 import '@fontsource/m-plus-1-code/700.css';
 
 // The front page: letters fall like rain and gather into the kanji 影 (shadow) while the world loads.
-// As it loads a red sun rises behind the word. What happens after the button is in opening.js.
+// As it loads a red sun rises behind the word. The finished title stands for a moment, then opening.js takes over by itself.
 const root = document.getElementById('intro'), canvas = document.getElementById('title'), g = canvas.getContext('2d');
-const line = document.getElementById('intro-line'), begin = document.getElementById('begin');
+const line = document.getElementById('intro-line');
+const STAND = 1500; // how long the finished title stays, in milliseconds
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FONT = '"M PLUS 1 Code", "Yu Gothic", "MS Gothic", monospace', LETTERS = 'アカサタナハマヤラワイキシチニヒミリ影風火花月刀侍夢+=-/\\|<>*#%&KAGE0123456789';
 const INK = ['#fff3d8', '#ffd38a', '#f0a03c', '#c4551f', '#0a0609']; // the last one is for letters standing in front of the sun
 const TAU = Math.PI * 2;
 
 let W = 0, H = 0, D = 1, cell = 12, seats = [], drops = [], petals = [], stamps = [];
-let progress = 0, shown = 0, ready = null, gone = false, start = performance.now(), last = start;
+let progress = 0, shown = 0, ready = null, full = 0, enter = null, gone = false, start = performance.now(), last = start;
 
 // Every letter in every colour, drawn once: stamping pictures is far cheaper than setting text each frame.
 function carve() {
@@ -100,7 +101,7 @@ function paint(t, dt, bare = false) {
 function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   if (gone) return;
-  if (ready && shown === 1 && begin.hidden) { line.hidden = true; begin.hidden = false; begin.focus({ preventScroll: true }); }
+  if (ready && shown === 1) { line.hidden = true; full ||= t; if (t - full > STAND) return enter(); }
   shown += Math.min((progress - shown) * (1 - Math.exp(-dt * 5)), dt * 0.42); // even on a fast computer the sun takes its time
   if (progress === 1 && shown > 0.995) shown = 1;
   paint(t, dt);
@@ -115,8 +116,7 @@ requestAnimationFrame(frame);
 try {
   const { game } = await import('./main.js');
   progress = 1; ready = performance.now();
-  game.phone.then((links) => { if (links) { const box = document.getElementById('intro-phone'); box.innerHTML = links[0].qr; box.append('Scan to use your phone as the controller'); box.hidden = false; } });
-  const enter = () => {
+  enter = () => {
     if (gone) return; gone = true;
     removeEventListener('keydown', key); removeEventListener('resize', layout);
     shown = 1; paint(performance.now(), 0, true);
@@ -124,8 +124,9 @@ try {
     paint(performance.now(), 0);
     game.begin(canvas, bare);  // draws the same picture in 3D before this page is taken away
     root.remove();
-    setTimeout(() => document.body.classList.remove('intro-on'), 3700); // the panels wait until he has landed
+    setTimeout(() => document.body.classList.remove('intro-on'), 3950); // the panels wait until he has landed
   };
+  // Impatient players can skip the wait with any key, a click or the phone.
   const key = (e) => { if (!['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) { e.preventDefault(); enter(); } };
   addEventListener('keydown', key); root.addEventListener('click', enter);
   game.onButton = enter; // phone or gamepad

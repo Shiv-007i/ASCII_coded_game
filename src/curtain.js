@@ -46,32 +46,34 @@ void main(){
   float ray = 0.;
   if (uSunAt.z > 0.) {
     vec2 to = uSunAt.xy - uv; float open = 0.;
-    for (int i = 0; i < 28; i++) {
-      vec2 p = uv + to * (float(i) + jitter) / 28.;
+    for (int i = 0; i < 16; i++) {
+      vec2 p = uv + to * (float(i) + jitter) / 16.;
       if (any(lessThan(p, vec2(0.))) || any(greaterThan(p, vec2(.999)))) { open += .5; continue; }
       int id = idAt(p);
       open += id == 0 || id == 14 ? 1. : 0.;
     }
-    ray = pow(open / 28., 2.) * exp(-length(to * vec2(uAspect, 1.)) * 1.7) * uSunAt.z;
+    ray = pow(open / 16., 2.) * exp(-length(to * vec2(uAspect, 1.)) * 1.7) * uSunAt.z;
   }
   // Contact shadows: is there something close in front of the air around this point?
   float z = metres(texture2D(tDepth, uv).r), dark = 0.;
   if (z < 70.) {
     float r = clamp(.55 / z, .004, .12);
-    for (int i = 0; i < 12; i++) {
-      float a = (float(i) + jitter) * 2.4, k = sqrt((float(i) + .5) / 12.) * r;
+    for (int i = 0; i < 8; i++) {
+      float a = (float(i) + jitter) * 2.4, k = sqrt((float(i) + .5) / 8.) * r;
       float d = z - metres(texture2D(tDepth, uv + vec2(cos(a) / uAspect, sin(a)) * k).r);
       dark += smoothstep(.03, .2, d) * smoothstep(1.3, .5, d);
     }
   }
-  gl_FragColor = vec4(glow * .55 + GOLD * ray * .5, 1. - dark / 12. * .8);
+  gl_FragColor = vec4(glow * .55 + GOLD * ray * .5, 1. - dark / 8. * .8);
 }`;
 
 const blurFragment = /* glsl */ `
 uniform sampler2D tLight; uniform vec2 uStep;
 void main(){
   vec2 uv = gl_FragCoord.xy / vec2(textureSize(tLight, 0)); vec4 s = vec4(0.); float w = 0.;
-  for (int i = -5; i <= 5; i++) { float k = exp(-float(i * i) / 11.); s += texture2D(tLight, uv + uStep * float(i)) * k; w += k; }
+  // Reading between two pixels gives both for the price of one.
+  s = texture2D(tLight, uv);
+  s += (texture2D(tLight, uv + uStep * 1.432) + texture2D(tLight, uv - uStep * 1.432)) * 1.608 + (texture2D(tLight, uv + uStep * 3.4) + texture2D(tLight, uv - uStep * 3.4)) * .75; w = 5.716;
   gl_FragColor = min(max(s / w, vec4(0.)), vec4(16.));
 }`;
 
@@ -114,12 +116,11 @@ void main(){
 
 const HASH = /float hash\(vec2 p\)[^\n]*\n/;
 const printFragment = COMMON + SHARED.replace(HASH, '') + /* glsl */ `
-uniform sampler2D tCells, tAtlas, tLight, tGhost;
+uniform sampler2D tCells, tAtlas, tLight, tGhost, tFire, tMirror, tAir;
+varying float vSeen;
 uniform ivec2 uCell; uniform int uAcross;
 uniform vec2 uSize, uLens;
 uniform float uWipe, uLensR, uText, uRush, uDim, uInk, uDusk;
-uniform mat4 uUnproject, uProject;
-uniform vec4 uLights[8], uTrail[10], uPulse[6];
 // How strongly each material turns to text, in ID order. Light, steel, petals, sun and fish are real.
 const float WEAVE[20] = float[20](.4, .6, .45, .85, 1., .95, 1., 1.05, .42, 0., .1, .12, 0., 0., 0., .6, .7, 0., 0., 0.);
 float luma(vec3 c){ return dot(c, vec3(.3, .59, .11)); }
@@ -136,19 +137,6 @@ vec3 smoothScene(vec2 uv){
   vec3 A = .5 * (film(texture2D(tScene, uv - dir / 6.).rgb) + film(texture2D(tScene, uv + dir / 6.).rgb));
   vec3 B = A * .5 + .25 * (film(texture2D(tScene, uv - dir * .5).rgb) + film(texture2D(tScene, uv + dir * .5).rgb));
   float l = luma(B); return l < lo || l > hi ? A : B;
-}
-vec3 worldAt(vec2 uv){ vec4 w = uUnproject * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2. - 1., 1.); return w.xyz / w.w; }
-// Follows a mirrored ray through the picture. a: did it meet something?
-vec4 mirror(vec3 P, vec3 R, float jitter){
-  float t = .12 + jitter * .12;
-  for (int i = 0; i < 22; i++) {
-    vec4 q = uProject * vec4(P + R * t, 1.); vec3 s = q.xyz / q.w * .5 + .5;
-    if (q.w <= 0. || any(lessThan(s.xy, vec2(0.))) || any(greaterThan(s.xy, vec2(.998)))) break;
-    float gap = metres(s.z) - metres(texture2D(tDepth, s.xy).r);
-    if (gap > 0. && gap < .35 + t * .3) { int id = idAt(s.xy); return vec4(film(texture2D(tScene, s.xy).rgb), id == 0 || id == 15 ? 0. : id >= 9 && id <= 14 ? 1. : .45); }
-    t *= 1.3;
-  }
-  return vec4(0.);
 }
 void main(){
   ivec2 px = ivec2(gl_FragCoord.xy);
@@ -170,21 +158,8 @@ void main(){
   float ink = texelFetch(tAtlas, ivec2(g % uAcross, g / uAcross) * uCell + ivec2(at.x, uCell.y - 1 - at.y), 0).r;
   float on = 1. - clean, k = clamp(WEAVE[clamp(id, 0, 19)] * uText * 1.5, 0., 1.) * on;
 
-  // What sets the letters alight at this spot in the world?
-  vec3 P = worldAt(uv), fire = vec3(0.), ray = P - uEye; float far = length(ray); ray /= far;
   float seed = hash(vec2(cell)), beat = .85 + .15 * sin(uTime * (1.5 + seed * 3.) + seed * 40.);
-  if (!sky && on > 0.) {
-    vec2 h = P.xz - uHero.xz;
-    fire += vec3(1., .62, .27) * .42 * exp(-dot(h, h) / 30.);
-    for (int i = 0; i < 8; i++) { vec3 d = P - uLights[i].xyz; fire += vec3(1., .5, .16) * uLights[i].w * 1.7 * exp(-dot(d, d) * .075); }
-    for (int i = 0; i < 10; i++) { vec3 d = P - uTrail[i].xyz; fire += vec3(.35, .8, 1.) * uTrail[i].w * uTrail[i].w * .9 * exp(-dot(d, d) * 4.); }
-    for (int i = 0; i < 6; i++) if (uPulse[i].w > 0.) {
-      float r = length(P.xz - uPulse[i].xy), q = r - uPulse[i].z;
-      fire += mix(vec3(.4, .85, 1.), vec3(1., .5, .18), smoothstep(.2, .9, uPulse[i].w)) * uPulse[i].w * 2.4 * (exp(-q * q * 1.4) + .3 * exp(-max(-q, 0.) * .7) * step(q, 0.));
-    }
-    if (id == 3 || id == 4) { float wave = gust(P.xz); fire += vec3(.55, .9, .95) * wave * wave * .55 * (.5 + .5 * seed); }
-  }
-  fire /= 1. + dot(fire, vec3(.35, .45, .2)) * .8; // many fires together stay golden instead of flooding everything
+  vec3 fire = on > 0. && !sky ? texture2D(tFire, uv).rgb : vec3(0.);
   // Letters gather where there is light, and let the picture speak where there is none.
   if (!sky && !his) k *= mix(1., .5 + .5 * smoothstep(.05, .6, dot(fire, vec3(.5))), uDusk * on);
   // The picture sinks into moonlight. The letters keep its colour, and carry the light.
@@ -201,46 +176,18 @@ void main(){
   vec3 col = mix(under, letter, ink * min(k * 1.35, 1.));
 
   if (on > 0. && uDusk > 0.) {
-    // Wet stone and packed earth: a dark mirror with dry patches.
-    if (id == 8 || id == 2 || id == 1 || id == 16) {
-      vec2 e = 1.5 / uSize; vec3 N = normalize(cross(worldAt(uv + vec2(0., e.y)) - worldAt(uv - vec2(0., e.y)), worldAt(uv + vec2(e.x, 0.)) - worldAt(uv - vec2(e.x, 0.))));
-      if (dot(N, ray) > 0.) N = -N;
-      float flat_ = smoothstep(.93, .985, N.y);
-      if (flat_ > 0. && far < 60.) {
-        float puddle = smoothstep(.3, .68, vnoise(P.xz * .55) * .7 + vnoise(P.xz * 1.9) * .3) * (id == 1 ? .35 : id == 2 ? .7 : 1.);
-        vec3 ripple = vec3(vnoise(P.xz * 5. + uTime * .5) - .5, 0., vnoise(P.xz * 5. + 40. - uTime * .4) - .5) * .035;
-        vec3 R = reflect(ray, normalize(vec3(0., 1., 0.) + ripple));
-        float shy = .34 + .66 * pow(1. - max(R.y, 0.), 4.);
-        vec4 hit = mirror(P + vec3(0., .03, 0.), R, hash(gl_FragCoord.xy));
-        vec3 seen = mix(vec3(.07, .075, .15) + vec3(1., .4, .16) * pow(max(dot(R, uSunDir), 0.), 14.) * .9, hit.rgb * (hit.a > .9 ? 1.1 : .75), step(.01, hit.a));
-        for (int i = 0; i < 8; i++) { vec3 d = normalize(uLights[i].xyz - P); seen += vec3(1., .55, .2) * uLights[i].w * pow(max(dot(vec3(d.x, d.y * .55, d.z), vec3(R.x, R.y * .55, R.z)), 0.), 90.) * 1.4; } // long streaks
-        col = mix(col, col * .42 + seen, shy * flat_ * (.35 + .65 * puddle) * uDusk * on);
-      }
-    }
-    // Lantern light hanging in the evening mist, summed along the whole line of sight.
-    vec3 air = vec3(0.); float reach = min(far, 80.);
-    for (int i = 0; i < 8; i++) if (uLights[i].w > 0.) {
-      vec3 q = uEye - uLights[i].xyz; float b = dot(ray, q), h = 1. / sqrt(max(dot(q, q) - b * b, .06));
-      air += vec3(1., .5, .18) * uLights[i].w * h * (atan((reach + b) * h) - atan(b * h)) * .05;
-    }
-    float mist = (1. - exp(-reach * .03)) * exp(-max((sky ? 14. : P.y) - uHero.y - .4, 0.) * .55) * (.6 + .4 * vnoise(P.xz * .16 - uGust * .1));
-    air += vec3(.06, .085, .17) * mist;
-    col = 1. - (1. - min(col, 1.)) * exp(-air * uDusk * on);
+    if (id == 8 || id == 2 || id == 1 || id == 16) { vec4 wet = texture2D(tMirror, uv) * uDusk * on; col = col * (1. - wet.a * .58) + wet.rgb; }
+    col = 1. - (1. - min(col, 1.)) * exp(-texture2D(tAir, uv).rgb * uDusk * on);
   }
 
   // Real light lies over everything: shafts, glow, and the glare of the sun itself.
   vec3 shine = film(light.rgb) * mix(vec3(.85), vec3(.62, .3, .16), uDusk * on);
   if (uSunAt.z > 0.) {
-    float seen = 0.;
-    for (int i = 0; i < 5; i++) {
-      vec2 p = uSunAt.xy + vec2(i == 1 ? .02 : i == 2 ? -.02 : 0., i == 3 ? .03 : i == 4 ? -.03 : 0.);
-      if (all(greaterThan(p, vec2(0.))) && all(lessThan(p, vec2(.999)))) { int s = idAt(p); seen += s == 14 || s == 0 ? .2 : 0.; } else seen += .1;
-    }
     vec2 d = (uv - uSunAt.xy) * vec2(aspect, 1.);
     float r = length(d), a = atan(d.y, d.x);
     float star = pow(abs(sin(a * 4. + .5)), 24.) * .5 + pow(abs(sin(a * 7. + 1.3)), 30.) * .3;
     float glare = exp(-r * 9.) * .55 + exp(-r * 2.6) * .2 + star * exp(-r * 6.5) * .3 + exp(-abs(d.y) * 70.) * exp(-abs(d.x) * 2.4) * .22;
-    shine += GOLD * vec3(1., 1.1, 1.3) * glare * seen * uSunAt.z * mix(vec3(1.), vec3(.62, .26, .1), uDusk * on);
+    shine += GOLD * vec3(1., 1.1, 1.3) * glare * vSeen * uSunAt.z * mix(vec3(1.), vec3(.62, .26, .1), uDusk * on);
   }
   col = 1. - (1. - col) * (1. - clamp(shine, 0., 1.));
 
@@ -264,6 +211,76 @@ void main(){
   vec3 print = id == 11 ? vec3(.85, .06, .03) : id == 10 ? vec3(.05, .03, .03) : mix(vec3(.07, .04, .03), vec3(.96, .9, .8), dark);
   col = mix(col, print, uInk * .9);
   gl_FragColor = vec4(col + (hash(gl_FragCoord.xy) - .5) / 200., 1.);
+}`;
+
+// How much of the sun is in view: the same for the whole picture, so it is worked out four times, not two million.
+const printVertex = SHARED + `varying float vSeen;
+void main(){
+  gl_Position = vec4(position.xy, 0., 1.); vSeen = 0.;
+  if (uSunAt.z > 0.) for (int i = 0; i < 5; i++) {
+    vec2 p = uSunAt.xy + vec2(i == 1 ? .02 : i == 2 ? -.02 : 0., i == 3 ? .03 : i == 4 ? -.03 : 0.);
+    if (all(greaterThan(p, vec2(0.))) && all(lessThan(p, vec2(.999)))) { int s = idAt(p); vSeen += s == 14 || s == 0 ? .2 : 0.; } else vSeen += .1;
+  }
+}`;
+
+// Everything soft is worked out on a picture nine times smaller: the fire in the letters, wet mirrors, glowing mist.
+const airFragment = COMMON + SHARED.replace(HASH, '') + /* glsl */ `
+layout(location = 0) out vec4 oFire; layout(location = 1) out vec4 oMirror; layout(location = 2) out vec4 oAir;
+uniform vec2 uSize; uniform mat4 uUnproject, uProject;
+uniform vec4 uLights[8], uTrail[10], uPulse[6];
+vec3 worldAt(vec2 uv){ vec4 w = uUnproject * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2. - 1., 1.); return w.xyz / w.w; }
+// Follows a mirrored ray through the picture. a: did it meet something?
+vec4 mirror(vec3 P, vec3 R, float jitter){
+  float t = .12 + jitter * .12;
+  for (int i = 0; i < 13; i++) {
+    vec4 q = uProject * vec4(P + R * t, 1.); vec3 s = q.xyz / q.w * .5 + .5;
+    if (q.w <= 0. || any(lessThan(s.xy, vec2(0.))) || any(greaterThan(s.xy, vec2(.998)))) break;
+    float gap = metres(s.z) - metres(texture2D(tDepth, s.xy).r);
+    if (gap > 0. && gap < .35 + t * .3) { int id = idAt(s.xy); return vec4(film(texture2D(tScene, s.xy).rgb), id == 0 || id == 15 ? 0. : id >= 9 && id <= 14 ? 1. : .45); }
+    t *= 1.55;
+  }
+  return vec4(0.);
+}
+void main(){
+  vec2 uv = gl_FragCoord.xy / uSize; int id = idAt(uv); bool sky = id == 0 || id == 14 || id == 15;
+  vec3 P = worldAt(uv), fire = vec3(0.), ray = P - uEye; float far = length(ray); ray /= far;
+  oFire = oMirror = vec4(0.);
+  // What sets the letters alight at this spot in the world?
+  if (!sky) {
+    vec2 h = P.xz - uHero.xz;
+    fire += vec3(1., .62, .27) * .42 * exp(-dot(h, h) / 30.);
+    for (int i = 0; i < 8; i++) { vec3 d = P - uLights[i].xyz; fire += vec3(1., .5, .16) * uLights[i].w * 1.7 * exp(-dot(d, d) * .075); }
+    for (int i = 0; i < 10; i++) { vec3 d = P - uTrail[i].xyz; fire += vec3(.35, .8, 1.) * uTrail[i].w * uTrail[i].w * .9 * exp(-dot(d, d) * 4.); }
+    for (int i = 0; i < 6; i++) if (uPulse[i].w > 0.) {
+      float r = length(P.xz - uPulse[i].xy), q = r - uPulse[i].z;
+      fire += mix(vec3(.4, .85, 1.), vec3(1., .5, .18), smoothstep(.2, .9, uPulse[i].w)) * uPulse[i].w * 2.4 * (exp(-q * q * 1.4) + .3 * exp(-max(-q, 0.) * .7) * step(q, 0.));
+    }
+    if (id == 3 || id == 4) { float wave = gust(P.xz); fire += vec3(.41, .68, .71) * wave * wave * .55; }
+    oFire.rgb = fire / (1. + dot(fire, vec3(.35, .45, .2)) * .8); // many fires together stay golden instead of flooding everything
+  }
+  // Wet stone and packed earth: a dark mirror with dry patches. a: how much of it is wet.
+  if ((id == 8 || id == 2 || id == 1 || id == 16) && far < 60.) {
+    vec2 e = 1.5 / vec2(textureSize(tDepth, 0)); vec3 N = normalize(cross(worldAt(uv + vec2(0., e.y)) - P, worldAt(uv + vec2(e.x, 0.)) - P));
+    float level = smoothstep(.93, .985, abs(N.y));
+    if (level > 0.) {
+      float puddle = smoothstep(.3, .68, vnoise(P.xz * .55) * .7 + vnoise(P.xz * 1.9) * .3) * (id == 1 ? .35 : id == 2 ? .7 : 1.);
+      vec3 ripple = vec3(vnoise(P.xz * 5. + uTime * .5) - .5, 0., vnoise(P.xz * 5. + 40. - uTime * .4) - .5) * .035;
+      vec3 R = reflect(ray, normalize(vec3(0., 1., 0.) + ripple));
+      float shy = .34 + .66 * pow(1. - max(R.y, 0.), 4.);
+      vec4 hit = mirror(P + vec3(0., .03, 0.), R, .5);
+      vec3 seen = mix(vec3(.07, .075, .15) + vec3(1., .4, .16) * pow(max(dot(R, uSunDir), 0.), 14.) * .9, hit.rgb * (hit.a > .9 ? 1.1 : .75), step(.01, hit.a));
+      for (int i = 0; i < 8; i++) { vec3 d = normalize(uLights[i].xyz - P); seen += vec3(1., .55, .2) * uLights[i].w * pow(max(dot(vec3(d.x, d.y * .55, d.z), vec3(R.x, R.y * .55, R.z)), 0.), 90.) * 1.4; } // long streaks
+      float wet = shy * level * (.35 + .65 * puddle); oMirror = vec4(min(seen, 4.) * wet, wet);
+    }
+  }
+  // Lantern light hanging in the evening mist, summed along the whole line of sight.
+  vec3 air = vec3(0.); float reach = min(far, 80.);
+  for (int i = 0; i < 8; i++) if (uLights[i].w > 0.) {
+    vec3 q = uEye - uLights[i].xyz; float b = dot(ray, q), h = 1. / sqrt(max(dot(q, q) - b * b, .06));
+    air += vec3(1., .5, .18) * uLights[i].w * h * (atan((reach + b) * h) - atan(b * h)) * .05;
+  }
+  float mist = (1. - exp(-reach * .03)) * exp(-max((sky ? 14. : P.y) - uHero.y - .4, 0.) * .55) * (.6 + .4 * vnoise(P.xz * .16 - uGust * .1));
+  oAir = vec4(air + vec3(.06, .085, .17) * mist, 1.);
 }`;
 
 const ghostFragment = SHARED + /* glsl */ `
@@ -293,11 +310,12 @@ void main(){
 }`;
 
 export class Curtain {
-  wipe = 0; text = 0.6; detail = 1; rush = 0; dim = 0; ink = 0; ghost = 0;
+  // detail: size of the picture under the text. The letters carry the look, so the world can be drawn small.
+  wipe = 0; text = 0.6; detail = 0.6; rush = 0; dim = 0; ink = 0; ghost = 0;
   // How brightly the letters burn, and how dark it gets around them.
   glow = 0.8; dusk = 0.8; lens = { x: 0, y: 0, r: 0 };
   overlay = new THREE.Scene(); // drawn last, over the text: things made of pure light
-  #renderer; #flip = 0; #scene = new THREE.Scene(); #cam = new THREE.Camera(); #quad; #at = new THREE.Vector3(); #cells; #light; #pulses = Array.from({ length: 6 }, () => new THREE.Vector4()); #next = 0; #glow; #haze; #ghosts;
+  #renderer; #flip = 0; #scene = new THREE.Scene(); #cam = new THREE.Camera(); #quad; #at = new THREE.Vector3(); #cells; #light; #pulses = Array.from({ length: 6 }, () => new THREE.Vector4()); #next = 0; #glow; #haze; #ghosts; #air; #haunted = 0;
 
   constructor(renderer) {
     this.#renderer = renderer;
@@ -306,19 +324,21 @@ export class Curtain {
     this.hidden = target({ depthBuffer: true, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
     this.#cells = [target(), target()]; this.#light = [target(), target()];
     this.#ghosts = [target(), target()];
-    this.woven = target(); this.#glow = [target(), target()]; this.#haze = [target(), target()];
+    this.#air = target({ count: 3 });
+    this.woven = target({ type: THREE.UnsignedByteType }); this.#glow = [target(), target()]; this.#haze = [target(), target()];
     this.sun = t(new THREE.Vector3());
     U.uDepth.value = this.hidden.depthTexture;
     const both = { tScene: t(this.hidden.texture), tDepth: U.uDepth, uSunAt: this.sun };
-    const make = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: quadVertex, fragmentShader, uniforms });
+    const make = (fragmentShader, uniforms, more) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: quadVertex, fragmentShader, uniforms, ...more });
     this.lightMat = make(lightFragment, { ...both, uSize: v2(), uAspect: t(1) });
     this.blurMat = make(blurFragment, { tLight: t(), uStep: v2() });
     this.cellMat = make(cellFragment, { ...both, tShape: t(), tPrev: t(), uTexel: v2(), uCount: t(GLYPHS.length) });
     this.ghostMat = make(ghostFragment, { ...both, tPast: t(), uFresh: t(0) });
     this.glowMat = make(glowFragment, { tWoven: t(this.woven.texture), uSize: v2() });
     this.finishMat = make(finishFragment, { tWoven: t(this.woven.texture), tGlow: t(this.#glow[0].texture), tHaze: t(this.#haze[0].texture), uSize: v2(), uGlow: t(0) });
-    this.printMat = make(printFragment, { ...U, ...both, tGhost: t(), uDusk: t(0), uUnproject: t(new THREE.Matrix4()), uProject: t(new THREE.Matrix4()), uPulse: t(this.#pulses), tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture),
-      uCell: t([8, 16]), uAcross: t(16), uSize: v2(), uLens: v2(), uWipe: t(0), uLensR: t(0), uText: t(0), uRush: t(0), uDim: t(0), uInk: t(0) });
+    this.printMat = make(printFragment, { ...U, ...both, tGhost: t(), uDusk: t(0), tFire: t(this.#air.textures[0]), tMirror: t(this.#air.textures[1]), tAir: t(this.#air.textures[2]), tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture),
+      uCell: t([8, 16]), uAcross: t(16), uSize: v2(), uLens: v2(), uWipe: t(0), uLensR: t(0), uText: t(0), uRush: t(0), uDim: t(0), uInk: t(0) }, { vertexShader: printVertex });
+    this.airMat = make(airFragment, { ...U, ...both, uSize: v2(), uUnproject: t(new THREE.Matrix4()), uProject: t(new THREE.Matrix4()), uPulse: t(this.#pulses) }, { glslVersion: THREE.GLSL3 });
     this.#quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.printMat);
     this.#quad.frustumCulled = false;
     this.#scene.add(this.#quad);
@@ -375,11 +395,12 @@ export class Curtain {
     this.#atlas(w, h);
     for (const c of this.#cells) c.setSize(this.cols, this.rows);
     this.woven.setSize(width, height);
-    for (const l of this.#ghosts) l.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
+    for (const l of this.#ghosts) l.setSize(Math.ceil(width / 3), Math.ceil(height / 3));
+    this.#air.setSize(Math.ceil(width / 3), Math.ceil(height / 3)); this.airMat.uniforms.uSize.value.set(this.#air.width, this.#air.height);
     for (const l of this.#glow) l.setSize(Math.ceil(width / 4), Math.ceil(height / 4));
     for (const l of this.#haze) l.setSize(Math.ceil(width / 16), Math.ceil(height / 16));
     this.finishMat.uniforms.uSize.value.set(width, height);
-    const lw = Math.ceil(width / 4), lh = Math.ceil(height / 4);
+    const lw = Math.ceil(width / 6), lh = Math.ceil(height / 6);
     for (const l of this.#light) l.setSize(lw, lh);
     this.lightMat.uniforms.uSize.value.set(lw, lh); this.lightMat.uniforms.uAspect.value = this.aspect;
     this.printMat.uniforms.uCell.value = [w, h];
@@ -407,8 +428,8 @@ export class Curtain {
 
   // target: a picture to draw into, or null for the screen.
   render(scene, camera, sunDir, target = null) {
-    // The text hides fine detail, so the picture under it is drawn smaller. Wiped clean, it needs every pixel.
-    const detail = this.wipe > 0 || this.lens.r > 0 ? 1 : lerp(1, this.detail, Math.min(1, this.text * 2));
+    // The text hides fine detail, so the picture under it is drawn smaller. Wiped clean, it needs more.
+    const detail = this.wipe > 0 || this.lens.r > 0 ? Math.min(1, this.detail + 0.3) : this.detail;
     const [w, h] = this.cell, W = Math.round(this.cols * w * detail), H = Math.round(this.rows * h * detail);
     this.hidden.setSize(W, H);
     this.cellMat.uniforms.uTexel.value.set(W / (this.cols * 4), H / (this.rows * 8));
@@ -425,14 +446,20 @@ export class Curtain {
     this.cellMat.uniforms.tPrev.value = was.texture;
     this.#pass(this.cellMat, now);
     // Afterimages: in fast moves his shape stays on the picture for a moment, cooling from white to blue.
-    const g = this.ghostMat.uniforms;
-    g.tPast.value = this.#ghosts[was === this.#cells[0] ? 0 : 1].texture; g.uFresh.value = this.ghost;
-    const shade = this.#ghosts[was === this.#cells[0] ? 1 : 0]; this.#pass(this.ghostMat, shade); p.tGhost.value = shade.texture;
+    // Once they have faded there is nothing to draw.
+    this.#haunted = this.ghost > 0.02 ? 60 : this.#haunted - 1;
+    if (this.#haunted > 0 || !p.tGhost.value) {
+      const g = this.ghostMat.uniforms, [past, shade] = this.#ghosts; this.#ghosts.reverse();
+      g.tPast.value = past.texture; g.uFresh.value = this.ghost; this.#pass(this.ghostMat, shade); p.tGhost.value = shade.texture;
+    }
     p.tCells.value = now.texture; p.uText.value = this.text;
     p.uRush.value = this.rush; p.uDim.value = this.dim; p.uInk.value = this.ink;
     p.uWipe.value = this.wipe; p.uLens.value.set(this.lens.x, this.lens.y); p.uLensR.value = this.lens.r;
-    p.uDusk.value = this.dusk; p.uUnproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
-    p.uProject.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    p.uDusk.value = this.dusk;
+    if (this.wipe < 1) {
+      const a = this.airMat.uniforms; a.uUnproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); a.uProject.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      this.#pass(this.airMat, this.#air);
+    }
     if (this.wipe >= 1 || this.glow <= 0) this.#pass(this.printMat, target);
     else {
       this.#pass(this.printMat, this.woven);

@@ -6,7 +6,7 @@ import { PLACES } from './world/terrain.js';
 // in the cracks, the screen bursts, and its pieces come back together as the living game while he lands in it.
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const SKY = 90;                                  // the shadow play happens far above the world, out of sight
-const CUT = 0.98, APART = 1.5, BURST = 2.0, FAR = 2.5, WHOLE = 3.25, PLAY = 3.75; // seconds
+const CUT = 0.98, APART = 1.5, BURST = 2.0, FAR = 2.5, WHOLE = 2.95, LAND = 3.3, PLAY = 3.95; // seconds
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 const vertexShader = /* glsl */ `
@@ -97,7 +97,7 @@ export class Opening {
     player.scripted = true; player.director = (cam) => this.#film(cam);
     samurai.resting = false; samurai.grounded = false; samurai.speed = 0;
     this.#place(V(-2.2, SKY + 6.5, 0), 0.75); samurai.sword.attack('plunge');
-    if (calm.matches) this.t = WHOLE - 0.35; // no bursts or flicker for people who ask for less motion
+    if (calm.matches) this.t = LAND - 0.35; // no bursts or flicker for people who ask for less motion
   }
 
   #place(p, yaw) { this.samurai.position.copy(p); this.samurai.yaw = yaw; this.samurai.settle(); }
@@ -115,9 +115,9 @@ export class Opening {
       this.#once('swing', CUT - 0.2, () => s.sword.attack('sunder', true));
     } else {
       this.#once('down', BURST, () => { this.#place(V(arena.x, this.floor + 11, arena.z + 4), Math.PI * 0.86); s.sword.attack('plunge', true); });
-      const f = clamp((t - BURST) / (WHOLE - BURST));
-      if (t < WHOLE) { s.position.y = this.floor + 11 * (1 - f * f * 0.75 - f * 0.25); s.vy = -8; s.floor = this.floor; this.#once('ready', WHOLE - 0.2, () => s.sword.attack('landing', true)); }
-      else this.#once('land', WHOLE, () => { s.position.y = this.floor; s.vy = 0; s.grounded = true; s.land(1); });
+      const f = clamp((t - BURST) / (LAND - BURST));
+      if (t < LAND) { s.position.y = this.floor + 11 * (1 - f ** 2.2); s.vy = -10; s.floor = this.floor; this.#once('ready', LAND - 0.2, () => s.sword.attack('landing', true)); }
+      else this.#once('land', LAND, () => { s.position.y = this.floor; s.vy = 0; s.grounded = true; s.land(1); });
     }
     this.#once('cut', CUT, () => hear('sunder'));
     this.#once('shadow', APART - 0.12, () => hear('shadow'));
@@ -126,7 +126,7 @@ export class Opening {
 
     u.uGone.value = smooth(0, 0.55, t);
     u.uLine.value = t < CUT ? 0 : 1 - smooth(CUT + 0.1, CUT + 0.42, t);
-    u.uFlash.value = t < CUT ? 0 : Math.max(0, 0.55 - (t - CUT) * 4);
+    u.uFlash.value = t < CUT ? 0 : Math.max(0, 0.55 - (t - CUT) * 4) + (t < LAND ? 0 : Math.max(0, 0.3 - (t - LAND) * 3));
     u.uSplit.value = smooth(CUT + 0.12, APART + 0.25, t) * (1 - smooth(BURST - 0.02, BURST, t));
     u.uShadow.value = smooth(APART - 0.12, APART + 0.2, t) * (1 - smooth(BURST - 0.02, BURST + 0.05, t));
     // Two soft flickers run through the cracks before they give way.
@@ -141,11 +141,12 @@ export class Opening {
   }
 
   #film(cam) {
-    const { arena } = PLACES, s = this.samurai.position;
+    const s = this.samurai.position;
     if (this.t < BURST) { const near = lerp(5.6, 4.4, smooth(0.3, CUT, this.t)); cam.position.set(0.3, SKY + 0.75, near); cam.fov = 38; cam.lookAt(0.05, SKY + 1.35, 0); cam.updateProjectionMatrix(); return; }
-    const a = 0.5 + (this.t - BURST) * 0.1;
-    cam.position.set(arena.x + Math.sin(a) * 5.2, this.floor + 0.55, arena.z + 4 + Math.cos(a) * 5.2);
-    cam.lookAt(s.x, this.floor + Math.min(s.y - this.floor, 3) * 0.5 + 1.0, s.z);
+    // Low in front of him: looks up as he comes, is knocked back by the blow, then creeps closer.
+    const since = this.t - LAND, a = -0.72 + (this.t - BURST) * 0.08, far = since < 0 ? 4.4 : 3.3 - 0.4 * smooth(0, 0.7, since), jolt = since < 0 ? 0 : Math.exp(-since * 9) * 0.16;
+    cam.position.set(s.x + Math.sin(this.samurai.yaw + a) * far, this.floor + 0.42 + Math.sin(this.t * 90) * jolt, s.z + Math.cos(this.samurai.yaw + a) * far);
+    cam.lookAt(s.x, this.floor + 0.72 + Math.min(s.y - this.floor, 5) * 0.55 + Math.sin(this.t * 71) * jolt, s.z);
   }
 
   // Draws one frame in place of the plain game picture.

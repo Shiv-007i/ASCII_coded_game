@@ -12,7 +12,7 @@ const UP = V(0, 1, 0);
 const TAU = Math.PI * 2;
 const C = { robe: '#39425f', under: '#8f8a80', hakama: '#4a4653', straw: '#c79d5c', skin: '#c08a68', red: '#e0170f', wrap: '#2c2a30', sock: '#d8d2c4', cloak: '#252b42' };
 
-const mesh = (kit) => { const m = new THREE.Mesh(kit.build(), surface); m.frustumCulled = false; m.layers.enable(1); return m; };
+const mesh = (kit) => { const m = new THREE.Mesh(kit.build(), surface); m.frustumCulled = false; m.layers.enable(2); return m; };
 const lathe = (pts, seg = 16) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
 
 // Two bones from a to target: returns the joint between them, bent towards `pole`. Pulls target into reach.
@@ -133,7 +133,7 @@ export class Samurai {
       .add(new THREE.CylinderGeometry(0.004, 0.004, 0.2, 5), { color: C.red, id: ID.SCARF, pos: [-0.088, -0.07, 0.03], rot: [0, 0, 0.18] }));
     const dome = new THREE.Mesh(new Kit().add(lathe(hatProfile(), 48), { color: C.straw, id: B }).build(), makeSurface(hatPaper())), at = dome.geometry.attributes.position;
     dome.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => [0.5 + at.getX(i) / 0.93, 0.5 + at.getZ(i) / 0.93]).flat(), 2)); // painted from above
-    dome.frustumCulled = false; dome.layers.enable(1);
+    dome.frustumCulled = false; dome.layers.enable(2);
     this.hat.add(dome);
     this.hat.position.set(0, 0.15, 0.01);
     this.head.add(this.hat);
@@ -205,9 +205,9 @@ export class Samurai {
     const heat = this.sword.busy && !this.sword.guarding ? 1 : 0, bend = this.#whipSide.update(dt, 0, -this.sword.dir.x * 0.34 * heat), bow = this.#whipBow.update(dt, 0, -this.sword.dir.y * 0.2 * heat);
     const lean = 0.05 * move + go * (0.33 - 0.045 * mid) + push * (1 - fight) + this.#dip * 0.4 + rest * 0.04 + air * lerp(0.24, 0.05, rising) - this.#skid * 0.18 + tuck * 0.5;
     // Walking rises over the standing leg. Running sinks onto it and flies between steps.
-    const bob = move * lerp(0.018, -0.052, run) * mid - lerp(0.02, 0.055, run) * move + breath * 0.004 - this.#dip * 0.3 - blade.drop - this.#skid * 0.1;
+    const bob = move * lerp(0.018, -0.052, run) * mid - lerp(0.02, 0.055, run) * move + breath * 0.004 - this.#dip * 0.42 - blade.drop - this.#skid * 0.1;
     const hip = V(side * 0.026 * move * (1 - run * 0.4) - this.bank * 0.12 + shift, lerp(0.965 + bob, 0.34 + breath * 0.003, rest), -go * 0.05 - rest * 0.06 - blade.drop * 0.16);
-    hip.lerp(V(0, 0.56, -0.08), tuck);
+    hip.lerp(V(0, 0.56, -0.08), tuck).lerp(V(0, 0.4, -0.08), blade.kneel);
     const twist = -Math.cos(w) * move * lerp(0.12, 0.3, run) + this.sword.hips * 0.6;
     this.hips.position.copy(hip); this.hips.rotation.set(lean * 0.45 + blade.pitch * 0.35, twist, this.bank * 0.5 - side * 0.05 * move + shift * 0.8 - bend * 0.35, 'YXZ');
 
@@ -234,6 +234,7 @@ export class Samurai {
       target.lerp(stand, 1 - move); pitch = pitch * move + (1 - move) * (f.t < 1 ? 0.25 * Math.sin(Math.PI * f.t) : front < 0 ? ready * 0.35 : 0);
       const turnOut = clamp(Math.atan2(Math.sin(f.yaw - this.yaw - blade.spin), Math.cos(f.yaw - this.yaw - blade.spin)), -0.7, 0.7) * (1 - move) + s * lerp(0.12, front > 0 ? 0.05 : 0.55, ready * (1 - move));
       if (rest > 0.01) { target.lerp(V(s * 0.1, 0.0, -0.3), rest); pitch = lerp(pitch, 1.15, rest); }
+      if (blade.kneel) { target.lerp(i ? V(-0.13, 0.03, -0.42) : V(0.19, 0, 0.26), blade.kneel); pitch = lerp(pitch, i ? 1.1 : 0, blade.kneel); } // one knee down
       if (leap < 0.98) {
         const world = this.root.localToWorld(target.clone());
         target.y += clamp(floorAt(world.x, world.z, this.position.y + 0.4) - this.position.y, -0.3, 0.38) * (1 - leap);
@@ -247,7 +248,7 @@ export class Samurai {
       }
       if (tuck) { target.lerp(V(s * 0.1, 0.4, 0.24), tuck); pitch = lerp(pitch, 0.5, tuck); } // curled up, knees to the chest
       const top = V(s * 0.085, -0.03, 0).applyEuler(this.hips.rotation).add(hip);
-      const knee = joint(top, target, 0.45, 0.45, V(s * lerp(0.16, 0.4, Math.max(rest, ready * 0.6)), rest * -0.35, 1), V());
+      const knee = joint(top, target, 0.45, 0.45, V(s * lerp(0.16, 0.4, Math.max(rest, ready * 0.6)), rest * -0.35 - i * blade.kneel, 1), V());
       this.#lay(this.shin[i], knee, target);
       this.foot[i].position.copy(target); this.foot[i].rotation.set(pitch, turnOut, 0, 'YXZ');
       tops.push(top); knees.push(knee); ankles.push(target);
@@ -259,7 +260,7 @@ export class Samurai {
     const neck = V(0, 0.5, 0.012).applyEuler(this.chest.rotation).add(chest);
     this.head.position.copy(neck);
     this.look = lerp(this.look ?? 0, clamp(this.turn * 0.14, -0.6, 0.6) + glance, soft(5));
-    this.head.rotation.set(0.06 + lean * 0.15 + blade.pitch * 0.25 + breath * 0.01 + hat * 0.22 + rest * 0.12 - air * 0.1 + tuck * 0.55, this.look, this.bank * 0.3 - bend * 0.4, 'YXZ');
+    this.head.rotation.set(0.06 + lean * 0.15 + blade.pitch * 0.25 + breath * 0.01 + hat * 0.22 + rest * 0.12 - air * 0.1 + tuck * 0.55 - blade.kneel * 0.2, this.look, this.bank * 0.3 - bend * 0.4, 'YXZ');
 
     // How he is being thrown about, seen from his own body. Loose things answer to this.
     const moved = V().subVectors(this.position, this.#was); this.#was.copy(this.position);
@@ -296,6 +297,7 @@ export class Samurai {
         hand.lerp(V(-0.56, lerp(1.15, 1.32, rising), -0.08), air).lerp(V(-0.15, 0.42, 0.2), rest);
         hand.lerp(neck.clone().add(V(-0.3, 0.2, 0.24)), hat).lerp(this.sword.hand, reach);
       }
+      if (!i) hand.lerp(V(0.3, 0.07, 0.42), blade.kneel); // the fist meets the ground
       if (tuck) hand.lerp(V(s * 0.2, 0.74, 0.34), tuck * (i ? 1 - reach : 1));
       const elbow = joint(shoulder, hand, 0.29, 0.31, V(s * lerp(0.75, 0.4, go), -0.2, -1), V());
       this.#lay(this.fore[i], elbow, hand);

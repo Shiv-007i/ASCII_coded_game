@@ -9,7 +9,7 @@ export const U = {
   uFog: { value: V3() }, uZenith: { value: V3() }, uVoid: { value: V3() }, uRim: { value: V3() },
   uFogDensity: { value: 0.01 }, uLantern: { value: 0 }, uDisc: { value: 0.1 },
   uLights: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 0, 0)) },
-  uShadow: { value: null }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowPass: { value: 0 },
+  uShadow: { value: null }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowHim: { value: null }, uShadowHimMatrix: { value: new THREE.Matrix4() }, uShadowPass: { value: 0 },
   uHero: { value: V3() }, uEye: { value: V3() },
   uTrail: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, -999, 0, 0)) },
   uSpirit: { value: 1 }, // 1 behind the curtain, 0 without it
@@ -33,19 +33,17 @@ float gust(vec2 p){
 
 export const LIGHTING = /* glsl */ `
 uniform vec4 uLights[8];
-uniform sampler2D uShadow;
-uniform mat4 uShadowMatrix;
+uniform sampler2D uShadow, uShadowHim; // the land, which stands still, and the samurai
+uniform mat4 uShadowMatrix, uShadowHimMatrix;
 float shadowAt(vec3 P, vec3 N){
-  vec3 s = (uShadowMatrix * vec4(P + N * .05, 1.)).xyz;
-  if (any(lessThan(s, vec3(0.))) || any(greaterThan(s, vec3(1.)))) return 1.;
-  float lit = 0.;
-  for (int i = 0; i < 4; i++) {
-    float a = (float(i) + hash(gl_FragCoord.xy)) * 1.571;
-    vec2 o = vec2(cos(a), sin(a)) * (.6 + float(i) * .5) / 2048.;
-    lit += step(s.z - .0005, texture2D(uShadow, s.xy + o).r);
+  vec4 at = vec4(P + N * .05, 1.); vec3 s = (uShadowMatrix * at).xyz, h = (uShadowHimMatrix * at).xyz;
+  float a = hash(gl_FragCoord.xy) * 3.14, land = 1., him = 1.; vec2 o = vec2(cos(a), sin(a));
+  if (all(greaterThan(s, vec3(0.))) && all(lessThan(s, vec3(1.)))) {
+    vec2 e = smoothstep(vec2(.5), vec2(.4), abs(s.xy - .5)), w = o * 1.1 / 2048.;
+    land = mix(1., step(s.z - .0005, texture2D(uShadow, s.xy + w).r) * .5 + step(s.z - .0005, texture2D(uShadow, s.xy - w).r) * .5, e.x * e.y);
   }
-  vec2 e = smoothstep(vec2(.5), vec2(.4), abs(s.xy - .5));
-  return mix(1., lit * .25, e.x * e.y);
+  if (all(greaterThan(h, vec3(0.))) && all(lessThan(h, vec3(1.)))) { vec2 w = o * 1.2 / 512.; him = step(h.z - .0005, texture2D(uShadowHim, h.xy + w).r) * .5 + step(h.z - .0005, texture2D(uShadowHim, h.xy - w).r) * .5; }
+  return min(land, him);
 }
 vec3 shade(vec3 albedo, vec3 N, vec3 P, float wrap, float through, float rim){
   vec3 V = normalize(uEye - P);
@@ -58,8 +56,7 @@ vec3 shade(vec3 albedo, vec3 N, vec3 P, float wrap, float through, float rim){
   for (int i = 0; i < 8; i++) {
     vec3 d = uLights[i].xyz - P;
     float r2 = dot(d, d);
-    float flick = .9 + .1 * sin(uTime * (7. + float(i)) + float(i) * 4.);
-    light += vec3(1., .5, .17) * uLantern * flick * uLights[i].w * (.35 + .65 * max(dot(N, d) / sqrt(r2 + .01), 0.)) * 5. / (1. + r2 * .55);
+    light += vec3(1., .5, .17) * uLantern * uLights[i].w * (.35 + .65 * max(dot(N, d) / sqrt(r2 + .01), 0.)) * 5. / (1. + r2 * .55);
   }
   float edge = pow(clamp(1. - dot(N, V), 0., 1.), 3.6);
   return albedo * light + uRim * edge * rim * mix(.45, 1., sh);

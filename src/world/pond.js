@@ -879,11 +879,9 @@ export function createPond() {
 
     const bodyMesh = new THREE.Mesh(bodyGeo, surface);
     bodyMesh.frustumCulled = false;
-    bodyMesh.layers.enable(1);
 
     const tailMesh = new THREE.Mesh(tailGeo, surface);
     tailMesh.frustumCulled = false;
-    tailMesh.layers.enable(1);
     tailMesh.position.set(0, 0, -0.34);
     bodyMesh.add(tailMesh);
 

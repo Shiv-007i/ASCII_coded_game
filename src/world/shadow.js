@@ -1,27 +1,37 @@
 import * as THREE from 'three';
 import { U } from '../surface.js';
 
-// One moving shadow map around the samurai. Only things on layer 1 cast.
-const SIZE = 2048, REACH = 36;
+// Two shadow maps. The land does not move, so its map is drawn once and kept until he has walked on (layer 1).
+// The samurai moves all the time, but he is small (layer 2).
+const make = (size, reach, layer) => {
+  const cam = new THREE.OrthographicCamera(-reach, reach, reach, -reach, 1, 240); cam.layers.set(layer);
+  return { size, reach, cam, target: new THREE.WebGLRenderTarget(size, size, { depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) };
+};
+const land = make(2048, 44, 1), him = make(512, 3, 2);
 const blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 blank.needsUpdate = true;
-const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { depthTexture: new THREE.DepthTexture(SIZE, SIZE, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-const cam = new THREE.OrthographicCamera(-REACH, REACH, REACH, -REACH, 1, 240);
-cam.layers.set(1);
 const half = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
-const at = new THREE.Vector3(), inv = new THREE.Quaternion();
-U.uShadow.value = blank;
+const at = new THREE.Vector3(), inv = new THREE.Quaternion(), drawn = new THREE.Vector3(Infinity, 0, 0);
+U.uShadow.value = U.uShadowHim.value = blank;
 
-export function renderShadow(renderer, scene, forward) {
+function draw(renderer, scene, { size, reach, cam, target }, center, matrix) {
   cam.position.set(0, 0, 0); cam.up.set(0, 1, 0); cam.lookAt(at.copy(U.uSunDir.value).negate());
   inv.copy(cam.quaternion).invert();
-  at.copy(U.uHero.value).addScaledVector(forward, 14).applyQuaternion(inv);
-  const texel = (REACH * 2) / SIZE; // move in whole texels, so shadow edges do not crawl
+  at.copy(center).applyQuaternion(inv);
+  const texel = (reach * 2) / size; // move in whole texels, so shadow edges do not crawl
   at.x = Math.round(at.x / texel) * texel; at.y = Math.round(at.y / texel) * texel;
   cam.position.copy(at.applyQuaternion(cam.quaternion)).addScaledVector(U.uSunDir.value, 120);
   cam.updateMatrixWorld();
-  U.uShadow.value = blank; U.uShadowPass.value = 1;
+  U.uShadow.value = U.uShadowHim.value = blank; U.uShadowPass.value = 1;
   renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, cam);
-  U.uShadowPass.value = 0; U.uShadow.value = target.depthTexture;
-  U.uShadowMatrix.value.multiplyMatrices(half, cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+  U.uShadowPass.value = 0;
+  matrix.value.multiplyMatrices(half, cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+}
+
+const chest = new THREE.Vector3();
+export function renderShadow(renderer, scene) {
+  const p = U.uHero.value;
+  if (!(drawn.distanceTo(p) < 8)) { drawn.copy(p); draw(renderer, scene, land, p, U.uShadowMatrix); }
+  draw(renderer, scene, him, chest.copy(p).setY(p.y + 1), U.uShadowHimMatrix);
+  U.uShadow.value = land.target.depthTexture; U.uShadowHim.value = him.target.depthTexture;
 }
