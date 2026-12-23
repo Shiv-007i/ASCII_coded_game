@@ -116,7 +116,8 @@ void main(){
 
 const HASH = /float hash\(vec2 p\)[^\n]*\n/;
 const printFragment = COMMON + SHARED.replace(HASH, '') + /* glsl */ `
-uniform sampler2D tCells, tAtlas, tLight, tGhost, tFire, tMirror, tAir;
+uniform sampler2D tCells, tAtlas, tLight, tGhost, tFire, tMirror, tAir, tHero;
+uniform float uSharp;
 varying float vSeen;
 uniform ivec2 uCell; uniform int uAcross;
 uniform vec2 uSize, uLens;
@@ -145,7 +146,19 @@ void main(){
   vec4 light = texture2D(tLight, uv);
   int id = idAt(uv);
   bool sky = id == 0 || id == 14 || id == 15, his = id >= 10 && id <= 12;
-  vec3 real = smoothScene(uv) * (sky ? 1. : mix(1., light.a, .85));
+  vec3 real = smoothScene(uv) * (sky ? 1. : mix(1., light.a, .85)); float body = 0.;
+  if (uSharp > .5) { // the characters, drawn sharp, with a line of ink around them
+    vec4 h = textureLod(tHero, uv, 0.); body = clamp(h.a, 0., 1.);
+    if (his && body < .5) { // the soft first drawing is a little wider than the sharp one: look past it
+      vec2 lo = 2.2 / vec2(textureSize(tScene, 0));
+      vec4 beside = vec4(0., 0., 0., -1.);
+      for (int i = 0; i < 8; i++) { float q = float(i) * .785; vec4 s = texelFetch(tScene, ivec2((uv + vec2(cos(q), sin(q)) * lo) * vec2(textureSize(tScene, 0))), 0); if (beside.a < 0. && (s.a < 9.5 || s.a > 12.5)) beside = s; }
+      if (beside.a >= 0.) { id = int(beside.a + .5); his = false; sky = id == 0 || id == 14 || id == 15; real = film(beside.rgb); }
+    }
+    vec2 px1 = 1.6 / uSize; float hull = min(min(textureLod(tHero, uv + vec2(px1.x, 0.), 0.).a, textureLod(tHero, uv - vec2(px1.x, 0.), 0.).a), min(textureLod(tHero, uv + vec2(0., px1.y), 0.).a, textureLod(tHero, uv - vec2(0., px1.y), 0.).a));
+    vec3 drawn = film(h.rgb / max(h.a, .02)) * mix(.16, 1., smoothstep(.05, .85, hull));
+    real = mix(real, drawn, body); if (body > .5 && !his) { his = true; sky = false; id = 10; }
+  }
 
   float wob = (sin(uv.y * 9.) * .5 + sin(uv.y * 23. + 1.7) * .25) * .025;
   float rim = uLensR - length(gl_FragCoord.xy - uLens);
@@ -317,7 +330,7 @@ export class Curtain {
   // How brightly the letters burn, and how dark it gets around them.
   glow = 0.8; dusk = 0.8; lens = { x: 0, y: 0, r: 0 };
   overlay = new THREE.Scene(); // drawn last, over the text: things made of pure light
-  #renderer; #flip = 0; #scene = new THREE.Scene(); #cam = new THREE.Camera(); #quad; #at = new THREE.Vector3(); #cells; #light; #pulses = Array.from({ length: 6 }, () => new THREE.Vector4()); #next = 0; #glow; #haze; #ghosts; #air; #haunted = 0;
+  #renderer; #flip = 0; #scene = new THREE.Scene(); #cam = new THREE.Camera(); #quad; #at = new THREE.Vector3(); #cells; #light; #pulses = Array.from({ length: 6 }, () => new THREE.Vector4()); #next = 0; #glow; #haze; #ghosts; #air; #hero; #haunted = 0; sharp = true;
 
   constructor(renderer) {
     this.#renderer = renderer;
@@ -327,6 +340,7 @@ export class Curtain {
     this.#cells = [target(), target()]; this.#light = [target(), target()];
     this.#ghosts = [target(), target()];
     this.#air = target({ count: 3 });
+    this.#hero = target({ depthBuffer: true, samples: 4 });
     this.woven = target({ type: THREE.UnsignedByteType }); this.#glow = [target(), target()]; this.#haze = [target(), target()];
     this.sun = t(new THREE.Vector3());
     U.uDepth.value = this.hidden.depthTexture;
@@ -338,7 +352,7 @@ export class Curtain {
     this.ghostMat = make(ghostFragment, { ...both, tPast: t(), uFresh: t(0) });
     this.glowMat = make(glowFragment, { tWoven: t(this.woven.texture), uSize: v2() });
     this.finishMat = make(finishFragment, { tWoven: t(this.woven.texture), tGlow: t(this.#glow[0].texture), tHaze: t(this.#haze[0].texture), uSize: v2(), uGlow: t(0) });
-    this.printMat = make(printFragment, { ...U, ...both, tGhost: t(), uDusk: t(0), tFire: t(this.#air.textures[0]), tMirror: t(this.#air.textures[1]), tAir: t(this.#air.textures[2]), tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture),
+    this.printMat = make(printFragment, { ...U, ...both, tGhost: t(), uDusk: t(0), tFire: t(this.#air.textures[0]), tMirror: t(this.#air.textures[1]), tAir: t(this.#air.textures[2]), tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture), tHero: t(this.#hero.texture), uSharp: t(0),
       uCell: t([8, 16]), uAcross: t(16), uSize: v2(), uLens: v2(), uWipe: t(0), uLensR: t(0), uText: t(0), uRush: t(0), uDim: t(0), uInk: t(0) }, { vertexShader: printVertex });
     this.airMat = make(airFragment, { ...U, ...both, uSize: v2(), uUnproject: t(new THREE.Matrix4()), uProject: t(new THREE.Matrix4()), uPulse: t(this.#pulses) }, { glslVersion: THREE.GLSL3 });
     this.#quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.printMat);
@@ -396,7 +410,7 @@ export class Curtain {
     this.cols = Math.ceil(width / w); this.rows = Math.ceil(height / h);
     this.#atlas(w, h);
     for (const c of this.#cells) c.setSize(this.cols, this.rows);
-    this.woven.setSize(width, height);
+    this.woven.setSize(width, height); this.#hero.setSize(width, height);
     for (const l of this.#ghosts) l.setSize(Math.ceil(width / 3), Math.ceil(height / 3));
     this.#air.setSize(Math.ceil(width / 3), Math.ceil(height / 3)); this.airMat.uniforms.uSize.value.set(this.#air.width, this.#air.height);
     for (const l of this.#glow) l.setSize(Math.ceil(width / 4), Math.ceil(height / 4));
@@ -447,8 +461,15 @@ export class Curtain {
     this.sun.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, ahead);
 
     const r = this.#renderer, p = this.printMat.uniforms;
+    // The depth picture is being drawn here, so no shader may read it meanwhile: the card would silently draw nothing.
+    const depth = U.uDepth.value; U.uDepth.value = null;
     r.setRenderTarget(this.hidden);
     r.render(scene, camera);
+    U.uDepth.value = depth;
+    p.uSharp.value = this.sharp ? 1 : 0;
+    if (this.sharp) { // the world may be small under the letters, but not the fighters
+      const seen = camera.layers.mask, clear = r.getClearAlpha(); camera.layers.set(2); r.setClearAlpha(0); U.uCrisp.value = 1; r.setRenderTarget(this.#hero); r.render(scene, camera); U.uCrisp.value = 0; camera.layers.mask = seen; r.setClearAlpha(clear);
+    }
     this.#pass(this.lightMat, this.#light[0]);
     this.#soften(this.#light, 1);
     const was = this.#cells[this.#flip], now = this.#cells[this.#flip ^= 1];

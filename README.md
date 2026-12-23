@@ -19,7 +19,8 @@ After the opening, choose **Multiplayer**. Both players scan the same code. The 
 
 - Best of three rounds, 60 seconds each, 180 health. Both fighters use the same moves and the same numbers.
 - Forward is always towards the other samurai. ▲ and ▼ step around him.
-- Hold ○ to guard. ○ with ▼ guards low. Low cuts must be guarded low, high cuts pass over a low guard, middle cuts beat it.
+- Standing still or stepping back blocks high and middle cuts by itself, but a heavy blow breaks that. Hold ○ (or L1) for a real guard, ○ with ▼ for a low one. Low cuts must be guarded low, high cuts pass over a low guard, middle cuts beat it.
+- An attack that starts within about 2.4 metres always reaches him.
 - Tap ○ at the last moment to parry. A roll slips through a cut.
 - Later hits of a combo hurt less, a hit into an attack hurts more, and damage through a guard can never end a round.
 - A lost phone pauses the fight. A gamepad or the keyboard can stand in for a missing phone.
@@ -32,7 +33,9 @@ All numbers are in `src/rules.js`.
 1. Put the phone on the same Wi-Fi and scan the code in the panel on the right.
 2. If Windows asks about the firewall, choose **Allow**. The phone warns about a home-made certificate: tap **Advanced**, then **Proceed**.
 3. Turn the phone sideways and tap **Tap to begin**. The buttons are on the left, movement is on the right.
-4. The circle inside the arrows is a small stick: push it to walk in any direction and at any speed. The arrows are for combos. The camera follows by itself.
+   Along the top: L2 Phantom star, L1 guard, R1 flash draw (hold, then let go), R2 run. Button size and vibration are behind the gear.
+4. The circle inside the arrows is a small stick: push it to walk in any direction and at any speed. The arrows are for combos.
+5. Drag on the pad in the middle to turn the camera, tap it twice to put it back. In a fight it returns by itself after a moment.
 
 PS and Xbox pads work too: plug one in and press a button. The phone needs the little server from `npm start`, so it does not work when the game is hosted as a plain website.
 
@@ -71,6 +74,7 @@ Places to find: the duelling arena (its floor is a drum: listen to your steps), 
 - The shadow of the land is drawn once and kept until he has walked eight metres. Only his own small shadow is redrawn.
 - Five quality levels, from a gaming laptop to an old office one. Built-in graphics start in the middle, and the game moves between levels by watching the frame rate.
 - Cloth is most of the processor work, so its loops are plain numbers without temporary objects. On a slow processor the cloth gets simpler, and the picture stays as it is.
+- The fighters are drawn a second time in full sharpness, with smooth edges and an ink outline, while the world under the letters stays small.
 - The title page is drawn on its own thread, so building the world never freezes it.
 
 ## Good to know
@@ -90,6 +94,7 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 | `src/intro.js`, `src/title.worker.js` | The title page and the loading |
 | `src/duel.js`, `src/rules.js` | Two-player fights: rounds, hits, camera, and all damage numbers |
 | `src/duel-ui.js` | Menu, lobby, health bars |
+| `src/rig.js`, `src/armour.js` | The skeleton with its one skin, and all plates, hands and shoes |
 | `src/looks.js`, `src/aura.js` | The two fighters and their auras |
 | `src/opening.js` | The opening: he falls, cuts the title in half, it shatters, and the pieces become the game |
 | `src/combos.js` | Every combo, and how button presses become moves |

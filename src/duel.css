@@ -308,3 +308,47 @@
   #duel, #duel * { transition-duration: 0.01ms !important; transition-delay: 0ms !important; animation: none !important; }
   .duel-banner.is-showing { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
+
+/* The entrance. */
+.duel-herald {
+  position: absolute;
+  top: 24%;
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 22px;
+  align-items: end;
+  color: #f3e6cf;
+  text-shadow: 0 0 26px var(--aura);
+  animation: duel-herald 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.duel-herald-0 { left: 7vw; --from: -60px; }
+.duel-herald-1 { right: 7vw; --from: 60px; }
+
+.duel-herald-kanji {
+  grid-row: span 2;
+  font-size: clamp(110px, 17vw, 260px);
+  line-height: 0.95;
+  font-weight: 700;
+}
+
+.duel-herald-name {
+  font-size: clamp(30px, 4.4vw, 68px);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.duel-herald-title {
+  align-self: start;
+  font-size: clamp(14px, 1.5vw, 22px);
+  padding-top: 8px;
+  border-top: 2px solid var(--aura);
+}
+
+@keyframes duel-herald {
+  from { opacity: 0; transform: translateX(var(--from)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duel-herald { animation: none; }
+}

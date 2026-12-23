@@ -315,10 +315,16 @@ function createGrassMaterial({ tileSize, isFar }) {
           albedo = mix(stemCol, plumeCol, plumeMask);
         }
 
-        vec3 N = normalize(vN);
+        // Far away the gaps between blades must close: roots stop fading to black and every blade takes the tone of the field,
+        // the same tone the ground under it has (see turf in surface.js). Otherwise the pale tips float over dark earth like scratches.
+        float far = smoothstep(9., 34., distance(vP, uEye));
+        albedo = mix(albedo, turf(vP.xz) * mix(.8, 1.12, smoothstep(0., 1., vT)) * mix(.94, 1.06, vRand), far * .88);
+
+        vec3 N = normalize(mix(vN, vec3(0., 1., 0.), far * .8));
         float through = mix(0.35, 1.15, smoothstep(0.30, 1.0, vT));
         through = mix(through, 2.45, vSeed * plumeMask);
-        vec3 c = shade(albedo, N, vP, 0.58, through, 0.22 + 0.18 * vSeed * plumeMask);
+        through *= 1. - far * .75;
+        vec3 c = shade(albedo, N, vP, 0.58, through, (0.22 + 0.18 * vSeed * plumeMask) * (1. - far));
 
         // Soft waxy sun sheen on bowed blades and pale pampas plumes.
         vec3 V = normalize(uEye - vP);
@@ -327,7 +333,7 @@ function createGrassMaterial({ tileSize, isFar }) {
         float litEst = smoothstep(0.04, 0.55, dot(c, vec3(0.3, 0.55, 0.15)));
         float sheenMask = smoothstep(0.20, 0.90, vBow) * smoothstep(0.25, 0.92, vT);
         float sheen = pow(ndh, 12.0) * (0.28 * sheenMask + 0.22 * vSeed * plumeMask) * litEst;
-        c += uSun * sheen * mix(vec3(0.75, 0.72, 0.45), vec3(1.0, 0.92, 0.76), max(vT, vSeed * plumeMask));
+        c += uSun * sheen * (1. - far) * mix(vec3(0.75, 0.72, 0.45), vec3(1.0, 0.92, 0.76), max(vT, vSeed * plumeMask));
 
         // Bright grass keeps its colour instead of burning out.
         c /= 1.0 + dot(c, vec3(0.3, 0.55, 0.15)) * 0.75;
@@ -345,7 +351,7 @@ export function createGrass() {
   const kinds = {
     fine: buildClumpGeometry({ gridN: 20, spacing: 0.37, blades: 8, segments: 4, baseWidth: 0.05, seed: 1337 }),
     plain: buildClumpGeometry({ gridN: 20, spacing: 0.37, blades: 5, segments: 2, baseWidth: 0.075, seed: 1337 }),
-    far: buildClumpGeometry({ gridN: 19, spacing: 0.98, blades: 4, segments: 3, baseWidth: 0.13, seed: 7331 }),
+    far: buildClumpGeometry({ gridN: 19, spacing: 0.98, blades: 7, segments: 2, baseWidth: 0.085, seed: 7331 }),
   };
   const NEAR = 20 * 0.37, FAR = 19 * 0.98;
   const nearMat = createGrassMaterial({ tileSize: NEAR, isFar: false });

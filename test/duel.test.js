@@ -32,3 +32,25 @@ test('no single combo takes more than half of the health, and a hit always hurts
     assert.ok(taken < HEALTH / 2, `${c.name} ${taken}`);
   }
 });
+test('standing still blocks high and middle cuts by itself, but not low ones, and a heavy blow breaks it', () => {
+  const calm = { ...open, guard: 'high', auto: true };
+  assert.equal(judge('slant', 'cut', calm).result, 'block');
+  assert.equal(judge('sweep', 'cut', calm).result, 'hit');
+  assert.equal(judge('skyfall', 'quake', calm).broken, true);
+  assert.equal(judge('skyfall', 'quake', { ...calm, auto: false }).broken, false);
+});
+test('a tap that was over before the game looked still counts once', async () => {
+  globalThis.WebSocket = class { readyState = 1; send() {} }; globalThis.location = { protocol: 'http:', host: 'x' };
+  const timer = globalThis.setInterval; globalThis.setInterval = () => 0;
+  const { PhoneHost } = await import('../kit/host.js'); const host = new PhoneHost({ players: 2 }); globalThis.setInterval = timer;
+  const say = (m) => host.ws.onmessage({ data: JSON.stringify(m) }), none = Array(12).fill(0), one = none.with(4, 1);
+  say({ t: 'join', seat: 1 }); say({ t: 'in', seat: 1, n: 1, x: 0, y: 0, b: 0, k: 0, c: none, l: [0, 0] }); host.input(1);
+  say({ t: 'in', seat: 1, n: 2, x: 0, y: 0, b: 16, k: 0, c: one, l: [0.1, 0] }); say({ t: 'in', seat: 1, n: 3, x: 0, y: 0, b: 0, k: 0, c: one, l: [0.25, 0] });
+  const seen = host.input(1); assert.equal(seen.buttons, 0); assert.equal(seen.tapped, 16); assert.equal(seen.drag[0], 0.25);
+  assert.equal(host.input(1).tapped, 0);
+});
+test('the help an attacker gets is worked out for every move, and is a real number', async () => {
+  globalThis.matchMedia = () => ({ matches: false });
+  const { PLAN } = await import('../src/duel.js');
+  for (const [name, p] of Object.entries(PLAN)) assert.ok(p.when > 0.05 && p.when < 1.2 && Number.isFinite(p.far), name);
+});

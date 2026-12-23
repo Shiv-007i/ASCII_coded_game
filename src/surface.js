@@ -13,6 +13,7 @@ export const U = {
   // The two fighters, and the light they throw on the letters.
   uHero: { value: V3() }, uRival: { value: new THREE.Vector3(0, -999, 0) }, uHeroFire: { value: new THREE.Vector3(1, 0.62, 0.27).multiplyScalar(0.42) }, uRivalFire: { value: V3() }, uEye: { value: V3() },
   uTrail: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, -999, 0, 0)) },
+  uCrisp: { value: 0 }, // 1 while the characters are drawn a second time, in full sharpness
   uSpirit: { value: 1 }, // 1 behind the curtain, 0 without it
   uMap: { value: null }, uDepth: { value: null }, uScreen: { value: new THREE.Vector2() },
   uShock: { value: new THREE.Vector4() }, // x, z, radius, strength of a blow against the ground
@@ -33,6 +34,8 @@ float gust(vec2 p){
 }`;
 
 export const LIGHTING = /* glsl */ `
+// The colour of a field of grass seen as a whole. The far blades and the ground between them share it.
+vec3 turf(vec2 p){ return mix(vec3(.115, .118, .042), vec3(.19, .16, .062), smoothstep(.28, .74, vnoise(p * .042 + 2.3))) * mix(.9, 1.1, vnoise(p * .35)); }
 uniform vec4 uLights[8];
 uniform sampler2D uShadow, uShadowHim; // the land, which stands still, and the samurai
 uniform mat4 uShadowMatrix, uShadowHimMatrix;
@@ -90,17 +93,20 @@ bool hides(vec3 P){
 // pattern: a texture painted onto the colour (see fabric.js). Its gold glows behind the curtain.
 // own: { uAura, uHit }, what belongs to one fighter only.
 const NOBODY = { uAura: { value: new THREE.Vector4() }, uHit: { value: 0 } };
-export const makeSurface = (pattern, own = NOBODY) => new THREE.ShaderMaterial({
+// Characters are drawn like anime: light falls in steps, metal reflects a painted sky, cloth lets the sun through, a bright rim
+// and a dark contour. solid: the body, whose aMat.z means metal instead of wind.
+export const makeSurface = (pattern, own = NOBODY, solid = false) => new THREE.ShaderMaterial({
   uniforms: { ...U, ...own, ...(pattern && { uPattern: { value: pattern } }) },
-  defines: pattern ? { PATTERN: 1 } : {},
+  defines: { ...(pattern && { PATTERN: 1 }), ...(solid && { SOLID: 1 }) },
   vertexColors: true,
   side: THREE.DoubleSide,
   vertexShader: COMMON + /* glsl */ `
     attribute vec3 aMat;
-    varying vec3 vCol, vN, vP; varying vec2 vMat;
+    varying vec3 vCol, vN, vP; varying vec3 vMat;
     #ifdef PATTERN
       varying vec2 vUv;
     #endif
+    #include <skinning_pars_vertex>
     void main(){
       #ifdef PATTERN
         vUv = uv;
@@ -109,18 +115,26 @@ export const makeSurface = (pattern, own = NOBODY) => new THREE.ShaderMaterial({
       #ifdef USE_INSTANCING
         p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
       #endif
+      #ifdef USE_SKINNING
+        mat4 bones = skinWeight.x * getBoneMatrix(skinIndex.x) + skinWeight.y * getBoneMatrix(skinIndex.y) + skinWeight.z * getBoneMatrix(skinIndex.z) + skinWeight.w * getBoneMatrix(skinIndex.w);
+        bones = bindMatrixInverse * bones * bindMatrix; p = bones * p; n = mat3(bones) * n;
+      #endif
       vec4 w = modelMatrix * p;
+      #ifdef SOLID
+        float g = 0.;
+      #else
       float g = aMat.z > 0. ? gust(w.xz) : 0.;
       w.xz += vec2(.83, .55) * aMat.z * (.12 + g * 1.05 + sin(uTime * 2.1 + w.x * .6 + w.z * .4) * .16 * (.2 + g));
+      #endif
       // Whole trees lean together with their leaves.
       if (aMat.x == 4. || aMat.x == 5.) w.xz += vec2(.83, .55) * position.y * position.y * .0055 * (.25 + gust(w.xz) + .12 * sin(uTime * 1.1 + w.x));
-      vCol = color * (1. + g * .25); vN = mat3(modelMatrix) * n; vN /= max(length(vN), 1e-4); vP = w.xyz; vMat = aMat.xy;
+      vCol = color * (1. + g * .25); vN = mat3(modelMatrix) * n; vN /= max(length(vN), 1e-4); vP = w.xyz; vMat = aMat;
       gl_Position = projectionMatrix * viewMatrix * w;
     }`,
   fragmentShader: COMMON + LIGHTING + /* glsl */ `
     uniform vec3 uZenith;
-    varying vec3 vCol, vN, vP; varying vec2 vMat;
-    uniform float uSpirit, uHit; uniform vec4 uAura; // colour and strength
+    varying vec3 vCol, vN, vP; varying vec3 vMat;
+    uniform float uSpirit, uHit, uCrisp; uniform sampler2D uDepth; uniform vec2 uScreen; uniform vec4 uAura; // colour and strength
     #ifdef PATTERN
       uniform sampler2D uPattern; varying vec2 vUv;
     #endif
@@ -133,6 +147,13 @@ export const makeSurface = (pattern, own = NOBODY) => new THREE.ShaderMaterial({
       float id = floor(vMat.x + .5);
       bool hero = vMat.x > 9.5 && vMat.x < 11.5, leaf = id == 4.;
       if (!hero && hides(vP)) discard;
+      // The second, sharp drawing of a character: whatever the world hides stays hidden.
+      if (uCrisp > .5) { float z = textureLod(uDepth, gl_FragCoord.xy / uScreen, 0.).r; if (.1 * 900. / (900. - gl_FragCoord.z * 899.9) > .1 * 900. / (900. - z * 899.9) + .3) discard; }
+      #ifdef SOLID
+        float metal = vMat.z;
+      #else
+        float metal = 0.;
+      #endif
       // Normals can cancel out to nothing on thin parts; normalising zero would give NaN.
       vec3 N = normalize(vN + vec3(0., 1e-4, 0.));
       if (!gl_FrontFacing && !leaf) N = -N;
@@ -147,15 +168,33 @@ export const makeSurface = (pattern, own = NOBODY) => new THREE.ShaderMaterial({
           vec2 weave = vUv * vec2(230., 260.); M = normalize(N + side * sin(weave.x) * .045 + vec3(0., 1., 0.) * sin(weave.y) * .045);
         #endif
         vec3 moon = normalize(side * -.75 + vec3(0., .75, 0.) + V * .55), fire = normalize(side * .85 + vec3(0., .1, 0.) + V * .35);
-        float soft = pow(max(dot(N, moon) * .5 + .5, 0.), 2.2), warm = pow(max(dot(N, fire) * .5 + .5, 0.), 3.);
-        vec3 lit = dye * (vec3(.62, .78, 1.25) * soft * .95 + vec3(1.5, .72, .3) * warm * .75 + vec3(.05, .06, .11));
-        float shine = pow(max(dot(M, normalize(moon + V)), 0.), 22.), glint = pow(max(dot(M, normalize(fire + V)), 0.), 34.);
-        lit += (vec3(.5, .62, .95) * shine + vec3(1., .55, .22) * glint) * mix(.16, 1.5, thread) * mix(vec3(1.), dye * 2., thread);
-        float rim = pow(1. - max(dot(N, V), 0.), 4.);
-        lit += rim * mix(mix(vec3(.25, .6, 1.25), vec3(1.4, .6, .2), smoothstep(-.4, .4, dot(N, side))), uAura.rgb * 1.3, min(uAura.w, 1.)) * (id == 11. ? .5 : 1.25);
-        for (int i = 0; i < 8; i++) { vec3 d = uLights[i].xyz - vP; float r2 = dot(d, d); lit += dye * vec3(1., .55, .2) * uLights[i].w * max(dot(N, d) / sqrt(r2 + .01), 0.) * 7. / (1. + r2 * .4); }
+        // Two steps of light with soft edges, cool in the shade and clean in the light. His own colour tints the shade.
+        float key = dot(M, moon) * .5 + .5, fromFire = dot(M, fire) * .5 + .5, facing = max(dot(N, V), 0.);
+        float band = smoothstep(.40, .52, key) * .62 + smoothstep(.76, .84, key) * .38;
+        vec3 cool = mix(vec3(.4, .43, .7), uAura.rgb * .35 + vec3(.32, .33, .5), min(uAura.w, 1.) * .4);
+        vec3 lit = dye * mix(cool, vec3(1.35, 1.36, 1.46), band);
+        lit += dye * vec3(1.35, .62, .24) * smoothstep(.62, .78, fromFire) * .5;
+        // Cloth: a silky sheen across the weave, and the low sun shining through it from behind.
+        float shine = pow(max(dot(M, normalize(moon + V)), 0.), 26.), glint = pow(max(dot(M, normalize(fire + V)), 0.), 40.);
+        #ifdef PATTERN
+          vec3 T = normalize(cross(N, vec3(0., 1., 0.)) + vec3(1e-3)); float th = dot(T, normalize(moon + V)); lit += dye * vec3(.7, .82, 1.1) * pow(sqrt(max(1. - th * th, 0.)), 24.) * .16 * band;
+          lit += dye * vec3(1.5, .7, .35) * pow(max(dot(-V, uSunDir), 0.), 2.) * (.25 + .75 * abs(dot(N, uSunDir))) * .55;
+        #endif
+        lit += (vec3(.5, .62, .95) * shine + vec3(1., .55, .22) * glint) * mix(.12, 1.5, thread) * mix(vec3(1.), dye * 2., thread);
+        // Lacquer, steel and gold mirror a painted evening: dark ground, a burning horizon, a cold sky, one hard highlight.
+        if (metal > .02) {
+          vec3 R = reflect(-V, N); float up = R.y + .12 * sin(R.x * 5. + R.z * 4.);
+          vec3 sky = mix(vec3(.05, .045, .09), vec3(1.7, .75, .32), smoothstep(-.32, -.04, up)); sky = mix(sky, vec3(.42, .52, .95), smoothstep(.02, .22, up)); sky = mix(sky, vec3(1.25, 1.35, 1.6), smoothstep(.62, .78, up));
+          vec3 plate = dye * (.28 + 1.5 * sky) + sky * .1 + vec3(1.2, 1.25, 1.4) * smoothstep(.93, .97, dot(R, moon));
+          lit = mix(lit, plate, metal);
+        }
+        // A thin bright edge where the light catches him, and just inside it the ink of the contour.
+        float edge = 1. - facing, rim = smoothstep(.66, .82, edge);
+        lit *= 1. - .55 * smoothstep(.5, .66, edge) * (1. - metal * .6);
+        lit += rim * .8 * mix(mix(vec3(.3, .62, 1.2), vec3(1.4, .62, .22), smoothstep(-.4, .4, dot(N, side))), uAura.rgb * 1.5 + .12, min(uAura.w, 1.)) * (id == 11. ? .5 : .95);
+        for (int i = 0; i < 8; i++) { vec3 d = uLights[i].xyz - vP; float r2 = dot(d, d); lit += dye * vec3(1., .55, .2) * uLights[i].w * max(dot(N, d) / sqrt(r2 + .01), 0.) * 5. / (1. + r2 * .4); }
         lit += dye * thread * 1.15; // the gold glows by itself
-        c = mix(c, lit * 1.22 + dye * vec3(.03, .035, .06), uSpirit);
+        c = mix(c, lit * 1.4 + dye * vec3(.03, .035, .06), uSpirit);
       }
       // In a duel each fighter glows in his own colour, and flashes when he is struck.
       if (hero) { float edge = 1. - max(dot(N, normalize(uEye - vP)), 0.); c += uAura.rgb * uAura.w * edge * edge * edge * .6 + mix(vec3(1.), uAura.rgb, .3) * uHit * (.5 + edge); }

@@ -131,8 +131,8 @@ const onDrum = (p) => Math.hypot(p.x - PLACES.arena.x, p.z - PLACES.arena.z) < 1
 function tread(s) {
   const p = s.position, wet = pondDistance(p.x, p.z) < 1.05 && p.y < POND.level - 0.05;
   const half = Math.floor(s.phase * 2);
-  if (half !== s.treadHalf && s.grounded && s.speed > 0.5) sound?.step(wet ? 'water' : onDrum(p) ? 'drum' : s.floor > height(p.x, p.z) + 0.06 ? 'wood' : road(p.x, p.z) > 0.5 ? 'dirt' : 'grass', 0.55 + s.speed * 0.09, half % 2 === 0);
-  if (half !== s.treadHalf && s.grounded && s.speed > 0.5 && onDrum(p)) curtain.pulse(p.x, p.z, 0.16 + s.speed * 0.02); // the skin of the drum ripples
+  if (half !== s.treadHalf && s.grounded && s.gait > 0.5) sound?.step(wet ? 'water' : onDrum(p) ? 'drum' : s.floor > height(p.x, p.z) + 0.06 ? 'wood' : road(p.x, p.z) > 0.5 ? 'dirt' : 'grass', 0.55 + s.gait * 0.09, half % 2 === 0);
+  if (half !== s.treadHalf && s.grounded && s.gait > 0.5 && onDrum(p)) curtain.pulse(p.x, p.z, 0.16 + s.gait * 0.02); // the skin of the drum ripples
   s.treadHalf = half;
   if (!!s.flying !== !s.grounded) { s.flying = !s.grounded; if (s.flying && s.vy > 2) sound?.on('jump'); else if (!s.flying) sound?.step(wet ? 'water' : onDrum(p) ? 'drum' : 'dirt', 1.3); }
   if (s.rolling !== !!s.tumbling && (s.tumbling = s.rolling)) sound?.on('roll');
@@ -160,7 +160,7 @@ const LEVELS = [{ pixels: 2.1e6, detail: 0.6, grass: 1 }, { pixels: 1.7e6, detai
 // Graphics built into the processor start in the middle instead of stuttering their way down.
 const chip = (() => { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); })();
 let level = /SwiftShader|Basic Render|llvmpipe/i.test(chip) ? 4 : /Intel(?!.*Arc)|Radeon\(TM\) (Graphics|Vega)|Vega \d|Mali|Adreno/i.test(chip) ? 2 : 0;
-function setLevel(n) { level = n; curtain.detail = LEVELS[n].detail; grass.setQuality(LEVELS[n].grass); fit(); }
+function setLevel(n) { level = n; curtain.sharp = n < 3; curtain.detail = LEVELS[n].detail; grass.setQuality(LEVELS[n].grass); fit(); }
 function fit() {
   // A budget of pixels, not a multiple of the window: a huge or very sharp screen must not cost four times as much.
   const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(LEVELS[level].pixels / (innerWidth * innerHeight))), w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Capsule } from 'three/addons/math/Capsule.js';
 import { Octree } from 'three/addons/math/Octree.js';
-import { B } from './buttons.js';
+import { B, RECENTER, RUN as RUN_BUTTON } from './buttons.js';
 import { Combos } from './combos.js';
 import { clamp, lerp, smooth } from './kit.js';
 import { EDGE, height, POND, pondDistance } from './world/terrain.js';
@@ -45,7 +45,8 @@ export class Player {
   #ray = new THREE.Vector3();
 
   // In a duel: foe is the other samurai, side tells on which side of the screen he stands (1: right), frozen: may not act.
-  foe = null; side = 1; frozen = false; #low = false;
+  // view: how far the player has turned the fight camera.
+  foe = null; side = 1; frozen = false; view = [0, 0]; #low = false; #shield = -1; #shieldLow = false;
 
   // canvas: null for the second player, who has no mouse and no camera.
   // trunks: [{x, z, r}], round and endless upwards, cheaper than triangles.
@@ -88,16 +89,17 @@ export class Player {
 
   // The eight buttons. Cross: roll, or jump when standing still. Circle: guard while held, parry when tapped.
   #buttons(real) {
-    const s = this.samurai, { bits, look, walk } = this.#toward(this.input.read()), t = (this.#clock += real), fresh = bits & ~this.#now, gone = this.#now & ~bits;
+    const s = this.samurai, { bits, look, walk, drag, taps } = this.#toward(this.input.read()), t = (this.#clock += real), fresh = (bits & ~this.#now) | taps, gone = this.#now & ~bits;
     this.#before = this.#now; this.#now = bits; this.#walk = walk;
-    if (!this.foe && (look[0] || look[1])) this.look(look[0] * real * 3.2, look[1] * real * 2.2);
+    if (this.foe) { this.view[0] += look[0] * real * 1.6 + drag[0] * 2.2; this.view[1] += look[1] * real + drag[1] * 1.4; if (fresh & RECENTER) this.view = [0, 0, true]; }
+    else { if (look[0] || look[1] || drag[0] || drag[1]) this.look(look[0] * real * 3.2 + drag[0] * 3.4, look[1] * real * 2.2 + drag[1] * 2.4); if (fresh & RECENTER) { this.yaw = s.yaw; this.pitch = 0.1; } }
     for (const way of [B.up, B.down, B.left, B.right]) if (fresh & way) {
       this.combos.way(way, t);
-      if (t - (this.#taps[way] ?? -9) < 0.3) this.#dash = true; // twice and hold: run
+      if (!walk && t - (this.#taps[way] ?? -9) < 0.3) this.#dash = true; // twice and hold: run
       this.#taps[way] = t;
     }
-    if (!(bits & 15)) this.#dash = false;
-    if (fresh) this.log.push(fresh);
+    if (!(bits & 15) && !walk) this.#dash = false; else if (bits & RUN_BUTTON) this.#dash = true;
+    if (fresh & 255) this.log.push(fresh & 255);
     for (const button of [B.circle, B.cross, B.square, B.triangle]) if (fresh & button) {
       const at = { air: !this.#grounded && this.#air > 0.05, roll: s.rolling || this.#sinceRoll < 0.25, guard: s.guarding, busy: s.sword.busy && !s.guarding };
       const hit = this.combos.press(button, bits, t, at);
@@ -109,19 +111,35 @@ export class Player {
     }
     if (this.#hopAt && t >= this.#hopAt) { this.#hopAt = 0; this.#wantJump = 0; }
     if (gone & (B.square | B.triangle) && s.sword.move === 'coil' && !this.held.has('coil')) s.release();
-    if (bits & B.circle) s.guard(true, this.foe ? this.#low : !!(bits & B.down));
+    // Blocked a cut without asking for it: the guard stays up for a moment.
+    this.#shield -= real;
+    if (this.#shield > 0) s.guard(true, this.#shieldLow);
+    else if (this.#shield > -real) s.guard(!!(bits & B.circle), this.#low);
+    else if (bits & B.circle) s.guard(true, this.foe ? this.#low : !!(bits & B.down));
     else if (gone & B.circle) { if (t - this.#guardAt < 0.18) s.parry(); else s.guard(false); }
   }
+  shield(low, time) { this.#shield = time; this.#shieldLow = low; this.samurai.guard(true, low); }
+  // What his body would do about a cut he did not see coming: as in Tekken, standing still or stepping back blocks high and middle
+  // cuts, back and down together block low ones, and whoever walks forward or acts is open.
+  get instinct() { const b = this.#now, s = this.samurai; return !this.foe || s.attacking || s.hurt || s.rolling || !this.#grounded || this.#dash || b & B.up || (this.#walk && this.#walk[1] < -0.3) ? null : (b & B.down || (this.#walk && this.#walk[1] > 0.3)) && this.#low ? 'low' : 'high'; }
+  get backing() { return !!(this.#now & B.down) || (!!this.#walk && this.#walk[1] > 0.3); }
+  // Turns with the other while a cut is still on its way.
+  track() { if (this.#aim !== null) this.#aim = this.yaw; }
+  struck() { this.combos.reset(); this.#dash = false; this.#aim = null; this.#hopAt = 0; }
+
   // In a duel the screen decides: towards him is forward, away is back, up and down step around him.
   #toward(read) {
     if (!this.foe) return read;
-    const { bits, walk } = read, f = this.side > 0; this.#low = !!(bits & B.down);
-    let out = bits & ~15;
-    if (bits & B.right) out |= f ? B.up : B.down; if (bits & B.left) out |= f ? B.down : B.up;
-    if (!(bits & B.circle)) { if (bits & B.up) out |= f ? B.left : B.right; if (bits & B.down) out |= f ? B.right : B.left; }
-    return { bits: out, look: [0, 0], walk: walk && [walk[1] * this.side, -walk[0] * this.side] };
+    const { bits, walk, look, drag, taps } = read, f = this.side > 0, back = f ? B.left : B.right; this.#low = !!(bits & B.down);
+    const turn = (b) => {
+      let out = b & ~15;
+      if (b & B.right) out |= f ? B.up : B.down; if (b & B.left) out |= f ? B.down : B.up;
+      if (!(bits & (B.circle | back))) { if (b & B.up) out |= f ? B.left : B.right; if (b & B.down) out |= f ? B.right : B.left; }
+      return out;
+    };
+    return { bits: turn(bits), taps: turn(taps), look, drag, walk: walk && [walk[1] * this.side, -walk[0] * this.side] };
   }
-  reset() { this.combos.reset(); this.#dash = false; this.#now = this.#before = 0; this.#walk = null; this.#aim = null; this.#hopAt = 0; this.#vy = 0; this.#grounded = true; }
+  reset() { this.combos.reset(); this.#dash = false; this.#now = this.#before = 0; this.#walk = null; this.#aim = null; this.#hopAt = 0; this.#shield = -1; this.#vy = 0; this.#grounded = true; }
   #roll(bits) { if (this.samurai.roll()) { this.#rollTo = this.yaw + Math.atan2(!!(bits & B.left) - !!(bits & B.right), !!(bits & B.up) - !!(bits & B.down)); this.combos.reset(); } }
 
   scripted = false; director = null; // the opening may move him and the camera itself
@@ -168,7 +186,7 @@ export class Player {
     // Weight: he turns along an arc, slows into sharp turns and steers less in the air.
     const diff = wrap(dir - s.yaw), running = smooth(2.6, 5.5, s.speed), hold = this.#grounded ? 1 : 0.35;
     if (!s.rolling) want *= Math.max(0.22, Math.cos(clamp(Math.abs(diff), 0, 2.4) / 1.75));
-    s.speed += clamp(want - s.speed, -13 * hold * dt, (want > 3 ? 8 : 6.5) * hold * dt);
+    s.speed += clamp(want - s.speed, -13 * hold * dt, (this.foe ? 24 : want > 3 ? 8 : 6.5) * hold * dt);
     const turn = s.rolling || lock || (s.attacking && !s.guarding && this.#aim !== null) ? clamp(diff * 16, -14, 14) : want ? clamp(diff * lerp(9.5, 6.8, running), -8, 8) * hold : 0;
     s.turn = lerp(s.turn, turn, ease(14, dt));
     s.yaw = wrap(s.yaw + s.turn * dt);
@@ -177,11 +195,12 @@ export class Player {
     if (this.#wantJump < 0.14 && this.#air < GRACE && (!s.attacking || s.guarding) && !s.rolling) {
       this.#vy = JUMP * (1 - 0.4 * smooth(0.2, 0.8, wade)); this.#grounded = false; this.#air = this.#wantJump = 1; s.resting = false;
     }
+    const pace_ = !stalk ? 0 : s.guarding ? STALK : this.#dash ? 5 : z < 0 ? 2.7 : 3.3, size = Math.hypot(x, z) || 1; s.drift.set(pace_ * x / size, 0, pace_ * z / size);
     const steps = Math.max(1, Math.ceil(dt * Math.max(s.sword.move === 'comet' ? 24 : 0, s.speed + Math.abs(s.lunge) + Math.abs(s.slide), Math.abs(this.#vy)) / 0.12)), h = dt / steps, body = this.#body;
     for (let i = 0; i < steps; i++) {
       const go = (s.speed + s.lunge) * h, side = s.slide * h, sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
       pos.x += sn * go + cs * side; pos.z += cs * go - sn * side;
-      if (stalk) { const a = this.yaw + Math.atan2(x, z); const v = s.guarding ? STALK : this.#dash ? 4.6 : z < 0 ? 2.5 : 3; pos.x += Math.sin(a) * v * h; pos.z += Math.cos(a) * v * h; }
+      if (stalk) { const a = this.yaw + Math.atan2(x, z); pos.x += Math.sin(a) * pace_ * h; pos.z += Math.cos(a) * pace_ * h; }
       if (s.sword.move === 'comet' && !this.#grounded) this.#vy = s.sword.t < 0.2 ? 1.2 : -24;
       if (!this.#grounded) { this.#vy = Math.max(this.#vy - (this.#vy > 0 ? RISE : FALL) * h, -22); pos.y += this.#vy * h; }
       // The body floats above step height; feet are placed by looking down. So stairs feel like slopes.

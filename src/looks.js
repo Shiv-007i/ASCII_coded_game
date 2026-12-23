@@ -6,10 +6,10 @@ import { ID, Kit } from './kit.js';
 // aura: the colour of everything that belongs to a fighter, on the screen and on the phone.
 export const LOOKS = [
   { name: 'Kage', kanji: '影', title: 'The ember blade', aura: '#ff4d1f', mask: oniMask, hat: true,
-    robe: '#39425f', under: '#8f8a80', hakama: '#4a4653', skin: '#c08a68', red: '#e0170f', deep: '#b8120c', wrap: '#2c2a30', sock: '#d8d2c4', cloak: '#252b42', straw: '#c79d5c', saya: '#4a1614',
+    robe: '#46548a', under: '#8f8a80', hakama: '#5b5672', skin: '#c08a68', red: '#e0170f', deep: '#b8120c', wrap: '#2c2a30', sock: '#d8d2c4', cloak: '#2c3660', straw: '#c79d5c', saya: '#4a1614',
     back: dragonCloth, legs: waveCloth, sleeves: cloudCloth, paper: hatPaper },
   { name: 'Yuki', kanji: '雪', title: 'The frost blade', aura: '#2f9bff', mask: foxMask, hat: false,
-    robe: '#5c6c93', under: '#4a5674', hakama: '#6d7da3', skin: '#d9b39a', red: '#1c62e8', deep: '#1246b0', wrap: '#39466a', sock: '#c9d1e0', cloak: '#6f80a8', straw: '#6f7c96', saya: '#1b2c5a',
+    robe: '#a9b8d8', under: '#4a5674', hakama: '#c0cce4', skin: '#d9b39a', red: '#1c62e8', deep: '#1246b0', wrap: '#39466a', sock: '#c9d1e0', cloak: '#d5def0', straw: '#6f7c96', saya: '#1b2c5a', hair: '#eef3fb',
     back: craneCloth, legs: starCloth, sleeves: snowCloth },
 ];
 

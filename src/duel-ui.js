@@ -360,9 +360,19 @@ export function createDuelUI(root) {
     if (bits & (B.cross | B.square)) clickFocused();
   }
 
+  // The entrance: a fighter's name, written large at his side. -1 takes it away.
+  function herald(i, look) {
+    root.querySelector('.duel-herald')?.remove();
+    if (i < 0) return;
+    const card = el('div', `duel-herald duel-herald-${i}`);
+    card.style.setProperty('--aura', look.aura);
+    card.append(el('span', 'duel-herald-kanji', look.kanji), el('span', 'duel-herald-name', look.name), el('span', 'duel-herald-title', look.title));
+    root.append(card);
+  }
+
   function hide() {
     resetAll();
   }
 
-  return { menu, lobby, slot, hud, health, wins, timer, banner, combo, over, steer, hide };
+  return { menu, lobby, slot, hud, health, wins, timer, banner, combo, over, steer, herald, hide };
 }

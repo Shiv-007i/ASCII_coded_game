@@ -1,7 +1,7 @@
 // The game's side of the phone kit. Games only hear: joined, left, and the current input of a seat.
 export const BUTTON = { A: 1, B: 2, C: 4, D: 8, E: 16 }; // right thumb, left thumb, then small ones
 
-const SILENT_MS = 250; // no news for this long means let go of everything
+const SILENT_MS = 700; // no news for this long means let go of everything
 
 export class PhoneHost extends EventTarget {
   constructor({ players = 1 } = {}) {
@@ -31,13 +31,16 @@ export class PhoneHost extends EventTarget {
 
   #read(msg) {
     if (msg.t === 'join') {
-      this.seats.set(msg.seat, { n: -1, x: 0, y: 0, buttons: 0, shakes: null, at: -1e9, rtts: [], sent: new Map(), rate: 0, count: 0 });
+      this.seats.set(msg.seat, { n: -1, x: 0, y: 0, buttons: 0, shakes: null, presses: null, turned: null, tapped: 0, drag: [0, 0], at: -1e9, rtts: [], sent: new Map(), rate: 0, count: 0 });
       this.#emit('join', { seat: msg.seat, back: msg.back });
     } else if (msg.t === 'gone') this.#leave(msg.seat);
     const s = this.seats.get(msg.seat);
     if (!s) return;
     if (msg.t === 'in' && msg.n > s.n) {
       const shaken = s.shakes !== null && msg.k > s.shakes;
+      // Presses are counted by the phone. A count that grew means a press, even if it was over before we looked.
+      if (Array.isArray(msg.c)) { if (s.presses) msg.c.forEach((v, i) => { if (i < 12 && v > s.presses[i]) s.tapped |= 1 << i; }); s.presses = msg.c.slice(0, 12); }
+      if (Array.isArray(msg.l)) { if (s.turned) for (const i of [0, 1]) s.drag[i] += Math.max(-1, Math.min(1, (+msg.l[i] || 0) - s.turned[i])); s.turned = [+msg.l[0] || 0, +msg.l[1] || 0]; }
       Object.assign(s, { n: msg.n, x: Math.max(-1, Math.min(1, +msg.x || 0)), y: Math.max(-1, Math.min(1, +msg.y || 0)), buttons: msg.b | 0, shakes: msg.k | 0, at: performance.now() });
       s.count++;
       if (shaken) this.#emit('shake', { seat: msg.seat });
@@ -61,12 +64,14 @@ export class PhoneHost extends EventTarget {
     }
   }
 
-  /** { x: -1..1, y: -1..1, buttons } for a seat, or null. Buttons release by themselves when the phone goes quiet. */
+  /** { x: -1..1, y: -1..1, buttons, tapped, drag } for a seat, or null. Buttons release by themselves when the phone goes quiet.
+   *  tapped: pressed since the last call. drag: how far the camera pad was dragged since then. Ask once per frame. */
   input(seat) {
     const s = this.seats.get(seat);
     if (!s) return null;
     const live = performance.now() - s.at < SILENT_MS;
-    return { x: live ? s.x : 0, y: live ? s.y : 0, buttons: live ? s.buttons : 0, live };
+    const { tapped, drag } = s; s.tapped = 0; s.drag = [0, 0];
+    return { x: live ? s.x : 0, y: live ? s.y : 0, buttons: live ? s.buttons : 0, tapped, drag, live };
   }
 
   stats(seat) {

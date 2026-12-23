@@ -172,6 +172,11 @@ export const MOVES = {
     k(0.1, [-0.42, 1.62, 0.02], [-0.5, 0.75, -0.42], { yaw: -0.25, pitch: 0.05 }), k(0.2, [-0.52, 0.86, -0.16], [-0.78, 0.2, -0.6], { yaw: -0.3, pitch: 0.75, kneel: 0.85 }),
     k(0.3, [-0.55, 0.84, -0.26], [-0.74, 0.34, -0.58], { yaw: -0.36, pitch: 0.98, kneel: 1 }), k(0.9, [-0.55, 0.86, -0.25], [-0.74, 0.32, -0.58], { yaw: -0.34, pitch: 0.92, kneel: 1 }),
     k(1.25, [-0.54, 1.0, -0.06], [-0.8, 0.12, -0.58], { yaw: -0.5, drop: 0.2, pitch: 0.4, kneel: 0.3 }), k(1.6, [-0.5, 1.12, 0.06], [-0.7, 0.1, -0.5], { yaw: -0.4, drop: 0.22, pitch: 0.2 })] },
+  // ---- the entrance: slowly, the way it is done when somebody is watching ----
+  unsheathe: { lead: -1, free: 1.5, end: 1.5, reach: [0.05, 0.35], events: [[0.62, 'draw']], keys: [
+    s(0.36, 0, { yaw: 0.4, drop: 0.12, pitch: 0.12, pull: 0.25 }), s(0.6, 0.16, { yaw: 0.46, drop: 0.14, pitch: 0.12, pull: 0.7 }), s(0.72, 0.5, { yaw: 0.2, drop: 0.14, pitch: 0.06, pull: 1 }),
+    k(0.86, [-0.3, 1.5, 0.42], [-0.3, 0.85, 0.42], { yaw: -0.2, drop: 0.12, pitch: 0 }), k(1.05, [-0.46, 1.36, 0.3], [-0.5, 0.5, 0.7], { yaw: -0.36, drop: 0.16, pitch: 0.04 }),
+    k(1.5, [-0.18, 1.36, 0.38], [0.8, 0.54, 0.24], { yaw: 0.14, drop: 0.18, pitch: 0.06, two: 0.4 })] },
   // ---- being hit ----
   flinchA: { lead: 1, free: 0.42, end: 0.42, lunge: [0, 0.16, -2.2], keys: [
     k(0.05, [-0.5, 1.2, 0.2], [-0.55, 0.62, 0.36], { yaw: 0.62, drop: 0.1, pitch: -0.34 }), k(0.18, [-0.46, 1.16, 0.24], [-0.4, 0.7, 0.4], { yaw: 0.5, drop: 0.22, pitch: -0.12 }), k(0.42, [-0.24, 1.32, 0.36], [0.6, 0.66, 0.26], { yaw: 0.18, drop: 0.18, pitch: 0.06 })] },
@@ -330,7 +335,8 @@ export class Sword {
   }
 
   #start(name) {
-    const from = { t: 0, hand: this.hand.clone(), dir: this.dir.clone(), ...this.body, spin: 0, flip: 0 }; // a full turn ends where it began
+    // The new move starts with the speed the old one had, not from a standstill. That is what makes them flow.
+    const v = this.speed, from = { t: 0, hand: this.hand.clone(), dir: this.dir.clone(), ...this.body, spin: 0, flip: 0, v: v && { ...v, hand: v.hand.clone(), dir: v.dir.clone(), spin: 0, flip: 0 } }; // a full turn ends where it began
     // The hand is already on the grip when a draw interrupts sheathing.
     this.reachFrom = this.reach;
     this.#from = this.move ? from : null;
@@ -352,7 +358,7 @@ export class Sword {
     const a = keys[i], b = keys[i + 1], h = b.t - a.t, u = clamp((t - a.t) / h), pre = keys[i - 1], post = keys[i + 2];
     const u2 = u * u, u3 = u2 * u, w = [2 * u3 - 3 * u2 + 1, u3 - 2 * u2 + u, -2 * u3 + 3 * u2, u3 - u2];
     const slope = (p, q, r, f) => (p && r ? (f(r) - f(p)) / (r.t - p.t) : 0) * h;
-    const mix = (f) => w[0] * f(a) + w[1] * slope(pre, a, b, f) + w[2] * f(b) + w[3] * slope(a, b, post, f);
+    const mix = (f) => w[0] * f(a) + w[1] * (a.v && !pre ? f(a.v) * Math.min(h, 0.09) : slope(pre, a, b, f)) + w[2] * f(b) + w[3] * slope(a, b, post, f);
     const vec = (name) => V(mix((q) => q[name].x), mix((q) => q[name].y), mix((q) => q[name].z));
     const out = { hand: vec('hand'), dir: vec('dir').normalize(), home: mix((q) => q.home ?? 0) };
     for (const name of NUMBERS) out[name] = mix((q) => q[name] ?? 0);
@@ -390,6 +396,7 @@ export class Sword {
     const speed = turn.length() / Math.max(dt, 1e-3);
     if (speed > 3 && now.home < 0.5) this.edge.lerp(turn.normalize(), Math.min(1, dt * 45));
     else if (now.home > 0.02) this.edge.lerp(turn.set(0, 1, 0).transformDirection(this.sayaMatrix), Math.min(1, dt * 30 * now.home));
+    if (dt > 1e-4) { const k = 1 / dt, cap = (x, m) => clamp(x, -m, m); this.speed = { hand: V().subVectors(now.hand, this.hand).multiplyScalar(k).clampLength(0, 9), dir: V().subVectors(now.dir, this.dir).multiplyScalar(k).clampLength(0, 16) }; for (const name of NUMBERS) this.speed[name] = cap((now[name] - this.body[name]) * k, 9); }
     this.hand.copy(now.hand); this.dir.copy(now.dir);
     for (const [at, what] of m.events ?? []) if (this.t >= at && this.said < at) { this.said = at; this.events.push(what); }
     for (const name of NUMBERS) this.body[name] = now[name];

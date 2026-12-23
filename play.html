@@ -13,112 +13,233 @@
   </head>
   <body>
     <main class="pad" aria-label="KAGE game controller">
-      <div
-        id="dpad-zone"
-        class="zone zone-move"
-        role="group"
-        aria-label="Arrows, with a walking stick in the middle"
-      >
-        <svg
-          id="dpad"
-          class="dpad"
-          viewBox="0 0 100 100"
-          aria-hidden="true"
-        >
-          <path
-            class="dpad-arm"
-            data-bit="1"
-            d="M37 36 L37 12 Q37 6 43 6 L57 6 Q63 6 63 12 L63 36 L50 47 Z"
-          />
-          <path
-            class="dpad-arm"
-            data-bit="8"
-            d="M64 37 L88 37 Q94 37 94 43 L94 57 Q94 63 88 63 L64 63 L53 50 Z"
-          />
-          <path
-            class="dpad-arm"
-            data-bit="2"
-            d="M63 64 L63 88 Q63 94 57 94 L43 94 Q37 94 37 88 L37 64 L50 53 Z"
-          />
-          <path
-            class="dpad-arm"
-            data-bit="4"
-            d="M36 63 L12 63 Q6 63 6 57 L6 43 Q6 37 12 37 L36 37 L47 50 Z"
-          />
-          <path class="dpad-notch" d="M44 13 L50 7 L56 13" />
-          <path class="dpad-notch" d="M87 44 L93 50 L87 56" />
-          <path class="dpad-notch" d="M44 87 L50 93 L56 87" />
-          <path class="dpad-notch" d="M13 44 L7 50 L13 56" />
-        </svg>
-        <div id="stick" class="stick"><div id="stick-cap" class="stick-cap"></div></div>
-      </div>
+      <nav class="shoulders" aria-label="Shoulder buttons">
+        <div class="shoulder-pair shoulder-left">
+          <div
+            class="shoulder shoulder-l2"
+            data-shoulder="l2"
+            role="button"
+            aria-label="L2 Special"
+            aria-pressed="false"
+          >
+            <span class="shoulder-inner">
+              <span class="shoulder-tag">L2</span>
+              <span class="shoulder-word">Special</span>
+            </span>
+          </div>
+          <div
+            class="shoulder shoulder-l1"
+            data-shoulder="l1"
+            role="button"
+            aria-label="L1 Guard"
+            aria-pressed="false"
+          >
+            <span class="shoulder-inner">
+              <span class="shoulder-tag">L1</span>
+              <span class="shoulder-word">Guard</span>
+            </span>
+          </div>
+        </div>
 
-      <div
-        id="buttons-zone"
-        class="zone zone-act"
-        role="group"
-        aria-label="Action buttons"
-      >
-        <div class="diamond">
+        <button
+          id="gear"
+          class="gear-btn"
+          type="button"
+          aria-label="Settings"
+          aria-expanded="false"
+          aria-controls="settings"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2" />
+            <path d="M12 2.4v2.1M12 19.5v2.1M5.2 5.2l1.5 1.5M17.3 17.3l1.5 1.5M2.4 12h2.1M19.5 12h2.1M5.2 18.8l1.5-1.5M17.3 6.7l1.5-1.5" />
+          </svg>
+        </button>
+
+        <div class="shoulder-pair shoulder-right">
           <div
-            class="btn btn-triangle"
-            data-bit="32"
+            class="shoulder shoulder-r1"
+            data-shoulder="r1"
             role="button"
-            aria-label="Triangle"
+            aria-label="R1 Flash"
             aria-pressed="false"
           >
-            <svg viewBox="0 0 100 100" aria-hidden="true">
-              <polygon points="50,23 77,70 23,70" />
-            </svg>
+            <span class="shoulder-inner">
+              <span class="shoulder-tag">R1</span>
+              <span class="shoulder-word">Flash</span>
+            </span>
           </div>
           <div
-            class="btn btn-circle"
-            data-bit="128"
+            class="shoulder shoulder-r2"
+            data-shoulder="r2"
             role="button"
-            aria-label="Circle"
+            aria-label="R2 Run"
             aria-pressed="false"
           >
-            <svg viewBox="0 0 100 100" aria-hidden="true">
-              <circle cx="50" cy="50" r="25" />
-            </svg>
+            <span class="shoulder-inner">
+              <span class="shoulder-tag">R2</span>
+              <span class="shoulder-word">Run</span>
+            </span>
           </div>
-          <div
-            class="btn btn-cross"
-            data-bit="64"
-            role="button"
-            aria-label="Cross"
-            aria-pressed="false"
-          >
-            <svg viewBox="0 0 100 100" aria-hidden="true">
-              <path d="M30 30 L70 70 M70 30 L30 70" />
-            </svg>
+        </div>
+      </nav>
+
+      <div class="deck">
+        <div
+          id="buttons-zone"
+          class="zone zone-act"
+          role="group"
+          aria-label="Action buttons"
+        >
+          <div class="diamond">
+            <div
+              class="btn btn-triangle"
+              data-bit="32"
+              role="button"
+              aria-label="Triangle"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 100 100" aria-hidden="true">
+                <polygon points="50,23 77,70 23,70" />
+              </svg>
+            </div>
+            <div
+              class="btn btn-circle"
+              data-bit="128"
+              role="button"
+              aria-label="Circle"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 100 100" aria-hidden="true">
+                <circle cx="50" cy="50" r="25" />
+              </svg>
+            </div>
+            <div
+              class="btn btn-cross"
+              data-bit="64"
+              role="button"
+              aria-label="Cross"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 100 100" aria-hidden="true">
+                <path d="M30 30 L70 70 M70 30 L30 70" />
+              </svg>
+            </div>
+            <div
+              class="btn btn-square"
+              data-bit="16"
+              role="button"
+              aria-label="Square"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 100 100" aria-hidden="true">
+                <rect x="27" y="27" width="46" height="46" rx="4" />
+              </svg>
+            </div>
           </div>
+        </div>
+
+        <section class="center-col" aria-label="Camera and status">
+          <div class="hud-line">
+            <span class="brand">
+              <span class="brand-kanji" aria-hidden="true">影</span>
+              <span class="brand-title">KAGE</span>
+            </span>
+            <span id="tell" class="tell" aria-live="polite">
+              <span id="tell-kanji" class="tell-kanji"></span>
+              <span id="tell-name" class="tell-name"></span>
+            </span>
+          </div>
+          <p id="status" class="status" aria-live="polite">Tap to begin</p>
           <div
-            class="btn btn-square"
-            data-bit="16"
-            role="button"
-            aria-label="Square"
-            aria-pressed="false"
+            id="camera-pad"
+            class="camera-pad"
+            role="application"
+            aria-label="Camera drag area, double tap to recenter"
           >
-            <svg viewBox="0 0 100 100" aria-hidden="true">
-              <rect x="27" y="27" width="46" height="46" rx="4" />
+            <svg class="camera-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2.5 12s3.5-5.8 9.5-5.8 9.5 5.8 9.5 5.8-3.5 5.8-9.5 5.8-9.5-5.8-9.5-5.8z" />
+              <circle cx="12" cy="12" r="2.7" />
             </svg>
+            <span class="camera-label">Camera</span>
+          </div>
+        </section>
+
+        <div
+          id="dpad-zone"
+          class="zone zone-move"
+          role="group"
+          aria-label="Arrows, with a walking stick in the middle"
+        >
+          <div class="dpad-wrap">
+            <svg id="dpad" class="dpad" viewBox="0 0 100 100" aria-hidden="true">
+              <path
+                class="dpad-arm"
+                data-bit="1"
+                d="M37 36 L37 12 Q37 6 43 6 L57 6 Q63 6 63 12 L63 36 L50 47 Z"
+              />
+              <path
+                class="dpad-arm"
+                data-bit="8"
+                d="M64 37 L88 37 Q94 37 94 43 L94 57 Q94 63 88 63 L64 63 L53 50 Z"
+              />
+              <path
+                class="dpad-arm"
+                data-bit="2"
+                d="M63 64 L63 88 Q63 94 57 94 L43 94 Q37 94 37 88 L37 64 L50 53 Z"
+              />
+              <path
+                class="dpad-arm"
+                data-bit="4"
+                d="M36 63 L12 63 Q6 63 6 57 L6 43 Q6 37 12 37 L36 37 L47 50 Z"
+              />
+              <path class="dpad-notch" d="M44 13 L50 7 L56 13" />
+              <path class="dpad-notch" d="M87 44 L93 50 L87 56" />
+              <path class="dpad-notch" d="M44 87 L50 93 L56 87" />
+              <path class="dpad-notch" d="M13 44 L7 50 L13 56" />
+            </svg>
+            <div id="stick" class="stick"><div id="stick-cap" class="stick-cap"></div></div>
           </div>
         </div>
       </div>
     </main>
 
-    <header class="middle" aria-label="Controller status">
-      <div class="brand">
-        <span class="brand-kanji" aria-hidden="true">影</span>
-        <span class="brand-title">KAGE</span>
+    <div id="settings" class="settings-backdrop" hidden>
+      <div
+        class="settings-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+      >
+        <div class="settings-head">
+          <h2 id="settings-title" class="settings-title">Settings</h2>
+          <button
+            id="settings-close"
+            class="settings-close"
+            type="button"
+            aria-label="Close settings"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+            </svg>
+          </button>
+        </div>
+        <div class="settings-row">
+          <span class="settings-label">Size</span>
+          <div class="seg" role="group" aria-label="Button size">
+            <button type="button" class="seg-btn" data-size="S" aria-pressed="false">S</button>
+            <button type="button" class="seg-btn" data-size="M" aria-pressed="true">M</button>
+            <button type="button" class="seg-btn" data-size="L" aria-pressed="false">L</button>
+          </div>
+        </div>
+        <div class="settings-row">
+          <span class="settings-label">Vibration</span>
+          <div class="seg" role="group" aria-label="Vibration">
+            <button type="button" class="seg-btn" data-buzz="on" aria-pressed="true">On</button>
+            <button type="button" class="seg-btn" data-buzz="off" aria-pressed="false">Off</button>
+          </div>
+        </div>
       </div>
-      <p id="status" class="status" aria-live="polite">Tap to begin</p>
-      <div id="tell" class="tell" aria-live="polite">
-        <span id="tell-kanji" class="tell-kanji"></span>
-        <span id="tell-name" class="tell-name"></span>
-      </div>
-    </header>
+    </div>
 
     <button id="start" class="start-btn" type="button">
       <span class="start-kanji" aria-hidden="true">影</span>

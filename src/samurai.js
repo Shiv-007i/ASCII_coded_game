@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { Sheet, Spring, Tube } from './cloth.js';
 import { Kit, ID, clamp, lerp, smooth } from './kit.js';
 import { LOOKS, moonHelm } from './looks.js';
+import { armour } from './armour.js';
+import { aim, Rig } from './rig.js';
 import { makeSurface } from './surface.js';
 import { scabbardGeometry, Sword } from './sword.js';
 import { gust, WIND } from './wind.js';
 import { height } from './world/terrain.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const UP = V(0, 1, 0);
 const TAU = Math.PI * 2;
 
 const lathe = (pts, seg = 16) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
@@ -45,6 +46,7 @@ export class Samurai {
   #idle = 0; #dip = 0; #impact = 0; #rest = 0; #air = 0; #fight = 0; #skid = 0; #roll = 1; #tuck = 0; #later = null;
   // Where each foot stands in the world when he is not walking. It stays there until it has to step.
   #feet = [0, 1].map(() => ({ at: V(), from: V(), yaw: 0, t: 1 }));
+  drift = V(); #glide = V(); bow = 0; gaze = null; #gazed = 0; // drift: how he moves without turning, in his own directions. gaze: whom he watches
   #was = V(); #vel = V(); #hatSide = new Spring(130, 9, 0.24); #hatNod = new Spring(130, 9, 0.24); #sayaLift = new Spring(150, 10, 0.2); #sayaSway = new Spring(120, 8, 0.2); #whipSide = new Spring(170, 12, 0.5); #whipBow = new Spring(150, 12, 0.35);
   get attacking() { return this.sword.busy; }
   get hurt() { return this.sword.hurt; }
@@ -85,31 +87,11 @@ export class Samurai {
     this.root.position.copy(this.position);
     const k = () => new Kit(), B = ID.BODY;
 
-    this.shin = [0, 1].map(() => mesh(k().add(new THREE.CylinderGeometry(0.05, 0.045, 0.24, 10), { color: C.sock, id: B, pos: [0, 0.37, 0] })));
-    this.foot = [0, 1].map(() => mesh(k().add(new THREE.SphereGeometry(0.08, 12, 8), { color: C.sock, id: B, pos: [0, 0.02, 0.05], scale: [0.75, 0.65, 1.55] })
-      .add(new THREE.BoxGeometry(0.12, 0.03, 0.28), { color: C.straw, id: B, pos: [0, -0.035, 0.05] })
-      .add(new THREE.TorusGeometry(0.05, 0.009, 5, 12, Math.PI), { color: C.wrap, id: B, pos: [0, 0.0, 0.1], rot: [-0.5, 0, 0] })));
-    this.fore = [0, 1].map((i) => { // wrapped wrist and a closed fist
-      const kit = k().add(new THREE.CylinderGeometry(0.031, 0.042, 0.2, 9), { color: C.wrap, id: B, pos: [0, 0.17, 0] })
-        .add(new THREE.SphereGeometry(0.046, 10, 8), { color: C.skin, id: B, pos: [0, 0.295, 0], scale: [0.85, 1, 1.1] });
-      for (let f = 0; f < 4; f++) kit.add(new THREE.CapsuleGeometry(0.0125, 0.032, 2, 6), { color: C.skin, id: B, pos: [(i ? 1 : -1) * 0.03, 0.275 + f * 0.018 - 0.008, 0.028], rot: [1.3, 0, 0.3] });
-      return mesh(kit);
-    });
-
-    this.hips = mesh(k().add(lathe([[0.19, -0.16], [0.182, 0], [0.152, 0.12], [0.146, 0.16]]), { color: C.hakama, id: B, scale: [1.05, 1, 0.84] })
-      .add(new THREE.CylinderGeometry(0.158, 0.165, 0.1, 18), { color: C.under, id: B, pos: [0, 0.1, 0], scale: [1.05, 1, 0.88] })
-      .add(new THREE.TorusGeometry(0.158, 0.012, 6, 24), { color: C.wrap, id: B, pos: [0, 0.1, 0], rot: [Math.PI / 2, 0, 0], scale: [1.08, 0.92, 1] }));
-    this.chest = mesh(k().add(lathe([[0.15, -0.04], [0.172, 0.12], [0.2, 0.28], [0.18, 0.38], [0.08, 0.45], [0.055, 0.5]]), { color: C.robe, id: B, scale: [1.08, 1, 0.76] })
-      .add(new THREE.SphereGeometry(0.105, 12, 10), { color: C.robe, id: B, pos: [0.185, 0.34, 0], scale: [1.1, 0.8, 1] })
-      .add(new THREE.SphereGeometry(0.105, 12, 10), { color: C.robe, id: B, pos: [-0.185, 0.34, 0], scale: [1.1, 0.8, 1] })
-      // Crossed collar.
-      .add(new THREE.BoxGeometry(0.045, 0.34, 0.02), { color: C.under, id: B, pos: [0.045, 0.29, 0.138], rot: [-0.14, 0.1, 0.36] })
-      .add(new THREE.BoxGeometry(0.045, 0.34, 0.02), { color: C.under, id: B, pos: [-0.045, 0.29, 0.134], rot: [-0.14, -0.1, -0.36] })
-      .add(new THREE.TorusGeometry(0.098, 0.05, 10, 20), { color: C.red, id: ID.SCARF, pos: [0, 0.455, 0], rot: [Math.PI / 2 + 0.15, 0, 0], scale: [1.1, 1, 1.15] })
-      .add(new THREE.TorusGeometry(0.088, 0.036, 8, 20), { color: C.deep, id: ID.SCARF, pos: [0, 0.505, 0.005], rot: [Math.PI / 2 - 0.12, 0.1, 0], scale: [1.08, 1, 1.1] }));
-    this.head = mesh(k().add(new THREE.SphereGeometry(0.105, 16, 12), { color: C.skin, id: B, pos: [0, 0.1, 0.01], scale: [0.88, 1.12, 0.98] })
-      .add(new THREE.SphereGeometry(0.112, 14, 10), { color: '#15120f', id: B, pos: [0, 0.125, -0.02], scale: [0.95, 1.02, 0.95] })
-      .add(new THREE.CapsuleGeometry(0.02, 0.12, 3, 8), { color: '#15120f', id: B, pos: [0, 0.06, -0.125], rot: [0.35, 0, 0] }));
+    this.rig = new Rig(armour(look), look, makeSurface(null, own, true));
+    for (const name of ['hips', 'chest', 'head', 'upper', 'fore', 'thigh', 'shin', 'foot']) this[name] = this.rig[name];
+    // Behind the scarf's tails: the scarf itself, wound twice.
+    this.chest.add(mesh(k().add(new THREE.TorusGeometry(0.098, 0.05, 12, 26), { color: C.red, id: ID.SCARF, pos: [0, 0.455, 0], rot: [Math.PI / 2 + 0.15, 0, 0], scale: [1.1, 1, 1.15] })
+      .add(new THREE.TorusGeometry(0.088, 0.036, 10, 26), { color: C.deep, id: ID.SCARF, pos: [0, 0.505, 0.005], rot: [Math.PI / 2 - 0.12, 0.1, 0], scale: [1.08, 1, 1.1] })));
     this.head.add(mesh(C.mask()));
     if (C.hat) {
     // The kasa: a wide shallow cone on a spring, tied under the chin and painted in rings.
@@ -131,26 +113,26 @@ export class Samurai {
     this.short = mesh(short);
     this.hips.add(this.saya, this.short);
     this.sword = new Sword(this.saya, this.root, skin); this.arc = this.sword.trail.mesh;
-    this.root.add(this.hips, this.chest, this.head, this.sword.mesh, ...this.shin, ...this.foot, ...this.fore);
+    this.root.add(this.rig.mesh, this.sword.mesh);
 
     // Clothes. Trousers and sleeves are soft tubes, the cloak and scarf are hanging sheets.
     const waves = C.legs(), clouds = C.sleeves();
-    this.legs = [0, 1].map(() => new Tube({ rings: 12, sides: 26, pleats: 7, loose: 0.095, color: C.hakama, id: B, own, pattern: waves, radius: (u) => lerp(0.13, 0.205, u ** 0.8) * (1 - 0.06 * Math.sin(u * Math.PI)) }));
-    this.sleeves = [0, 1].map(() => new Tube({ rings: 10, sides: 16, sag: 0.03, loose: 0.075, color: C.robe, id: B, own, pattern: clouds, radius: (u) => lerp(0.092, 0.118, u) }));
+    this.legs = [0, 1].map(() => new Tube({ rings: 12, sides: 26, pleats: 7, loose: 0.095, color: C.hakama, id: B, own, pattern: waves, radius: (u) => lerp(0.13, 0.19, u ** 0.8) * (1 - 0.06 * Math.sin(u * Math.PI)) }));
+    this.sleeves = [0, 1].map(() => new Tube({ rings: 10, sides: 16, sag: 0.03, loose: 0.05, color: C.robe, id: B, own, pattern: clouds, radius: (u) => lerp(0.082, 0.07, u) }));
     const pinned = (local) => (c, out) => this.chest.localToWorld(local(c, out));
-    this.cloak = new Sheet({ cols: 13, rows: 13, width: 0.66, flare: 1.7, length: 0.98, color: C.cloak, id: B, own, pattern: C.back(), lift: 0.5, gravity: 11, flutter: 0.16, pad: 0.018, stiff: 6,
-      pin: pinned((c, out) => { const a = lerp(-1.8, 1.8, c / 12); return out.set(Math.sin(a) * 0.25, 0.405 - Math.abs(a) * 0.012, -Math.cos(a) * 0.175); }) });
-    this.tails = [0, 1].map((i) => new Sheet({ cols: 4, rows: 18, width: 0.15, flare: 1.3, length: i ? 1.3 : 1.7, color: C.red, id: ID.SCARF, skin, lift: 1.55, gravity: 4.4, drag: 0.98, pad: 0.045, stiff: 4,
+    const at = (bone, local) => (c, out) => bone.localToWorld(local(c, out));
+    this.cloak = new Sheet({ cols: 13, rows: 14, width: 0.66, flare: 1.95, length: 1.04, color: C.cloak, id: B, own, pattern: C.back(), lift: 0.85, gravity: 7.5, float: 3.2, flutter: 0.24, drag: 0.987, pad: 0.018, stiff: 6,
+      pin: pinned((c, out) => { const a = lerp(-1.8, 1.8, c / 12); return out.set(Math.sin(a) * 0.25, 0.405 - Math.abs(a) * 0.012, -Math.cos(a) * 0.185); }) });
+    this.tails = [0, 1].map((i) => new Sheet({ cols: 4, rows: 20, width: 0.15, flare: 1.5, length: i ? 1.6 : 2.15, color: C.red, id: ID.SCARF, skin, lift: 1.75, gravity: 3.4, float: 2.2, flutter: 0.6, drag: 0.985, pad: 0.045, stiff: 4,
       pin: pinned((c, out) => out.set(-0.055 + i * 0.11 + (c - 1.5) * 0.034, 0.49 + (c - 1.5) * 0.02, -0.15)) }));
-    this.cloths = [...this.legs, ...this.sleeves, this.cloak, ...this.tails];
+    // Long kimono sleeves hang from the forearms, coat tails from the belt, and she wears her hair long: all of it drifts.
+    this.drapes = [0, 1].map((i) => new Sheet({ cols: 7, rows: 9, width: 0.27, flare: 1.35, length: 0.62, color: C.robe, id: B, own, pattern: clouds, lift: 0.9, gravity: 6.5, float: 2.4, flutter: 0.3, drag: 0.985, pad: 0.012, stiff: 5, pin: at(this.fore[i], (c, out) => out.set(0, -0.03 + (c / 6) * 0.27, 0)) }));
+    this.coat = [-1, 1].map((q) => new Sheet({ cols: 6, rows: 9, width: 0.27, flare: 1.7, length: 0.7, color: C.cloak, id: B, own, pattern: waves, lift: 0.8, gravity: 6.5, float: 2.6, flutter: 0.26, drag: 0.986, pad: 0.03, stiff: 5, pin: at(this.hips, (c, out) => { const a = q * lerp(0.75, 2.2, c / 5); return out.set(Math.sin(a) * 0.205, 0.08, Math.cos(a) * 0.17); }) }));
+    this.locks = C.hair ? [-1, 0, 1].map((q) => new Sheet({ cols: 3, rows: 14, width: 0.075, flare: 0.75, length: q ? 0.82 : 1.05, color: C.hair, id: B, skin, lift: 1.1, gravity: 4.6, float: 2.4, flutter: 0.4, drag: 0.985, pad: 0.03, stiff: 4, pin: at(this.head, (c, out) => out.set(q * 0.05 + (c - 1) * 0.03, 0.06, -0.12 + Math.abs(q) * 0.02)) })) : [];
+    this.cloths = [...this.legs, ...this.sleeves, this.cloak, ...this.tails, ...this.drapes, ...this.coat, ...this.locks];
     this.bodies = Array.from({ length: 11 }, () => ({ a: V(), b: V(), r: 0.1 }));
     this.brim = { c: V(), n: V(), R: C.hat ? 0.47 : 0 }; this.front = { c: V(), n: V() };
     this.group.add(this.root, ...this.cloths.map((c) => c.mesh));
-  }
-
-  #lay(m, a, b) {
-    m.position.copy(a);
-    m.quaternion.setFromUnitVectors(UP, V().subVectors(b, a).normalize());
   }
 
   // speed: metres per second along yaw. turn: radians per second. floorAt(x, z, from): height to stand on.
@@ -161,7 +143,8 @@ export class Samurai {
     const leap = Math.max(air, smooth(0.12, 0.5, blade.hop)); // high sword leaps use the jumping legs
     const rest = (this.#rest = lerp(this.#rest, this.resting ? 1 : 0, soft(4.5)));
     const fight = (this.#fight = lerp(this.#fight, this.sword.busy ? 1 : 0, soft(this.sword.busy ? 26 : 7)));
-    const v = this.speed;
+    const glide = this.#glide.lerp(this.drift, soft(13)), sway_ = Math.hypot(glide.x, glide.z), sliding = this.speed < 0.4 && sway_ > 0.15;
+    const v = this.gait = sliding ? sway_ : this.speed, way = sliding ? Math.atan2(glide.x, glide.z) : 0, ahead_ = Math.cos(way), across_ = Math.sin(way); // steps go wherever the body goes: forward, back, sideways
     if (this.rolling) this.#roll = Math.min(1, this.#roll + dt / ROLL);
     if (this.#later && this.#roll > 0.8) { const name = this.#later; this.#later = null; this.attack(name, true); }
     const q = this.#roll, tuck = (this.#tuck = q < 1 ? smooth(0, 0.2, q) * (1 - smooth(0.7, 1, q)) : 0), over = q < 1 ? smooth(0.02, 0.86, q) * TAU : 0;
@@ -170,7 +153,7 @@ export class Samurai {
     const push = clamp((v - this.pace) * 0.1, -0.24, 0.26);          // digs in at the start, leans back to stop
     this.#skid = lerp(this.#skid, smooth(0.8, 2.2, this.pace - v), soft(12));
     this.bank = lerp(this.bank ?? 0, clamp(this.turn * v * 0.026, -0.36, 0.36), soft(7));
-    const stride = lerp(lerp(1.0, 1.45, smooth(0.4, 2, v)), 3.3, run), duty = lerp(0.62, 0.31, run);
+    const stride = lerp(lerp(1.0, 1.45, smooth(0.4, 2, v)), 3.3, run) * (1 - 0.3 * Math.abs(across_)), duty = lerp(0.62, 0.31, run);
     if (this.grounded) this.phase = (this.phase + (v / stride) * dt) % 1;
     this.#impact *= Math.exp(-dt * 7.5); this.#dip = lerp(this.#dip, this.#impact, soft(24));
 
@@ -189,13 +172,14 @@ export class Samurai {
     this.root.updateMatrixWorld();
     // The spine follows the blade a beat late and swings past it, like a whip.
     const heat = this.sword.busy && !this.sword.guarding ? 1 : 0, bend = this.#whipSide.update(dt, 0, -this.sword.dir.x * 0.34 * heat), bow = this.#whipBow.update(dt, 0, -this.sword.dir.y * 0.2 * heat);
-    const lean = 0.05 * move + go * (0.33 - 0.045 * mid) + push * (1 - fight) + this.#dip * 0.4 + rest * 0.04 + air * lerp(0.24, 0.05, rising) - this.#skid * 0.18 + tuck * 0.5;
+    const alive = this.sword.ready && !this.sword.busy ? (1 - move) * (1 - air) : 0, bounce = Math.sin(time * 3.4) * alive, rock = Math.sin(time * 1.7) * alive; // on his toes, never quite still
+    const lean = 0.05 * move * ahead_ + go * ahead_ * (0.33 - 0.045 * mid) + push * (1 - fight) + this.#dip * 0.4 + rest * 0.04 + air * lerp(0.24, 0.05, rising) - this.#skid * 0.18 + tuck * 0.5;
     // Walking rises over the standing leg. Running sinks onto it and flies between steps.
-    const bob = move * lerp(0.018, -0.052, run) * mid - lerp(0.02, 0.055, run) * move + breath * 0.004 - this.#dip * 0.42 - blade.drop - this.#skid * 0.1;
-    const hip = V(side * 0.026 * move * (1 - run * 0.4) - this.bank * 0.12 + shift, lerp(0.965 + bob, 0.34 + breath * 0.003, rest), -go * 0.05 - rest * 0.06 - blade.drop * 0.16);
+    const bob = move * lerp(0.018, -0.052, run) * mid - lerp(0.02, 0.055, run) * move + breath * 0.004 + bounce * 0.014 - alive * 0.03 - this.#dip * 0.42 - blade.drop - this.#skid * 0.1;
+    const hip = V(side * 0.026 * move * (1 - run * 0.4) - this.bank * 0.12 + shift + rock * 0.022, lerp(0.965 + bob, 0.34 + breath * 0.003, rest), -go * 0.05 - rest * 0.06 - blade.drop * 0.16 - this.bow * 0.13);
     hip.lerp(V(0, 0.56, -0.08), tuck).lerp(V(0, 0.4, -0.08), blade.kneel);
-    const twist = -Math.cos(w) * move * lerp(0.12, 0.3, run) + this.sword.hips * 0.6;
-    this.hips.position.copy(hip); this.hips.rotation.set(lean * 0.45 + blade.pitch * 0.35, twist, this.bank * 0.5 - side * 0.05 * move + shift * 0.8 - bend * 0.35, 'YXZ');
+    const twist = -Math.cos(w) * move * lerp(0.12, 0.3, run) * ahead_ + clamp(Math.abs(way) > 1.8 ? Math.sin(way) * 0.2 : way * 0.4, -0.5, 0.5) * move + rock * 0.05 + this.sword.hips * 0.6;
+    this.hips.position.copy(hip); this.hips.rotation.set(lean * 0.45 + blade.pitch * 0.35 + this.bow * 0.42, twist, this.bank * 0.5 - side * 0.05 * move + shift * 0.8 - bend * 0.35, 'YXZ');
 
     const knees = [], ankles = [], tops = [];
     for (let i = 0; i < 2; i++) {
@@ -209,7 +193,8 @@ export class Samurai {
         const q = (p - duty) / (1 - duty);
         target.z = A * lerp(track(WALK.z, q), track(RUN.z, q), run); target.y = lerp(track(WALK.y, q), track(RUN.y, q), run); pitch = lerp(track(WALK.pitch, q), track(RUN.pitch, q), run);
       }
-      target.z -= go * 0.09;
+      target.x += target.z * across_ + Math.abs(across_) * s * 0.05; target.z *= ahead_; pitch *= lerp(0.45, 1, Math.abs(ahead_)) * (ahead_ < 0 ? 0.6 : 1); // the stride points along the way
+      target.z -= go * 0.09 * ahead_;
       // Standing or fighting: feet stay planted in the world and step when the body has moved on.
       const ready = Math.max(fight, this.sword.drawn ? 0.55 : 0), wide = 1 + blade.drop * 1.5, front = s === this.sword.lead ? 1 : -1, f = this.#feet[i], other = this.#feet[1 - i];
       const wish = this.root.localToWorld(V(s * lerp(0.115, 0.15 * wide, ready), 0, lerp(s * 0.05, (front > 0 ? 0.32 : -0.34) * wide, ready)));
@@ -235,18 +220,19 @@ export class Samurai {
       if (tuck) { target.lerp(V(s * 0.1, 0.4, 0.24), tuck); pitch = lerp(pitch, 0.5, tuck); } // curled up, knees to the chest
       const top = V(s * 0.085, -0.03, 0).applyEuler(this.hips.rotation).add(hip);
       const knee = joint(top, target, 0.45, 0.45, V(s * lerp(0.16, 0.4, Math.max(rest, ready * 0.6)), rest * -0.35 - i * blade.kneel, 1), V());
-      this.#lay(this.shin[i], knee, target);
+      const toes = V(turnOut * 0.6, 0, 1); aim(this.thigh[i], top, knee, toes); aim(this.shin[i], knee, target, toes);
       this.foot[i].position.copy(target); this.foot[i].rotation.set(pitch, turnOut, 0, 'YXZ');
       tops.push(top); knees.push(knee); ankles.push(target);
     }
 
     const chest = V(0, 0.15, 0).applyEuler(this.hips.rotation).add(hip);
     this.chest.position.copy(chest);
-    this.chest.rotation.set(lean + breath * 0.012 + blade.pitch + tuck * 0.75 + bow, Math.cos(w) * move * lerp(0.1, 0.24, run) + blade.yaw, this.bank * 0.9 - shift * 1.1 + side * 0.03 * move + bend, 'YXZ');
+    this.chest.rotation.set(lean + breath * 0.012 + bounce * 0.012 + this.bow * 0.95 + blade.pitch + tuck * 0.75 + bow, Math.cos(w) * move * lerp(0.1, 0.24, run) + blade.yaw - rock * 0.04, this.bank * 0.9 - shift * 1.1 + side * 0.03 * move + bend, 'YXZ');
     const neck = V(0, 0.5, 0.012).applyEuler(this.chest.rotation).add(chest);
     this.head.position.copy(neck);
     this.look = lerp(this.look ?? 0, clamp(this.turn * 0.14, -0.6, 0.6) + glance, soft(5));
-    this.head.rotation.set(0.06 + lean * 0.15 + blade.pitch * 0.25 + breath * 0.01 + hat * 0.22 + rest * 0.12 - air * 0.1 + tuck * 0.55 - blade.kneel * 0.2, this.look, this.bank * 0.3 - bend * 0.4, 'YXZ');
+    if (this.gaze) { const g = this.gaze, to = Math.atan2(g.x - this.position.x, g.z - this.position.z) - this.root.rotation.y; this.#gazed = lerp(this.#gazed, clamp(Math.atan2(Math.sin(to), Math.cos(to)), -0.9, 0.9) * (this.sword.turning || tuck ? 0 : 1), soft(12)); } else this.#gazed = lerp(this.#gazed, 0, soft(5));
+    this.head.rotation.set(this.bow * 0.8 + 0.06 + lean * 0.15 + blade.pitch * 0.25 + breath * 0.01 + hat * 0.22 + rest * 0.12 - air * 0.1 + tuck * 0.55 - blade.kneel * 0.2, this.look + this.#gazed, this.bank * 0.3 - bend * 0.4, 'YXZ');
 
     // How he is being thrown about, seen from his own body. Loose things answer to this.
     const moved = V().subVectors(this.position, this.#was); this.#was.copy(this.position);
@@ -287,7 +273,9 @@ export class Samurai {
       if (!i) hand.lerp(V(0.3, 0.07, 0.42), blade.kneel); // the fist meets the ground
       if (tuck) hand.lerp(V(s * 0.2, 0.74, 0.34), tuck * (i ? 1 - reach : 1));
       const elbow = joint(shoulder, hand, 0.29, 0.31, V(s * lerp(0.75, 0.4, go), -0.2, -1), V());
-      this.#lay(this.fore[i], elbow, hand);
+      // The fist closes around whatever it holds: the grip, or the scabbard.
+      const hold = i ? this.sword.reach > 0.5 : blade.two > 0.35, grip = hold ? this.sword.dir : V(0, -0.35, 1).applyEuler(this.hips.rotation), reachOut = V().subVectors(hand, elbow).normalize();
+      aim(this.upper[i], shoulder, elbow, V(s, 0.2, 0.55)); aim(this.fore[i], elbow, hand, V().crossVectors(grip, reachOut));
       if (i === 1) this.sword.place(hand);
       arms.push([shoulder, elbow, hand]);
     }

@@ -5,7 +5,7 @@ import { PLACES, height, roadLines } from './world/terrain.js';
 
 // Everything that makes a hit feel like anime: stopped time, slashes of light, sparks, shock rings, one ink frame.
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const LINES = 48, SPARKS = 260, WISPS = 150;
+const LINES = 48, SPARKS = 420, WISPS = 150;
 const EMBERS = [...'斬影風月火花侍夢'];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -142,7 +142,15 @@ export class Effects {
     this.pulses.push([at.x, at.z, heavy ? 0.95 : 0.5]);
   }
   // Steel on steel.
-  clash(at) { this.#hold = 0.06; this.shake = Math.max(this.shake, 0.45); this.#burst(at, 20, 3.4, 0.7); this.#slash(at.clone().add(V(0, -0.45, 0)), at.clone().add(V(0, 0.45, 0)), 0.05, 0.16); this.pulses.push([at.x, at.z, 0.4]); }
+  clash(at, side = V(1, 0, 0), heavy = false) {
+    const r = this.#rand, n = heavy ? 70 : 42; this.#hold = heavy ? 0.1 : 0.07; this.shake = Math.max(this.shake, heavy ? 0.9 : 0.5);
+    for (let i = 0; i < n; i++) { // two fans of sparks, thrown off along the edges
+      const way = i % 2 ? 1 : -1, v = (heavy ? 7 : 5.2) * (0.3 + r()); this.#sparks.push({ p: at.clone(), v: V(side.x * way * v * r() + (r() - 0.5) * 2, (r() * 1.1 - 0.15) * v, side.z * way * v * r() + (r() - 0.5) * 2), age: 0, life: 0.25 + r() * 0.55 });
+    }
+    if (this.#sparks.length > SPARKS) this.#sparks.splice(0, this.#sparks.length - SPARKS);
+    for (let i = 0; i < 6; i++) { const q = (i / 6) * 3.14 + r() * 0.4, L = (heavy ? 0.95 : 0.6) * (0.5 + r() * 0.8), d = side.clone().multiplyScalar(Math.cos(q) * L).add(V(0, Math.sin(q) * L, 0)); this.#slash(at.clone().sub(d), at.clone().add(d), i ? 0.022 : 0.06, 0.13 + r() * 0.08); } // a star, for two frames
+    this.pulses.push([at.x, at.z, heavy ? 0.7 : 0.45]);
+  }
   finish() { this.#slow = 0.9; this.#inkFrame(); } // the last blow of a round
 
   // Returns how fast time runs right now.

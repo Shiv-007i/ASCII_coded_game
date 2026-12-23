@@ -232,6 +232,7 @@ export class Sound {
     if (event === 'crush') { blow(0.9, 0.7); this.#whoosh(t, 0.2, 0.6, [6200, 2600, 500], { q: 0.9, peak: 0.08 }); }
     if (event === 'clash') { this.#steel(t, 2150 * r, 0.8, 0.13, { send: 0.4 }); this.#play(this.rim, t, 1, this.sounds, { rate: 0.9 * r, send: 0.2 }); }
     if (event === 'round') { this.#play(this.don, t, 1, this.sounds, { rate: 0.7, send: 0.6 }); this.#play(this.don, t + 0.16, 0.7, this.sounds, { rate: 0.85, send: 0.5 }); }
+    if (event === 'draw') { this.#whoosh(t, 0.24, 0.7, [1800, 5200, 9500], { q: 2.6, peak: 0.85, pan: [-0.4, 0.3] }); this.#steel(t + 0.12, 1760 * r, 2.4, 0.13, { send: 0.7, bend: 1.02 }); }
     if (event === 'fight') { blow(0.8, 0.8); this.#steel(t, 1480, 2.2, 0.14, { send: 0.8 }); }
     if (event === 'ko') { blow(1.2, 0.45); this.#steel(t, 97, 6, 0.3, { send: 0.9 }); this.#voices(t, [tone(0, -1), tone(3, -1), tone(5, -1)], 2, 0.16, this.sounds, 0.1); }
     if (event === 'pick') { this.#play(this.rim, t, 0.7, this.sounds, { send: 0.3 }); this.#play(this.do, t, 0.4, this.sounds, { rate: 1.3 }); }

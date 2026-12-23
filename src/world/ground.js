@@ -108,6 +108,10 @@ export function createGround() {
         float turfMask = smoothstep(0.12, 0.72, density) * (1.0 - smoothstep(0.05, 0.55, rd));
         vec3 earth = mix(dirt, shortGrass, turfMask * 0.82);
 
+        // Far off, the ground is the grass: see grass.js.
+        float afar = smoothstep(9.0, 34.0, camDist);
+        earth = mix(earth, turf(vP.xz) * 0.95, afar * 0.92 * smoothstep(0.02, 0.4, density) * (1.0 - smoothstep(0.05, 0.55, rd)));
+
         // Worn road verge: trodden soil transition along the road borders.
         float verge = smoothstep(0.02, 0.42, rd) * (1.0 - smoothstep(0.45, 0.92, rd));
         earth = mix(earth, earth * 0.74 + vec3(0.018, 0.013, 0.006), verge * 0.75);
@@ -162,7 +166,7 @@ export function createGround() {
         albedo = mix(albedo, leafCol, leafMask * 0.85);
 
         vec3 N = normalize(vN);
-        vec3 c = shade(albedo, N, vP, 0.1, 0.0, 0.0);
+        vec3 c = shade(albedo, normalize(mix(N, vec3(0.0, 1.0, 0.0), afar * 0.7)), vP, mix(0.1, 0.58, afar * smoothstep(0.02, 0.4, density)), 0.0, 0.0);
         c = atmosphere(c, vP);
 
         float islands = vnoise(vP.xz * 0.09) * 0.65 + vnoise(vP.xz * 0.35 + 12.4) * 0.35;

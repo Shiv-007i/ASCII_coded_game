@@ -1,5 +1,5 @@
 import { PhoneHost } from '../kit/host.js';
-import { B, STICK_WALKS } from './buttons.js';
+import { B, RECENTER, RUN, STICK_WALKS } from './buttons.js';
 
 // Phone, PS or Xbox pad, keyboard and mouse, all as the same eight buttons.
 const KEYS = {
@@ -9,6 +9,9 @@ const KEYS = {
 // The standard gamepad layout: both PS and Xbox pads arrive like this.
 const PAD = [[0, B.cross], [1, B.circle], [2, B.square], [3, B.triangle], [12, B.up], [13, B.down], [14, B.left], [15, B.right]];
 
+const HELD = 255 | RUN | RECENTER;
+
+// read(): bits: held now. taps: pressed since the last read, even if already over. look: camera stick. drag: camera pad.
 export class Input extends EventTarget {
   phone = null; duel = false; #keys = 0; #mouse = 0; #tapped = 0;
 
@@ -49,10 +52,10 @@ export class Input extends EventTarget {
 
   read(seat = 0) {
     const own = this.who(seat);
-    let bits = own.keys ? this.#keys | this.#mouse | this.#tapped : 0, look = [0, 0], walk = null;
+    let bits = own.keys ? this.#keys | this.#mouse | this.#tapped : 0, look = [0, 0], walk = null, drag = [0, 0], taps = own.keys ? this.#tapped : 0;
     const phone = own.phone === null ? null : this.phone.input(own.phone);
     if (phone) {
-      bits |= phone.buttons & 255;
+      bits |= (phone.buttons | phone.tapped) & HELD; taps |= phone.tapped & HELD; drag = phone.drag ?? drag;
       if (Math.hypot(phone.x, phone.y) > 0.12) { if (phone.buttons & STICK_WALKS) walk = [phone.x, phone.y]; else look = [phone.x, phone.y]; }
     }
     if (own.keys) this.#tapped = 0;
@@ -65,6 +68,6 @@ export class Input extends EventTarget {
     }
     // A tilted stick also counts as a direction, so it can call moves.
     if (walk) bits |= (walk[0] < -0.5 && B.left) | (walk[0] > 0.5 && B.right) | (walk[1] < -0.5 && B.up) | (walk[1] > 0.5 && B.down);
-    return { bits, look, walk };
+    return { bits, look, walk, drag, taps };
   }
 }

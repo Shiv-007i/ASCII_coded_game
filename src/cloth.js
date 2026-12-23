@@ -56,8 +56,8 @@ function dress(geometry) {
 
 // A hanging sheet: cloak and scarf tails.
 export class Sheet {
-  constructor({ cols, rows, width, flare = 1, length, color, id, pin, drag = 0.985, lift = 1, gravity = 9, flutter = 0.45, pad = 0.015, stiff = 5, pattern, own, skin }) {
-    Object.assign(this, { cols, rows, pin, drag, lift, gravity, flutter, pad, stiff });
+  constructor({ cols, rows, width, flare = 1, length, color, id, pin, drag = 0.985, lift = 1, gravity = 9, flutter = 0.45, pad = 0.015, stiff = 5, float = 0, pattern, own, skin }) {
+    Object.assign(this, { cols, rows, pin, drag, lift, gravity, flutter, pad, stiff, float }); // float: slow air rising around him
     const n = cols * rows, w = (r) => (width * lerp(1, flare, r / (rows - 1))) / (cols - 1), dy = length / (rows - 1);
     this.p = Array.from({ length: n }, () => V()); this.o = Array.from({ length: n }, () => V());
     this.links = [];
@@ -97,7 +97,7 @@ export class Sheet {
         // A travelling ripple, running down the cloth and a little across it.
         const wave = Math.sin(this.age * 8.5 - r * 6.5 + c * 2.2) * 0.34 + Math.sin(this.age * 5.1 - r * 3.6 - c * 1.5) * 0.3, k = H * H * this.lift;
         t0.x += (wind.x - wind.z * wave) * k * (0.5 + r * 0.7); t0.z += (wind.z + wind.x * wave) * k * (0.5 + r * 0.7);
-        t0.y += (wave * force * this.flutter * this.lift - this.gravity) * H * H;
+        t0.y += (wave * force * this.flutter * this.lift - this.gravity + this.float * r * (0.6 + 0.4 * Math.sin(this.age * 1.7 + c * 3.1 - r * 2.2))) * H * H;
         o[i].copy(p[i]); p[i].add(t0);
       }
       for (let c = 0; c < cols; c++) this.pin(c, p[c]);
