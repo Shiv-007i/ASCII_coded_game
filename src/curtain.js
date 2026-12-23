@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { lerp } from './kit.js';
-import { U } from './surface.js';
+import { COMMON, U } from './surface.js';
 
 // THE CURTAIN
 // 1. The world is drawn to a hidden image (alpha = what each pixel is, see ID in kit.js).
 // 2. A small light image collects sun shafts, glow and soft contact shadows.
 // 3. One fragment per character cell measures the shape inside it and picks the closest glyph.
 // 4. The print weaves the glyphs into the picture. The world is text; light, steel and fish stay real.
+// 5. Behind the curtain it is dusk, and the letters are the light: they burn near the samurai, lanterns and
+//    footprints, ripple with the wind, and flare when a blow lands. Then the whole weave glows.
 // Shape matching follows the idea in "Beyond the Luminance Ramp" (Edoardo Lunardi, Codrops),
 // rewritten with exact 2 x 4 coverage and memory against flicker.
 
@@ -109,20 +111,23 @@ void main(){
   gl_FragColor = vec4(mix(old.rgb, sum / 32., .75), float(best));
 }`;
 
-const printFragment = SHARED + /* glsl */ `
+const HASH = /float hash\(vec2 p\)[^\n]*\n/;
+const printFragment = COMMON + SHARED.replace(HASH, '') + /* glsl */ `
 uniform sampler2D tCells, tAtlas, tLight;
 uniform ivec2 uCell; uniform int uAcross;
 uniform vec2 uSize, uLens;
-uniform float uWipe, uLensR, uText, uRush, uDim, uInk;
+uniform float uWipe, uLensR, uText, uRush, uDim, uInk, uDusk;
+uniform mat4 uUnproject;
+uniform vec4 uLights[8], uTrail[10], uPulse[6];
 // How strongly each material turns to text, in ID order. Light, steel, petals, sun and fish are real.
-const float WEAVE[20] = float[20](.3, .85, .8, .9, 1., .95, 1., 1.05, .95, 0., .55, .45, 0., 0., 0., .5, .6, 0., 0., 0.);
+const float WEAVE[20] = float[20](.45, .85, .8, .9, 1., .95, 1., 1.05, .95, 0., .5, .4, 0., 0., 0., .6, .7, 0., 0., 0.);
 void main(){
   ivec2 px = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / uSize, o = .36 / uSize;
   float aspect = uSize.x / uSize.y;
   vec4 light = texture2D(tLight, uv);
   int id = idAt(uv);
-  bool sky = id == 0 || id == 14 || id == 15;
+  bool sky = id == 0 || id == 14 || id == 15, his = id >= 10 && id <= 12;
   vec3 raw = (texture2D(tScene, uv + o).rgb + texture2D(tScene, uv - o).rgb + texture2D(tScene, uv + vec2(o.x, -o.y)).rgb + texture2D(tScene, uv + vec2(-o.x, o.y)).rgb) * .25;
   raw *= sky ? 1. : light.a;
   vec3 real = film(raw);
@@ -131,17 +136,43 @@ void main(){
   float rim = uLensR - length(gl_FragCoord.xy - uLens);
   float clean = max(smoothstep(0., .012, uWipe * 1.12 - .06 + wob - uv.x), smoothstep(0., 2., rim));
 
-  vec4 c = texelFetch(tCells, px / uCell, 0);
+  ivec2 cell = px / uCell;
+  vec4 c = texelFetch(tCells, cell, 0);
   int g = int(c.a + .5);
-  ivec2 at = px - px / uCell * uCell;
+  ivec2 at = px - cell * uCell;
   float ink = texelFetch(tAtlas, ivec2(g % uAcross, g / uAcross) * uCell + ivec2(at.x, uCell.y - 1 - at.y), 0).r;
-  float k = clamp(WEAVE[clamp(id, 0, 19)] * uText * 1.5, 0., 1.) * (1. - clean);
-  // The picture sinks back, and the letters carry its light.
-  vec3 letter = film(c.rgb * 1.4 * (sky ? 1. : mix(1., light.a, .5)) + .012);
-  vec3 col = mix(real * (1. - .66 * k), letter, ink * min(k * 1.3, 1.));
+  float on = 1. - clean, k = clamp(WEAVE[clamp(id, 0, 19)] * uText * 1.5, 0., 1.) * on;
+
+  // What sets the letters alight at this spot in the world?
+  vec4 w = uUnproject * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2. - 1., 1.);
+  vec3 P = w.xyz / w.w, fire = vec3(0.);
+  float seed = hash(vec2(cell)), beat = .85 + .15 * sin(uTime * (1.5 + seed * 3.) + seed * 40.);
+  if (!sky && on > 0.) {
+    vec2 h = P.xz - uHero.xz;
+    fire += vec3(1., .62, .27) * .42 * exp(-dot(h, h) / 30.);
+    for (int i = 0; i < 8; i++) { vec3 d = P - uLights[i].xyz; fire += vec3(1., .5, .16) * uLights[i].w * 1.7 * exp(-dot(d, d) * .075); }
+    for (int i = 0; i < 10; i++) { vec3 d = P - uTrail[i].xyz; fire += vec3(.35, .8, 1.) * uTrail[i].w * uTrail[i].w * .9 * exp(-dot(d, d) * 4.); }
+    for (int i = 0; i < 6; i++) if (uPulse[i].w > 0.) {
+      float r = length(P.xz - uPulse[i].xy), q = r - uPulse[i].z;
+      fire += mix(vec3(.4, .85, 1.), vec3(1., .5, .18), smoothstep(.2, .9, uPulse[i].w)) * uPulse[i].w * 2.4 * (exp(-q * q * 1.4) + .3 * exp(-max(-q, 0.) * .7) * step(q, 0.));
+    }
+    if (id == 3 || id == 4) { float wave = gust(P.xz); fire += vec3(.55, .9, .95) * wave * wave * .55 * (.5 + .5 * seed); }
+  }
+  float flare = dot(fire, vec3(.35, .45, .2));
+  // The picture sinks into blue dusk. The letters keep its colour, and carry the light.
+  vec3 night = real * mix(vec3(1.), vec3(.1, .125, .27), uDusk * on * (his ? .35 : 1.));
+  if (id == 14) night = mix(night, real * vec3(1., .36, .13), uDusk * on); // the sun burns down to an ember
+  if (id == 0) night += real * real * vec3(.34, .1, .16) * uDusk * on * smoothstep(.75, .3, uv.y);
+  vec3 under = night * (1. - .5 * k) + real * min(fire, 1.4) * .34 * on;
+  vec3 base = film(c.rgb * 1.4 * (sky ? 1. : mix(1., light.a, .5)) + .012);
+  float top = max(max(base.r, base.g), max(base.b, .001));
+  vec3 letter = mix(base, base / top * pow(top, .7), .75) * mix(1., .5, uDusk * on) * beat + fire * (.3 + base) * 1.35;
+  // Characters the sky lights up on its own: stars you only see through the curtain.
+  if (id == 0 && on > 0.) { float star = step(.991, seed) * smoothstep(.1, .5, uv.y) * (.5 + .5 * sin(uTime * (1. + seed * 2.) + seed * 90.)); letter += vec3(.7, .85, 1.) * star * 1.6 * uDusk; }
+  vec3 col = mix(under, letter, ink * min(k * 1.35, 1.));
 
   // Real light lies over everything: shafts, glow, and the glare of the sun itself.
-  vec3 shine = film(light.rgb) * .85;
+  vec3 shine = film(light.rgb) * mix(vec3(.85), vec3(.62, .3, .16), uDusk * on);
   if (uSunAt.z > 0.) {
     float seen = 0.;
     for (int i = 0; i < 5; i++) {
@@ -152,17 +183,16 @@ void main(){
     float r = length(d), a = atan(d.y, d.x);
     float star = pow(abs(sin(a * 4. + .5)), 24.) * .5 + pow(abs(sin(a * 7. + 1.3)), 30.) * .3;
     float glare = exp(-r * 9.) * .55 + exp(-r * 2.6) * .2 + star * exp(-r * 6.5) * .3 + exp(-abs(d.y) * 70.) * exp(-abs(d.x) * 2.4) * .22;
-    shine += GOLD * vec3(1., 1.1, 1.3) * glare * seen * uSunAt.z;
+    shine += GOLD * vec3(1., 1.1, 1.3) * glare * seen * uSunAt.z * mix(vec3(1.), vec3(.62, .26, .1), uDusk * on);
   }
   col = 1. - (1. - col) * (1. - clamp(shine, 0., 1.));
 
   // Grade: cool shadows, warm lights, a soft dark frame.
   float l = dot(col, vec3(.3, .59, .11));
-  col = mix(col, col * mix(vec3(.9, .97, 1.12), vec3(1.05, 1.01, .93), smoothstep(.1, .7, l)), .8);
+  col = mix(col, col * mix(vec3(.9, .97, 1.12), vec3(1.05, 1.01, .93), smoothstep(.1, .7, l)), .8 * (1. - uDusk * on * .6));
   col *= 1. - .38 * smoothstep(.4, .95, length((uv - .5) * vec2(1.05, 1.)));
   col = mix(col, vec3(.95, .84, .66), smoothstep(2.5, 0., abs(rim)) * step(1., uLensR) * .6);
   // Before the strike the world goes quiet and dark; only he and his steel stay lit.
-  bool his = id >= 10 && id <= 12;
   col *= 1. - uDim * (his ? .1 : .3 + .55 * smoothstep(.12, .6, length((uv - .5) * vec2(aspect * .7, 1.))));
   // Speed lines rush in from the edges.
   if (uRush > .02) {
@@ -177,10 +207,28 @@ void main(){
   gl_FragColor = vec4(col + (hash(gl_FragCoord.xy) - .5) / 200., 1.);
 }`;
 
+// The glow of the finished weave: bright letters bleed light into the dusk around them.
+const glowFragment = /* glsl */ `
+uniform sampler2D tWoven; uniform vec2 uSize;
+void main(){
+  vec2 uv = gl_FragCoord.xy / uSize; vec3 s = vec3(0.);
+  for (int i = 0; i < 4; i++) { vec3 c = texture2D(tWoven, uv + (vec2(i & 1, i >> 1) - .5) / uSize).rgb; float l = max(c.r, max(c.g, c.b)); s += c * smoothstep(.32, .95, l) * .25; }
+  gl_FragColor = vec4(s, 1.);
+}`;
+const finishFragment = /* glsl */ `
+uniform sampler2D tWoven, tGlow, tHaze; uniform vec2 uSize; uniform float uGlow;
+void main(){
+  vec2 uv = gl_FragCoord.xy / uSize;
+  vec3 c = texture2D(tWoven, uv).rgb, g = (texture2D(tGlow, uv).rgb * 1.1 + texture2D(tHaze, uv).rgb * .8) * uGlow;
+  gl_FragColor = vec4(1. - (1. - min(c, 1.)) * exp(-g), 1.);
+}`;
+
 export class Curtain {
-  wipe = 0; text = 0.6; detail = 0.8; rush = 0; dim = 0; ink = 0; lens = { x: 0, y: 0, r: 0 };
+  wipe = 0; text = 0.6; detail = 0.8; rush = 0; dim = 0; ink = 0;
+  // How brightly the letters burn, and how dark it gets around them.
+  glow = 0.8; dusk = 0.8; lens = { x: 0, y: 0, r: 0 };
   overlay = new THREE.Scene(); // drawn last, over the text: things made of pure light
-  #renderer; #flip = 0; #scene = new THREE.Scene(); #cam = new THREE.Camera(); #quad; #at = new THREE.Vector3(); #cells; #light;
+  #renderer; #flip = 0; #scene = new THREE.Scene(); #cam = new THREE.Camera(); #quad; #at = new THREE.Vector3(); #cells; #light; #pulses = Array.from({ length: 6 }, () => new THREE.Vector4()); #next = 0; #glow; #haze;
 
   constructor(renderer) {
     this.#renderer = renderer;
@@ -188,6 +236,7 @@ export class Curtain {
     const target = (extra) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, ...extra });
     this.hidden = target({ depthBuffer: true, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
     this.#cells = [target(), target()]; this.#light = [target(), target()];
+    this.woven = target(); this.#glow = [target(), target()]; this.#haze = [target(), target()];
     this.sun = t(new THREE.Vector3());
     U.uDepth.value = this.hidden.depthTexture;
     const both = { tScene: t(this.hidden.texture), tDepth: U.uDepth, uSunAt: this.sun };
@@ -195,7 +244,9 @@ export class Curtain {
     this.lightMat = make(lightFragment, { ...both, uSize: v2(), uAspect: t(1) });
     this.blurMat = make(blurFragment, { tLight: t(), uStep: v2() });
     this.cellMat = make(cellFragment, { ...both, tShape: t(), tPrev: t(), uTexel: v2(), uCount: t(GLYPHS.length) });
-    this.printMat = make(printFragment, { ...both, tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture),
+    this.glowMat = make(glowFragment, { tWoven: t(this.woven.texture), uSize: v2() });
+    this.finishMat = make(finishFragment, { tWoven: t(this.woven.texture), tGlow: t(this.#glow[0].texture), tHaze: t(this.#haze[0].texture), uSize: v2(), uGlow: t(0) });
+    this.printMat = make(printFragment, { ...U, ...both, uDusk: t(0), uUnproject: t(new THREE.Matrix4()), uPulse: t(this.#pulses), tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture),
       uCell: t([8, 16]), uAcross: t(16), uSize: v2(), uLens: v2(), uWipe: t(0), uLensR: t(0), uText: t(0), uRush: t(0), uDim: t(0), uInk: t(0) });
     this.#quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.printMat);
     this.#quad.frustumCulled = false;
@@ -252,6 +303,10 @@ export class Curtain {
     this.cols = Math.ceil(width / w); this.rows = Math.ceil(height / h);
     this.#atlas(w, h);
     for (const c of this.#cells) c.setSize(this.cols, this.rows);
+    this.woven.setSize(width, height);
+    for (const l of this.#glow) l.setSize(Math.ceil(width / 4), Math.ceil(height / 4));
+    for (const l of this.#haze) l.setSize(Math.ceil(width / 16), Math.ceil(height / 16));
+    this.finishMat.uniforms.uSize.value.set(width, height);
     const lw = Math.ceil(width / 4), lh = Math.ceil(height / 4);
     for (const l of this.#light) l.setSize(lw, lh);
     this.lightMat.uniforms.uSize.value.set(lw, lh); this.lightMat.uniforms.uAspect.value = this.aspect;
@@ -261,6 +316,16 @@ export class Curtain {
   }
 
   get aspect() { return (this.cols * this.cell[0]) / (this.rows * this.cell[1]); }
+
+  // A ring of light through the letters, spreading over the ground from x, z.
+  pulse(x, z, strength) { this.#pulses[this.#next = (this.#next + 1) % 6].set(x, z, 0, strength); }
+  tick(dt) { for (const p of this.#pulses) if (p.w > 0) { p.z += dt * (5 + 9 * p.w); p.w = Math.max(0, p.w - dt * 0.42); } }
+
+  #soften([a, b], step) {
+    const u = this.blurMat.uniforms;
+    u.tLight.value = a.texture; u.uStep.value.set(step / a.width, 0); this.#pass(this.blurMat, b);
+    u.tLight.value = b.texture; u.uStep.value.set(0, step / a.height); this.#pass(this.blurMat, a);
+  }
 
   #pass(material, target) {
     this.#quad.material = material;
@@ -278,20 +343,28 @@ export class Curtain {
     const ahead = s.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(s.x), Math.abs(s.y)) - 1) / 0.7) : 0;
     this.sun.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, ahead);
 
-    const r = this.#renderer, p = this.printMat.uniforms, blur = this.blurMat.uniforms;
+    const r = this.#renderer, p = this.printMat.uniforms;
     r.setRenderTarget(this.hidden);
     r.render(scene, camera);
-    const [a, b] = this.#light;
-    this.#pass(this.lightMat, a);
-    blur.tLight.value = a.texture; blur.uStep.value.set(1 / a.width, 0); this.#pass(this.blurMat, b);
-    blur.tLight.value = b.texture; blur.uStep.value.set(0, 1 / a.height); this.#pass(this.blurMat, a);
+    this.#pass(this.lightMat, this.#light[0]);
+    this.#soften(this.#light, 1);
     const was = this.#cells[this.#flip], now = this.#cells[this.#flip ^= 1];
     this.cellMat.uniforms.tPrev.value = was.texture;
     this.#pass(this.cellMat, now);
     p.tCells.value = now.texture; p.uText.value = this.text;
     p.uRush.value = this.rush; p.uDim.value = this.dim; p.uInk.value = this.ink;
     p.uWipe.value = this.wipe; p.uLens.value.set(this.lens.x, this.lens.y); p.uLensR.value = this.lens.r;
-    this.#pass(this.printMat, null);
+    p.uDusk.value = this.dusk; p.uUnproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    if (this.wipe >= 1 || this.glow <= 0) this.#pass(this.printMat, null);
+    else {
+      this.#pass(this.printMat, this.woven);
+      for (const [pair, step] of [[this.#glow, 1], [this.#haze, 1.2]]) {
+        this.glowMat.uniforms.uSize.value.set(pair[0].width, pair[0].height);
+        this.#pass(this.glowMat, pair[0]); this.#soften(pair, step);
+      }
+      this.finishMat.uniforms.uGlow.value = this.glow * (1 - this.wipe);
+      this.#pass(this.finishMat, null);
+    }
     r.autoClear = false;
     r.render(this.overlay, camera);
     r.autoClear = true;

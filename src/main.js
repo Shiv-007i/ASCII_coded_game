@@ -7,6 +7,7 @@ import { Effects } from './fx.js';
 import { clamp, lerp } from './kit.js';
 import { Player, Solid } from './player.js';
 import { Samurai } from './samurai.js';
+import { Sound } from './sound.js';
 import { surface, U } from './surface.js';
 import { createUI } from './ui.js';
 import { createGrass } from './world/grass.js';
@@ -15,13 +16,14 @@ import { renderShadow } from './world/shadow.js';
 import { createPond } from './world/pond.js';
 import { createShrines } from './world/shrines.js';
 import { createMotes, createSky } from './world/sky.js';
-import { START } from './world/terrain.js';
+import { height, PLACES, POND, pondDistance, road, START } from './world/terrain.js';
+import { gust } from './wind.js';
 import { createTrees } from './world/trees.js';
 import { createVillage } from './world/village.js';
 
 const canvas = document.getElementById('view');
-const state = { curtain: true, text: 0.6, size: 11 };
-const ui = createUI({ onCurtain: setCurtain, onText: (v) => { state.text = curtain.text = v; }, onSize: setSize });
+const state = { curtain: true, text: 0.6, size: 11, glow: 0.8, dusk: 0.8, music: 0.6, sounds: 0.8 };
+const ui = createUI({ onCurtain: setCurtain, onChange: change });
 
 let renderer;
 try {
@@ -61,8 +63,35 @@ function lightLamps() {
   U.uLights.value.forEach((u, i) => { const l = lamps[i]; if (l) u.set(l.x, l.y, l.z, l.strength * clamp((limit - l.d) / 4)); });
 }
 
-function setCurtain(on) { state.curtain = on; ui.set(state); }
-function setSize(size) { state.size = clamp(size, 8, 20); ui.set(state); fit(); }
+function setCurtain(on) { if (on !== state.curtain) sound?.on(on ? 'curtain' : 'uncurtain'); state.curtain = on; ui.set(state); }
+function change(name, value) {
+  state[name] = value;
+  if (name === 'size') fit();
+  else if (name === 'music' || name === 'sounds') sound?.level(name, value);
+  else curtain[name] = value;
+}
+
+// ---- sound: browsers only allow it after the first key or click ----
+let sound = null;
+function wake() {
+  removeEventListener('pointerdown', wake); removeEventListener('keydown', wake);
+  try { sound = new Sound(); sound.level('music', state.music); sound.level('sounds', state.sounds); } catch { sound = null; } // no audio device: the game goes on silently
+}
+addEventListener('pointerdown', wake); addEventListener('keydown', wake);
+addEventListener('visibilitychange', () => { if (document.hidden) sound?.ctx.suspend(); else sound?.ctx.resume(); });
+let foot = 0, flying = false;
+function listen(dt) {
+  const s = samurai, p = s.position, wet = pondDistance(p.x, p.z) < 1.05 && p.y < POND.level - 0.05;
+  const half = Math.floor(s.phase * 2);
+  if (half !== foot && s.grounded && s.speed > 0.5) sound?.step(wet ? 'water' : s.floor > height(p.x, p.z) + 0.06 ? 'wood' : road(p.x, p.z) > 0.5 ? 'dirt' : 'grass', 0.55 + s.speed * 0.09);
+  foot = half;
+  if (flying !== !s.grounded) { flying = !s.grounded; if (flying && s.vy > 2) sound?.on('jump'); else if (!flying) sound?.step(wet ? 'water' : 'dirt', 1.3); }
+  for (const e of fx.heard.splice(0)) { sound?.on(e, s.sword.move); if (e === 'start') ui.perform(s.sword.move); }
+  for (const [x, z, power] of fx.pulses.splice(0)) curtain.pulse(x, z, power);
+  sound?.update(dt, { wind: gust(p.x, p.z), fight: s.sword.busy, spirit: 1 - curtain.wipe, indoor: player.indoor,
+    water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, bell: Math.hypot(p.x - PLACES.bell.x, p.z - PLACES.bell.z) });
+}
+
 
 function fit() {
   const ratio = Math.min(devicePixelRatio, 2), w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio);
@@ -77,6 +106,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'KeyC') setCurtain(!state.curtain);
   else if (e.code === 'KeyH') ui.toggle();
+  else if (e.code === 'KeyM') sound?.mute();
 });
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); ui.fail('The graphics card stopped responding. Please reload the page.'); });
 
@@ -105,7 +135,7 @@ function measure(real) {
 }
 
 const forward = new THREE.Vector3();
-let time = 0, last = performance.now(), walked = 0;
+let call = 6, time = 0, last = performance.now(), walked = 0;
 function step(real) {
   const dt = real * fx.update(real, samurai, camera);
   time += dt;
@@ -124,6 +154,10 @@ function step(real) {
   curtain.lens.r = lens < 1 && curtain.lens.r < 2 ? 0 : lerp(curtain.lens.r, lens, 1 - Math.exp(-real * 11));
   curtain.lens.x = canvas.width / 2; curtain.lens.y = canvas.height * 0.5;
   Object.assign(curtain, { rush: fx.rush, dim: fx.dim, ink: fx.ink });
+  fx.spirit = 1 - curtain.wipe; curtain.tick(dt);
+  // The main shrine calls: every few seconds a slow ring of light crosses the land.
+  if ((call += dt) > 9) { call = 0; curtain.pulse(PLACES.hall.x, PLACES.hall.z, 0.95); }
+  listen(real);
   walked += samurai.speed * dt;
   if (walked > 9) ui.hint(false);
 }
@@ -146,4 +180,4 @@ function frame(now) {
 ui.set(state); ui.hint(true);
 fit();
 renderer.setAnimationLoop(frame);
-if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, step, draw, solid, pond, setCurtain, setSize, grass, scene, fx };
+if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, get sound() { return sound; } };

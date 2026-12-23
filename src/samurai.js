@@ -45,11 +45,12 @@ export class Samurai {
   get attacking() { return this.sword.busy; }
   get lunge() { return this.sword.lunge; }
 
-  attack() { if (this.grounded) { this.resting = false; this.sword.attack(); } }
+  get slide() { return this.sword.slide; }
+  attack(name, urgent) { if (this.grounded || name === 'comet') { this.resting = false; this.sword.attack(name, urgent); } }
   coil() { if (this.grounded) { this.resting = false; this.sword.coil(); } }
   release() { this.sword.release(); }
   toggleRest() { if (this.grounded && !this.attacking) this.resting = !this.resting; }
-  land(force) { this.#impact = Math.max(this.#impact, 0.25 + force); }
+  land(force) { this.sword.touchdown(); this.#impact = Math.max(this.#impact, 0.25 + force); }
   // After a teleport the cloth has to start again.
   settle() { for (const c of this.cloths) c.fresh = true; this.#was.copy(this.position); }
 
@@ -149,7 +150,8 @@ export class Samurai {
 
     // w = 0 when the left foot lands in front. `mid` peaks whenever a foot is right under him.
     const w = this.phase * TAU, mid = Math.cos((w - Math.PI * duty) * 2), side = Math.cos(w - Math.PI * duty), rising = smooth(-3, 4, this.vy);
-    this.root.position.copy(this.position); this.root.position.y += blade.hop; this.root.rotation.y = this.yaw + blade.spin;
+    this.root.position.copy(this.position); this.root.position.y += blade.hop; this.root.rotation.set(blade.flip, this.yaw + blade.spin, 0, 'YXZ');
+    if (blade.flip) this.root.position.add(V(0, 1, 0).sub(V(0, 1, 0).applyEuler(this.root.rotation))); // somersaults turn around the belt, not the feet
     this.root.updateMatrixWorld();
     const lean = 0.05 * move + go * (0.33 - 0.045 * mid) + push * (1 - fight) + this.#dip * 0.4 + rest * 0.04 + air * lerp(0.24, 0.05, rising) - this.#skid * 0.18;
     // Walking rises over the standing leg. Running sinks onto it and flies between steps.
@@ -174,7 +176,7 @@ export class Samurai {
       // Standing or fighting: feet stay planted in the world and step when the body has moved on.
       const ready = Math.max(fight, this.sword.drawn ? 0.55 : 0), wide = 1 + blade.drop * 1.5, front = s === this.sword.lead ? 1 : -1, f = this.#feet[i], other = this.#feet[1 - i];
       const wish = this.root.localToWorld(V(s * lerp(0.115, 0.15 * wide, ready), 0, lerp(s * 0.05, (front > 0 ? 0.32 : -0.34) * wide, ready)));
-      if (move > 0.6 || leap > 0.3 || Math.abs(blade.spin) > 0.2 && blade.spin > -6 || f.at.distanceTo(wish) > 1.2) { f.at.copy(this.root.localToWorld(target.clone())).lerp(wish, 1 - Math.min(move, 1)); f.yaw = this.root.rotation.y; f.t = 1; }
+      if (move > 0.6 || leap > 0.3 || this.sword.turning || f.at.distanceTo(wish) > 1.2) { f.at.copy(this.root.localToWorld(target.clone())).lerp(wish, 1 - Math.min(move, 1)); f.yaw = this.root.rotation.y; f.t = 1; }
       else if (f.t >= 1 && other.t > 0.55 && Math.hypot(f.at.x - wish.x, f.at.z - wish.z) + Math.abs(Math.sin(f.yaw - this.yaw)) * 0.2 > 0.13) { f.from.copy(f.at); f.t = 0; }
       if (f.t < 1) { f.t = Math.min(1, f.t + dt / lerp(0.26, 0.11, fight)); const q = f.t * f.t * (3 - 2 * f.t); f.at.lerpVectors(f.from, wish, q); f.yaw = this.yaw; }
       const stand = this.root.worldToLocal(f.at.clone()); stand.y = (f.t < 1 ? Math.sin(Math.PI * f.t) * 0.07 : 0) - blade.hop * (1 - leap);
@@ -187,7 +189,7 @@ export class Samurai {
       }
       target.y += 0.085;
       // In the air: lead knee up while rising, both feet reaching for the ground while falling.
-      const lead = blade.hop > 0.1 ? front : (this.phase < 0.5) === (i === 0) ? 1 : -1, up = blade.hop > 0.1 ? 1 : rising;
+      const lead = blade.hop > 0.1 || this.sword.move === 'comet' ? front : (this.phase < 0.5) === (i === 0) ? 1 : -1, up = blade.hop > 0.1 ? 1 : rising;
       if (leap > 0.01) {
         target.lerp(lead > 0 ? V(s * 0.1, lerp(0.16, 0.52, up), lerp(0.2, 0.3, up)) : V(s * 0.1, lerp(0.1, 0.36, up), lerp(-0.12, -0.46, up)), leap);
         pitch = lerp(pitch, lead > 0 ? 0.1 : lerp(0.5, 1.2, up), leap);
@@ -210,7 +212,7 @@ export class Samurai {
     // How he is being thrown about, seen from his own body. Loose things answer to this.
     const moved = V().subVectors(this.position, this.#was); this.#was.copy(this.position);
     if (moved.length() > 0.35) for (const c of this.cloths) c.carry(moved.clone().multiplyScalar(0.8)); // a dash
-    const vel = V().subVectors(hip, V(0, 0.965, 0)); // vertical shake of the hips
+    const vel = V().subVectors(hip, V(0, 0.965, 0)); vel.y += blade.hop * 0.15; // vertical shake of the hips
     const jolt = (vel.y - this.#vel.y) / Math.max(dt, 1e-3); this.#vel.copy(vel);
     const breeze = gust(this.position.x, this.position.z) * (1 - (this.shelter ?? 0)), sin = Math.sin(this.root.rotation.y), cos = Math.cos(this.root.rotation.y);
     const wx = WIND.x * cos - WIND.z * sin, wz = WIND.x * sin + WIND.z * cos; // wind in his own directions

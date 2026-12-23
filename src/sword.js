@@ -10,11 +10,20 @@ const bow = (s) => (0.25 - (0.5 - s) ** 2) * 0.16; // curve shared by blade and 
 // ---- the motions ----
 // Body mechanics from iaido, timing from anime: a long coil, a strike of two or three frames, then stillness.
 // Keys: t seconds, hand / dir in body space (x to his left, y up, z forward), or `saya`: how far the blade is out.
-// yaw, pitch: chest. drop: knees. two: left hand on the grip. pull: scabbard drawn back. spin: whole body. hop: height.
+// yaw, pitch: chest. drop: knees. two: left hand on the grip. pull: scabbard drawn back.
+// spin, flip: the whole body turning around or over. hop: height. lunge, slide: speed forwards and to his left.
 // The edge always turns into the cut by itself. `events` tell the effects when something lands.
 const k = (t, hand, dir, body = {}) => ({ t, hand, dir, ...body });
 const s = (t, saya, body = {}) => ({ t, saya, ...body });
 const TURN = Math.PI * 2;
+// Three turns through a crowd that is not there yet. d: 1 to his left, -1 to his right.
+function storm(d) {
+  const at = (t, turns, y, tilt, hop, drop) => k(t, [-0.44, y, 0.36], [-0.84, tilt, 0.52], { yaw: -0.35, drop, pitch: 0.12, spin: d * turns * TURN, hop });
+  return { lead: -1, slide: [0.1, 0.78, 7 * d], free: 0.95, end: 1.3, events: [[0.2, 'cut'], [0.36, 'cut'], [0.52, 'cut'], [0.68, 'cut'], [0.8, 'ring']], keys: [
+    k(0.12, d > 0 ? [-0.5, 1.1, 0.0] : [0.26, 1.1, 0.2], d > 0 ? [-0.8, -0.2, -0.55] : [0.8, -0.2, 0.4], { yaw: -0.85 * d, drop: 0.36, pitch: 0.3 }),
+    at(0.26, 0.6, 1.02, -0.22, 0.1, 0.24), at(0.42, 1.4, 1.22, 0.06, 0.32, 0.1), at(0.58, 2.2, 1.4, 0.26, 0.4, 0.06), at(0.72, 2.85, 1.24, 0.05, 0.14, 0.2),
+    k(0.8, [-0.52, 1.14, 0.18], [-0.92, 0, 0.0], { yaw: -0.8, drop: 0.44, pitch: 0.3, spin: d * 3 * TURN }), k(1.3, [-0.52, 1.16, 0.04], [-0.86, 0.06, -0.45], { yaw: -0.84, drop: 0.32, pitch: 0.24, spin: d * 3 * TURN })] };
+}
 export const MOVES = {
   draw: { lead: -1, lunge: [0.17, 0.33, 7], free: 0.38, end: 0.78, reach: [0, 0.08], events: [[0.24, 'cut']], keys: [
     s(0.09, 0, { yaw: 0.5, drop: 0.17, pitch: 0.24 }),
@@ -58,6 +67,78 @@ export const MOVES = {
     k(0.34, [-0.5, 1.06, 0.22], [-0.8, -0.44, 0.2], { yaw: -0.74, drop: 0.32, pitch: 0.28 }),
     k(0.44, [-0.52, 1.08, 0.0], [-0.72, -0.3, -0.62], { yaw: -0.9, drop: 0.34, pitch: 0.28 }),
     k(1.0, [-0.52, 1.1, 0.02], [-0.76, -0.26, -0.58], { yaw: -0.84, drop: 0.3, pitch: 0.25 })] },
+  // ---- moves you call with a direction ----
+  thrust: { lead: 1, lunge: [0.15, 0.3, 17], free: 0.44, end: 0.78, events: [[0.2, 'cut'], [0.21, 'pierce']], keys: [
+    k(0.14, [-0.3, 1.36, -0.04], [0.12, 0.02, 0.99], { yaw: -0.85, drop: 0.24, pitch: 0.06, two: 1 }),
+    k(0.2, [-0.08, 1.38, 0.55], [0.02, 0, 1], { yaw: 0.5, drop: 0.32, pitch: 0.32, two: 0.3 }),
+    k(0.3, [-0.06, 1.38, 0.57], [0, 0.02, 1], { yaw: 0.6, drop: 0.34, pitch: 0.34 }),
+    k(0.78, [-0.07, 1.36, 0.54], [0, 0, 1], { yaw: 0.52, drop: 0.3, pitch: 0.28 })] },
+  gustLeft: { lead: 1, slide: [0.05, 0.26, 13], free: 0.4, end: 0.74, events: [[0.17, 'cut']], keys: [
+    k(0.1, [-0.38, 1.12, 0.02], [-0.7, -0.2, -0.65], { yaw: -0.8, drop: 0.32, pitch: 0.2, two: 0.6 }),
+    k(0.15, [-0.18, 1.18, 0.5], [-0.5, 0, 0.86], { yaw: -0.2, drop: 0.3, pitch: 0.16, hop: 0.12 }),
+    k(0.18, [0.1, 1.25, 0.5], [0.4, 0.08, 0.9], { yaw: 0.3, drop: 0.28, pitch: 0.14, hop: 0.08 }),
+    k(0.23, [0.26, 1.34, 0.24], [0.92, 0.25, 0.1], { yaw: 0.8, drop: 0.32, pitch: 0.12 }),
+    k(0.74, [0.26, 1.36, 0.16], [0.86, 0.3, -0.35], { yaw: 0.86, drop: 0.28, pitch: 0.12 })] },
+  gustRight: { lead: -1, slide: [0.05, 0.26, -13], free: 0.4, end: 0.74, events: [[0.17, 'cut']], keys: [
+    k(0.1, [0.27, 1.12, 0.14], [0.72, -0.2, -0.6], { yaw: 0.85, drop: 0.32, pitch: 0.2 }),
+    k(0.15, [0.08, 1.18, 0.48], [0.5, 0, 0.86], { yaw: 0.2, drop: 0.3, pitch: 0.16, hop: 0.12 }),
+    k(0.18, [-0.22, 1.25, 0.5], [-0.4, 0.08, 0.9], { yaw: -0.25, drop: 0.28, pitch: 0.14, hop: 0.08 }),
+    k(0.23, [-0.54, 1.33, 0.2], [-0.94, 0.25, 0.1], { yaw: -0.75, drop: 0.32, pitch: 0.12 }),
+    k(0.74, [-0.52, 1.36, 0.04], [-0.84, 0.3, -0.4], { yaw: -0.86, drop: 0.28, pitch: 0.12 })] },
+  retreat: { lead: -1, lunge: [0.08, 0.36, -10], free: 0.5, end: 0.84, events: [[0.2, 'cut']], keys: [
+    k(0.11, [-0.36, 0.98, 0.12], [-0.5, -0.7, -0.4], { yaw: -0.7, drop: 0.32, pitch: 0.34 }),
+    k(0.17, [-0.16, 1.16, 0.5], [-0.1, -0.35, 0.93], { yaw: -0.2, drop: 0.14, pitch: 0.12, hop: 0.2 }),
+    k(0.21, [0.06, 1.55, 0.44], [0.3, 0.7, 0.62], { yaw: 0.35, drop: 0.04, pitch: -0.08, hop: 0.42 }),
+    k(0.32, [0.14, 1.72, 0.12], [0.45, 0.82, -0.3], { yaw: 0.6, drop: 0.04, pitch: -0.14, hop: 0.34 }),
+    k(0.42, [0.0, 1.5, 0.26], [0.2, 0.9, 0.2], { yaw: 0.2, drop: 0.3, pitch: 0.2 }),
+    k(0.84, [-0.14, 1.26, 0.36], [0.1, 0.55, 0.8], { yaw: -0.1, drop: 0.2, pitch: 0.12, two: 1 })] },
+  sweep: { lead: 1, lunge: [0, 0.46, 7.5], free: 0.5, end: 0.86, events: [[0.24, 'cut']], keys: [
+    k(0.13, [0.27, 0.9, 0.16], [0.8, -0.3, -0.5], { yaw: 0.9, drop: 0.46, pitch: 0.42 }),
+    k(0.21, [0.04, 0.84, 0.5], [0.45, -0.16, 0.88], { yaw: 0.2, drop: 0.5, pitch: 0.4 }),
+    k(0.25, [-0.3, 0.86, 0.46], [-0.5, -0.12, 0.85], { yaw: -0.35, drop: 0.5, pitch: 0.36 }),
+    k(0.31, [-0.54, 0.98, 0.14], [-0.95, 0.05, -0.1], { yaw: -0.85, drop: 0.48, pitch: 0.3 }),
+    k(0.86, [-0.5, 1.12, 0.0], [-0.8, 0.2, -0.55], { yaw: -0.85, drop: 0.3, pitch: 0.2 })] },
+  // Up, over, and down like a falling star.
+  skyfall: { lead: 1, lunge: [0.2, 0.84, 7.5], free: 1.15, end: 1.7, events: [[0.22, 'leap'], [0.5, 'float'], [0.86, 'quake']], keys: [
+    k(0.15, [-0.34, 1.0, -0.06], [-0.35, -0.35, -0.87], { yaw: -0.4, drop: 0.5, pitch: 0.5, two: 0.5 }),
+    k(0.25, [-0.12, 1.66, 0.2], [-0.1, 0.85, -0.4], { yaw: -0.15, drop: 0, pitch: -0.2, two: 1, hop: 0.9 }),
+    k(0.38, [-0.05, 1.7, 0.1], [0, 0.5, -0.86], { yaw: 0, drop: 0.16, pitch: 0.2, two: 1, hop: 2.1, flip: 1.6 }),
+    k(0.54, [-0.05, 1.72, 0.04], [0, 0.35, -0.94], { yaw: 0, drop: 0.16, pitch: 0.2, two: 1, hop: 2.7, flip: 4.6 }),
+    k(0.66, [-0.05, 1.82, -0.02], [0, 0.3, -0.95], { yaw: 0, drop: 0.02, pitch: -0.26, two: 1, hop: 2.5, flip: TURN }),
+    k(0.77, [-0.05, 1.8, 0.1], [0, 0.6, -0.8], { yaw: 0, drop: 0.04, pitch: -0.14, two: 1, hop: 1.5, flip: TURN }),
+    k(0.82, [-0.05, 1.56, 0.44], [0, 0.6, 0.8], { yaw: 0, drop: 0.16, pitch: 0.2, two: 1, hop: 0.6, flip: TURN }),
+    k(0.86, [-0.04, 0.94, 0.42], [0, -0.45, 0.89], { yaw: 0.02, drop: 0.48, pitch: 0.52, two: 1, flip: TURN }),
+    k(1.0, [-0.03, 0.9, 0.38], [0.04, -0.52, 0.85], { yaw: 0.04, drop: 0.5, pitch: 0.54, two: 1, flip: TURN }),
+    k(1.7, [-0.03, 0.98, 0.38], [0.05, -0.42, 0.9], { yaw: 0.05, drop: 0.38, pitch: 0.42, two: 1, flip: TURN })] },
+  // A climbing spiral, then the whole sky comes down with it.
+  dragon: { lead: 1, lunge: [0.16, 0.9, 4], free: 1.2, end: 1.75, events: [[0.22, 'cut'], [0.34, 'cut'], [0.46, 'cut'], [0.6, 'float'], [0.92, 'quake']], keys: [
+    k(0.14, [0.27, 0.96, 0.18], [0.75, -0.5, -0.4], { yaw: 0.9, drop: 0.46, pitch: 0.4 }),
+    k(0.22, [-0.34, 1.16, 0.44], [-0.75, -0.2, 0.62], { yaw: -0.1, drop: 0.1, pitch: 0.1, spin: -2.4, hop: 0.5 }),
+    k(0.36, [-0.46, 1.34, 0.34], [-0.86, 0.15, 0.48], { yaw: -0.3, pitch: 0, spin: -6.6, hop: 1.5 }),
+    k(0.5, [-0.42, 1.56, 0.26], [-0.76, 0.5, 0.4], { yaw: -0.3, pitch: -0.08, spin: -10.8, hop: 2.4 }),
+    k(0.64, [-0.05, 1.82, 0.0], [0, 0.36, -0.93], { yaw: -0.05, drop: 0.04, pitch: -0.26, two: 1, spin: -2 * TURN, hop: 2.75 }),
+    k(0.8, [-0.05, 1.82, 0.04], [0, 0.5, -0.86], { yaw: 0, drop: 0.04, pitch: -0.2, two: 1, spin: -2 * TURN, hop: 1.9 }),
+    k(0.88, [-0.05, 1.56, 0.44], [0, 0.6, 0.8], { yaw: 0, drop: 0.16, pitch: 0.2, two: 1, spin: -2 * TURN, hop: 0.6 }),
+    k(0.92, [-0.04, 0.94, 0.42], [0, -0.45, 0.89], { yaw: 0.02, drop: 0.48, pitch: 0.52, two: 1, spin: -2 * TURN }),
+    k(1.08, [-0.03, 0.9, 0.38], [0.04, -0.52, 0.85], { yaw: 0.04, drop: 0.5, pitch: 0.54, two: 1, spin: -2 * TURN }),
+    k(1.75, [-0.03, 0.98, 0.38], [0.05, -0.42, 0.9], { yaw: 0.05, drop: 0.38, pitch: 0.42, two: 1, spin: -2 * TURN })] },
+  // Backwards over his own shadow, throwing a crescent moon on the way.
+  moonflip: { lead: -1, lunge: [0.14, 0.7, -6.5], free: 0.9, end: 1.25, events: [[0.2, 'cut'], [0.24, 'moon'], [0.44, 'float']], keys: [
+    k(0.13, [-0.34, 0.94, 0.14], [-0.35, -0.75, -0.2], { yaw: -0.4, drop: 0.46, pitch: 0.44 }),
+    k(0.19, [-0.14, 1.2, 0.52], [-0.05, -0.1, 1], { yaw: -0.1, drop: 0.12, pitch: 0, hop: 0.35, flip: -0.25 }),
+    k(0.25, [-0.08, 1.72, 0.3], [0.02, 0.98, 0.1], { yaw: 0.05, pitch: -0.2, hop: 1.1, flip: -1.1 }),
+    k(0.4, [-0.3, 1.5, 0.2], [-0.5, 0.6, -0.5], { yaw: -0.1, drop: 0.14, pitch: 0.16, hop: 1.95, flip: -3.4 }),
+    k(0.54, [-0.42, 1.3, 0.14], [-0.75, 0.3, -0.5], { yaw: -0.3, drop: 0.14, pitch: 0.16, hop: 1.6, flip: -5.4 }),
+    k(0.68, [-0.48, 1.24, 0.06], [-0.85, 0.15, -0.45], { yaw: -0.5, drop: 0.1, pitch: 0.14, hop: 0.55, flip: -TURN }),
+    k(0.76, [-0.5, 1.2, 0.02], [-0.85, 0.1, -0.5], { yaw: -0.65, drop: 0.46, pitch: 0.4, flip: -TURN }),
+    k(1.25, [-0.5, 1.22, 0.02], [-0.85, 0.14, -0.5], { yaw: -0.7, drop: 0.32, pitch: 0.26, flip: -TURN })] },
+  stormLeft: storm(1), stormRight: storm(-1),
+  // From the air: he hangs for a heartbeat, then drops. The ground decides when it ends.
+  comet: { lead: 1, free: Infinity, end: Infinity, events: [[0.02, 'float']], keys: [
+    k(0.12, [-0.05, 1.82, -0.02], [0, 0.3, -0.95], { drop: 0.02, pitch: -0.3, two: 1 }), k(9, [-0.05, 1.82, 0.0], [0, 0.36, -0.93], { drop: 0.02, pitch: -0.24, two: 1 })] },
+  impact: { lead: 1, free: 0.45, end: 0.95, events: [[0.03, 'quake']], keys: [
+    k(0.035, [-0.04, 0.94, 0.42], [0, -0.45, 0.89], { drop: 0.48, pitch: 0.52, two: 1 }), k(0.15, [-0.03, 0.9, 0.38], [0.04, -0.52, 0.85], { drop: 0.5, pitch: 0.54, two: 1 }),
+    k(0.95, [-0.03, 0.98, 0.38], [0.05, -0.42, 0.9], { drop: 0.36, pitch: 0.4, two: 1 })] },
   // Hold: he sinks, thumb on the guard, and waits. Release: gone. The cuts appear when the blade clicks home.
   coil: { lead: -1, free: Infinity, end: Infinity, reach: [0, 0.12], keys: [
     s(0.22, 0, { yaw: 0.7, drop: 0.36, pitch: 0.42 }), s(0.5, 0.03, { yaw: 0.82, drop: 0.4, pitch: 0.48, pull: 0.3 }), s(9, 0.03, { yaw: 0.82, drop: 0.4, pitch: 0.48, pull: 0.3 })] },
@@ -81,12 +162,12 @@ export const MOVES = {
     s(1.66, 0, { yaw: 0.24, drop: 0.03 }),
     s(1.95, 0, { yaw: 0.02, drop: 0 })] },
 };
-const FLOW = { draw: 'slant', slant: 'whirl', whirl: 'heaven', heaven: 'cross', cross: 'slant', flash: 'slant' };
-const NUMBERS = ['yaw', 'pitch', 'drop', 'two', 'pull', 'spin', 'hop'];
+const FLOW = { draw: 'slant', slant: 'whirl', whirl: 'heaven', heaven: 'cross', cross: 'dragon', dragon: 'slant', flash: 'slant', thrust: 'slant', gustLeft: 'slant', gustRight: 'slant', retreat: 'slant', sweep: 'heaven', skyfall: 'whirl', moonflip: 'thrust', stormLeft: 'heaven', stormRight: 'heaven', impact: 'whirl' };
+const NUMBERS = ['yaw', 'pitch', 'drop', 'two', 'pull', 'spin', 'hop', 'flip'];
 
 export class Sword {
   move = null; t = 0; reach = 0; lunge = 0; lead = -1; out = 0;
-  body = { yaw: 0, pitch: 0, drop: 0, two: 0, pull: 0, spin: 0, hop: 0 }; hips = 0; events = [];
+  body = { yaw: 0, pitch: 0, drop: 0, two: 0, pull: 0, spin: 0, hop: 0, flip: 0 }; hips = 0; events = []; slide = 0; turning = false;
   hand = V(); dir = V(0, -1, 0); edge = V(0, 0, 1);
   sayaMatrix = new THREE.Matrix4();
   #from = null; #queued = false; #last = null;
@@ -108,11 +189,18 @@ export class Sword {
   get busy() { return this.move && this.move !== 'flick' && this.move !== 'sheathe'; }
   get drawn() { return this.move !== null; }
 
+  touchdown() { if (this.move === 'comet') this.#start('impact'); }
   coil() { if (!this.busy) this.#start('coil'); }
   release() { if (this.move === 'coil') this.#start(this.t > 0.3 ? 'flash' : 'draw'); }
 
   // Pressed attack: starts at once, or flows on from the running cut.
-  attack() {
+  // name: a move called by direction. urgent: a double click, which may replace a cut that has only just begun.
+  attack(name, urgent) {
+    if (name) {
+      if (!this.busy || (urgent && this.t < 0.34)) this.#start(name);
+      else if (this.t > 0.12) this.#queued = name;
+      return;
+    }
     if (!this.move) return this.#start('draw');
     if (this.busy) { if (this.t > 0.12) this.#queued = true; return; }
     const inside = this.move === 'sheathe' && this.t > 0.7;
@@ -120,13 +208,13 @@ export class Sword {
   }
 
   #start(name) {
-    const from = { t: 0, hand: this.hand.clone(), dir: this.dir.clone(), ...this.body, spin: 0 }; // a full turn ends where it began
+    const from = { t: 0, hand: this.hand.clone(), dir: this.dir.clone(), ...this.body, spin: 0, flip: 0 }; // a full turn ends where it began
     // The hand is already on the grip when a draw interrupts sheathing.
     this.reachFrom = this.reach;
     this.#from = this.move ? from : null;
     this.move = name; this.t = 0; this.#queued = false; this.lead = MOVES[name].lead;
     if (this.busy) this.#last = name;
-    this.said = 0; this.wasSpin = 0;
+    this.said = 0; this.wasSpin = 0; this.events.push('start');
   }
 
   // Turns a key into real vectors. Scabbard keys follow the hip wherever it is right now.
@@ -152,7 +240,7 @@ export class Sword {
 
   // Call after the hips are placed. sink: how much lower the hips are than when standing.
   update(dt, resting) {
-    this.lunge = 0;
+    this.lunge = this.slide = 0; this.turning = false;
     this.sayaMatrix.copy(this.root.matrixWorld).invert().multiply(this.scabbard.matrixWorld);
     if (!this.move) {
       Object.assign(this, this.#solve({ saya: 0 }));
@@ -163,7 +251,7 @@ export class Sword {
     }
     this.t += dt;
     let m = MOVES[this.move];
-    if (this.#queued && this.t >= m.free) { this.#start(FLOW[this.move]); m = MOVES[this.move]; }
+    if (this.#queued && this.t >= m.free) { this.#start(this.#queued === true ? FLOW[this.move] : this.#queued); m = MOVES[this.move]; }
     else if (this.t >= m.end) {
       if (this.busy) this.#start('flick');
       else if (this.move === 'flick') this.#start('sheathe');
@@ -174,7 +262,7 @@ export class Sword {
     const now = this.#sample(this.t);
     // The edge leads: it faces wherever the blade is travelling, and turns up again near the scabbard.
     const turn = V().subVectors(now.dir, this.dir), speed0 = (now.spin - this.wasSpin) || 0;
-    turn.x += speed0 * now.dir.z; turn.z -= speed0 * now.dir.x; this.wasSpin = now.spin; // the whole body may be turning too
+    turn.x += speed0 * now.dir.z; turn.z -= speed0 * now.dir.x; this.wasSpin = now.spin; this.turning = Math.abs(speed0) > dt * 2 || Math.abs(now.flip) % TURN > 0.05; // the whole body may be turning too
     const speed = turn.length() / Math.max(dt, 1e-3);
     if (speed > 3 && now.home < 0.5) this.edge.lerp(turn.normalize(), Math.min(1, dt * 45));
     else if (now.home > 0.02) this.edge.lerp(turn.set(0, 1, 0).transformDirection(this.sayaMatrix), Math.min(1, dt * 30 * now.home));
@@ -183,11 +271,13 @@ export class Sword {
     for (const name of NUMBERS) this.body[name] = now[name];
     this.hips = this.#sample(Math.min(this.t + 0.055, m.end)).yaw; // hips arrive first, the blade last
     this.reach = 1;
+    if (!m.reach && !this.#from) this.reach = clamp(this.t / 0.08); // straight out of the scabbard
     if (m.reach) {
       const [a, b] = m.reach, r = clamp((this.t - a) / (b - a));
       this.reach = Math.max(r * r * (3 - 2 * r), this.move === 'draw' && this.#from ? this.reachFrom : 0);
     }
-    if (m.lunge) { const [a, b, v] = m.lunge; this.lunge = this.t > a && this.t < b ? Math.sin(Math.PI * (this.t - a) / (b - a)) * v : 0; }
+    const surge = ([a, b, v] = [0, 0, 0]) => (this.t > a && this.t < b ? Math.sin(Math.PI * (this.t - a) / (b - a)) * v : 0);
+    this.lunge = surge(m.lunge); this.slide = surge(m.slide);
   }
 
   // Puts the steel where the hand really ended up (arms have a limited reach).

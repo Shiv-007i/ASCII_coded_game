@@ -7,6 +7,8 @@ import { EDGE, height, POND, pondDistance } from './world/terrain.js';
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 
+// Which move a click means: [direction held, single click, double click].
+const CALLS = { up: ['thrust', 'skyfall'], left: ['gustLeft', 'stormLeft'], right: ['gustRight', 'stormRight'], down: ['retreat', 'moonflip'] };
 const KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   ShiftLeft: 'run', ShiftRight: 'run', Space: 'jump', KeyV: 'lens', KeyQ: 'coil',
@@ -39,6 +41,7 @@ export class Player {
   yaw = Math.PI; pitch = 0.1; zoom = 4.3; indoor = 0;
   #idleLook = 9; #dist = 13; #pivot = new THREE.Vector3(); #lastYaw = Math.PI; #fov = 40; #shake = 0; #kick = 0;
   #vy = 0; #grounded = true; #air = 0; #wantJump = 9;
+  #aim = null; #lastCall = ''; #sinceCall = 9;
   #body = new Capsule(new THREE.Vector3(), new THREE.Vector3(), 0.28);
   #ray = new THREE.Vector3();
 
@@ -49,7 +52,7 @@ export class Player {
     addEventListener('keydown', (e) => {
       // A focused control in the panel keeps its own keys.
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('#ui')) return;
-      if (e.code === 'KeyF' && !e.repeat) samurai.attack();
+      if (e.code === 'KeyF' && !e.repeat) this.attack();
       if (e.code === 'KeyR' && !e.repeat) samurai.toggleRest();
       const k = KEYS[e.code];
       if (!k) return;
@@ -67,7 +70,7 @@ export class Player {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     let dragging = false;
     canvas.addEventListener('pointerdown', (e) => {
-      if (document.pointerLockElement === canvas) { if (e.button === 0) samurai.attack(); else if (e.button === 2) samurai.coil(); return; }
+      if (document.pointerLockElement === canvas) { if (e.button === 0) this.attack(); else if (e.button === 2) samurai.coil(); return; }
       dragging = true; canvas.setPointerCapture(e.pointerId);
       // Locking can be refused (for example inside a frame); dragging still works then.
       if (e.pointerType === 'mouse') canvas.requestPointerLock?.()?.catch?.(() => {});
@@ -82,10 +85,23 @@ export class Player {
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom = clamp(this.zoom * Math.exp(e.deltaY * 0.0011), 2.4, 9); }, { passive: false });
   }
 
+  // Direction keys at the moment of the click choose the move. Two quick clicks choose its big sister.
+  attack() {
+    const s = this.samurai, held = this.held;
+    if (!this.#grounded) { if (this.#air > 0.1) s.attack('comet'); return; }
+    const way = held.has('left') ? 'left' : held.has('right') ? 'right' : held.has('down') ? 'down' : held.has('up') ? 'up' : '';
+    const twice = way && way === this.#lastCall && this.#sinceCall < 0.32;
+    this.#lastCall = twice ? '' : way; this.#sinceCall = 0;
+    if (!way) { this.#aim = null; return s.attack(); }
+    this.#aim = this.yaw;
+    s.attack(twice ? CALLS[way][1] : way === 'up' && s.speed > 4 ? 'sweep' : CALLS[way][0], twice);
+  }
+
   look(dx, dy) { this.yaw = wrap(this.yaw - dx); this.pitch = clamp(this.pitch + dy, -0.42, 1.25); this.#idleLook = 0; }
 
   // real: seconds on the clock. dt: seconds in the world, which effects may slow down.
   update(dt, real, fx) {
+    this.#sinceCall += real;
     this.#move(dt);
     this.#film(real, fx);
   }
@@ -105,12 +121,14 @@ export class Player {
     const wade = pondDistance(pos.x, pos.z) < 1.1 ? clamp(POND.level - pos.y, 0, 1) : 0;
     want *= 1 - 0.55 * smooth(0.1, 0.7, wade);
     if (s.attacking) want = s.sword.move === 'coil' ? 0 : Math.min(want, 1.4);
+    if (s.attacking && this.#aim !== null) { want = 0; dir = this.#aim; } // called moves face where the camera looks
+    else if (!s.attacking) this.#aim = null;
     if (s.resting) want = 0;
     // Weight: he turns along an arc, slows into sharp turns and steers less in the air.
     const diff = wrap(dir - s.yaw), running = smooth(2.6, 5.5, s.speed), hold = this.#grounded ? 1 : 0.35;
     want *= Math.max(0.22, Math.cos(clamp(Math.abs(diff), 0, 2.4) / 1.75));
     s.speed += clamp(want - s.speed, -13 * hold * dt, (want > 3 ? 8 : 6.5) * hold * dt);
-    const turn = want ? clamp(diff * lerp(9.5, 6.8, running), -8, 8) * hold : 0;
+    const turn = s.attacking && this.#aim !== null ? clamp(diff * 16, -14, 14) : want ? clamp(diff * lerp(9.5, 6.8, running), -8, 8) * hold : 0;
     s.turn = lerp(s.turn, turn, ease(14, dt));
     s.yaw = wrap(s.yaw + s.turn * dt);
 
@@ -118,9 +136,11 @@ export class Player {
     if (this.#wantJump < 0.14 && this.#air < GRACE && !s.attacking) {
       this.#vy = JUMP * (1 - 0.4 * smooth(0.2, 0.8, wade)); this.#grounded = false; this.#air = this.#wantJump = 1; s.resting = false;
     }
-    const steps = Math.max(1, Math.ceil(dt * Math.max(s.speed + s.lunge, Math.abs(this.#vy)) / 0.12)), h = dt / steps, body = this.#body;
+    const steps = Math.max(1, Math.ceil(dt * Math.max(s.sword.move === 'comet' ? 24 : 0, s.speed + Math.abs(s.lunge) + Math.abs(s.slide), Math.abs(this.#vy)) / 0.12)), h = dt / steps, body = this.#body;
     for (let i = 0; i < steps; i++) {
-      pos.x += Math.sin(s.yaw) * (s.speed + s.lunge) * h; pos.z += Math.cos(s.yaw) * (s.speed + s.lunge) * h;
+      const go = (s.speed + s.lunge) * h, side = s.slide * h, sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
+      pos.x += sn * go + cs * side; pos.z += cs * go - sn * side;
+      if (s.sword.move === 'comet' && !this.#grounded) this.#vy = s.sword.t < 0.2 ? 1.2 : -24;
       if (!this.#grounded) { this.#vy = Math.max(this.#vy - (this.#vy > 0 ? RISE : FALL) * h, -22); pos.y += this.#vy * h; }
       // The body floats above step height; feet are placed by looking down. So stairs feel like slopes.
       body.start.set(pos.x, pos.y + STEP + 0.28, pos.z); body.end.set(pos.x, pos.y + 1.45, pos.z);
@@ -164,10 +184,10 @@ export class Player {
 
     // The pivot trails him with weight, so he moves inside the frame.
     const p = this.#pivot, h = ease(lerp(11, 7.5, running), dt);
-    p.x = lerp(p.x, pos.x, h); p.z = lerp(p.z, pos.z, h); p.y = lerp(p.y, pos.y + s.sword.body.hop * 0.55 - mood.dim * 0.25 + (s.resting ? 0.95 : 1.42), ease(s.grounded ? 7 : 4.5, dt));
+    p.x = lerp(p.x, pos.x, h); p.z = lerp(p.z, pos.z, h); p.y = lerp(p.y, pos.y + s.sword.body.hop * 0.62 - mood.dim * 0.25 + (s.resting ? 0.95 : 1.42), ease(s.grounded ? 7 : 4.5, dt));
     // In a fight the camera steps aside, so his back does not hide the blade.
     this.duel = lerp(this.duel ?? 0, s.attacking ? 1 : 0, ease(s.attacking ? 5 : 1.6, dt));
-    let want = lerp(this.zoom * (1 + running * 0.16 + this.duel * 0.12 - mood.dim * 0.3), Math.min(this.zoom, 3.1), this.indoor);
+    let want = lerp(this.zoom * (1 + running * 0.16 + this.duel * 0.12 + s.sword.body.hop * 0.16 - mood.dim * 0.3), Math.min(this.zoom, 3.1), this.indoor);
     this.#shake += dt * (0.5 + s.speed * 1.3); this.#kick *= Math.exp(-dt * 7);
     const sway = 0.004 + running * 0.009, q = this.#shake;
     const yaw = this.yaw + Math.sin(q * 0.9) * sway, pitch = this.pitch + Math.sin(q * 1.3 + 1) * sway * 0.7;
