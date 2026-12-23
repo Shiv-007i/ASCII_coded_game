@@ -101,7 +101,7 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 | `src/intro.js`, `src/title.worker.js` | The title page and the loading |
 | `src/duel.js`, `src/rules.js` | Two-player fights: rounds, hits, camera, and all damage numbers |
 | `src/duel-ui.js` | Menu, lobby, health bars |
-| `src/rig.js`, `src/armour.js` | The skeleton with its one skin, and all plates, hands and shoes |
+| `src/rig.js`, `src/armour.js`, `src/frost.js` | The skeleton with its one skin, and all plates, hands and shoes. Yuki's suit follows old samurai armour: horned helmet, iron war face, laced rows |
 | `src/looks.js`, `src/aura.js` | The two fighters and their auras |
 | `src/opening.js` | The opening: he falls, cuts the title in half, it shatters, and the pieces become the game |
 | `src/combos.js` | Every combo, and how button presses become moves |

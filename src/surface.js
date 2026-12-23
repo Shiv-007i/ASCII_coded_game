@@ -184,7 +184,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false) => new THREE.S
         // Lacquer, steel and gold mirror a painted evening: dark ground, a burning horizon, a cold sky, one hard highlight.
         if (metal > .02) {
           vec3 R = reflect(-V, N); float up = R.y + .12 * sin(R.x * 5. + R.z * 4.);
-          vec3 sky = mix(vec3(.05, .045, .09), vec3(1.7, .75, .32), smoothstep(-.32, -.04, up)); sky = mix(sky, vec3(.42, .52, .95), smoothstep(.02, .22, up)); sky = mix(sky, vec3(1.25, 1.35, 1.6), smoothstep(.62, .78, up));
+          vec3 sky = mix(vec3(.05, .045, .09), mix(vec3(1.7, .75, .32), uAura.rgb * 1.5 + .16, min(uAura.w, 1.) * .75), smoothstep(-.32, -.04, up)); sky = mix(sky, vec3(.42, .52, .95), smoothstep(.02, .22, up)); sky = mix(sky, vec3(1.25, 1.35, 1.6), smoothstep(.62, .78, up));
           vec3 plate = dye * (.28 + 1.5 * sky) + sky * .1 + vec3(1.2, 1.25, 1.4) * smoothstep(.93, .97, dot(R, moon));
           lit = mix(lit, plate, metal);
         }

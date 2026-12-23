@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { frostArmour } from './frost.js';
 import { ID, Kit, clamp, lerp, rng } from './kit.js';
 
 const UP = new THREE.Vector3(0, 1, 0), B = ID.BODY, S = ID.SCARF, PI = Math.PI;
@@ -79,7 +80,7 @@ const tiltPlate = (cfg, tilt, flipZ = false) => {
   return g;
 };
 
-// Closed crescent matching moonHelm proportions without self-crossing horn tips.
+// Closed crescent without self-crossing horn tips.
 function crescent(R, r, dy, depth = 0.008, seg = 16) {
   const yInt = clamp((R * R - r * r + dy * dy) / (2 * dy), -R * 0.92, R * 0.92);
   const thO = Math.asin(clamp(yInt / R, -0.95, 0.95)), thI = Math.asin(clamp((yInt - dy) / r, -0.95, 0.95));
@@ -288,132 +289,7 @@ function buildKage(C, hasHat) {
   return { hips, chest, head, upper, fore, thigh, shin, foot };
 }
 
-// ---------- YUKI: The Frost Blade ----------
-function buildYuki(C, hasHat) {
-  const plate = '#c4d7f0', plateB = '#9fbce6', silver = '#e4eefc', navy = '#1c2848', furA = '#f0f5fc', furB = '#d4e1f2', ice = '#5bc4ff';
-  const chest = K(), hips = K(), head = addHeadBase(C, '#e8effa', '#cbd8ee', true, hasHat), r = rng(99);
-
-  // Slimmer torso, frost scarf and fitted silver-blue breastplate with crescent and ridges.
-  chest.add(lathe([[0.130, -0.04], [0.136, 0.09], [0.168, 0.25], [0.172, 0.34], [0.078, 0.45], [0.050, 0.50]], 18), { color: C.under, id: B, scale: [1.02, 1, 0.74] });
-  addScarfCollar(chest, C, 0.458);
-  for (const face of [0, PI]) {
-    chest.add(curvedPlate({ r: 0.146, rTop: 0.178, arc: 2.75, arcTop: 2.86, h: 0.135, t: 0.011, depth: 0.74, curveY: 0.008, segA: 9, segH: 2 }), { color: plate, id: B, sway: 0.78, pos: [0, 0.145, 0], rot: [0, face, 0], scale: [1.02, 1, 1] });
-    chest.add(curvedPlate({ r: 0.176, rTop: 0.172, arc: 2.84, arcTop: 2.50, h: 0.125, t: 0.012, depth: 0.75, curveY: 0.016, segA: 9, segH: 2 }), { color: plate, id: B, sway: 0.80, pos: [0, 0.268, 0], rot: [0, face, 0], scale: [1.02, 1, 1] });
-    chest.add(curvedPlate({ r: 0.177, arc: 2.50, h: 0.011, t: 0.012, depth: 0.75, segA: 8, segH: 1, bevel: 0.2 }), { color: silver, id: B, sway: 0.94, pos: [0, 0.328, 0], rot: [0, face, 0], scale: [1.02, 1, 1] });
-    chest.add(curvedPlate({ r: 0.149, arc: 2.74, h: 0.011, t: 0.011, depth: 0.74, segA: 8, segH: 1, bevel: 0.2 }), { color: silver, id: B, sway: 0.94, pos: [0, 0.080, 0], rot: [0, face, 0], scale: [1.02, 1, 1] });
-    chest.add(curvedPlate({ r: 0.184, arc: 0.09, h: 0.240, t: 0.010, depth: 0.76, curveY: 0.014, segA: 2, segH: 3, bevel: 0.2 }), { color: silver, id: B, sway: 0.95, pos: [0, 0.205, 0], rot: [0, face, 0] });
-    for (const s of [-1, 1]) chest.add(curvedPlate({ r: 0.181, arc: 0.06, h: 0.215, t: 0.008, depth: 0.75, curveY: 0.010, a0: s * 0.44, skew: s * 0.36, segA: 2, segH: 2, bevel: 0.2 }), { color: silver, id: B, sway: 0.94, pos: [0, 0.205, 0], rot: [0, face, 0], scale: [1.02, 1, 1] });
-  }
-  chest.add(crescent(0.052, 0.044, 0.014, 0.009), { color: silver, id: B, sway: 0.96, pos: [0, 0.278, 0.150], rot: [-0.14, 0, 0] });
-  chest.add(oct(0.011), { color: ice, id: B, emissive: 1.4, pos: [0, 0.278, 0.156], scale: [0.8, 1.2, 0.65] });
-  // Fur-trimmed left shoulder mantle (x positive) matching upper[0].
-  for (let k = 0; k < 8; k++) {
-    const a = -0.95 + k * 0.27;
-    chest.add(sph(0.036 + r() * 0.008, 8, 6), { color: k % 2 ? furB : furA, id: B, pos: [0.168 + Math.cos(a) * 0.030, 0.358 - Math.abs(a) * 0.018, Math.sin(a) * 0.088], scale: [1.15, 0.78, 1.15] });
-  }
-  chest.add(oct(0.010), { color: ice, id: B, emissive: 1.2, pos: [0.162, 0.365, 0.098] });
-  chest.add(curvedPlate({ r: 0.09, arc: 0.45, h: 0.095, t: 0.011, segA: 3, segH: 1 }), { color: plateB, id: B, sway: 0.75, pos: [-0.175, 0.355, 0], rot: [0, -PI * 0.5, 0] });
-
-  // Hips: wide navy obi, silver cord, big bow at the back and 4 petal hip plates.
-  hips.add(lathe([[0.156, -0.16], [0.160, 0], [0.138, 0.14]], 16), { color: C.hakama, id: B, scale: [1.02, 1, 0.80] });
-  hips.add(lathe([[0.164, 0.025], [0.156, 0.10], [0.150, 0.168]], 20), { color: navy, id: B, sway: 0.08, scale: [1.05, 1, 0.84] });
-  for (const [yy, rr] of [[0.030, 0.166], [0.162, 0.152]]) hips.add(tor(rr, 0.0055, 5, 22), { color: silver, id: B, sway: 0.92, pos: [0, yy, 0], rot: [PI / 2, 0, 0], scale: [1.06, 0.85, 1] });
-  hips.add(tor(0.161, 0.007, 6, 22), { color: silver, id: B, sway: 0.94, pos: [0, 0.098, 0], rot: [PI / 2, 0, 0], scale: [1.07, 0.86, 1] });
-  hips.add(crescent(0.025, 0.021, 0.007, 0.006, 12), { color: silver, id: B, sway: 0.95, pos: [0, 0.100, 0.144] });
-  hips.add(oct(0.008), { color: ice, id: B, emissive: 1.3, pos: [0, 0.100, 0.150] });
-  hips.add(cap(0.030, 0.044, 2, 8), { color: navy, id: B, sway: 0.08, pos: [0, 0.105, -0.152], rot: [0, 0, PI * 0.5] });
-  const loopSh = new THREE.Shape(), tailSh = new THREE.Shape();
-  loopSh.moveTo(0, -0.024); loopSh.quadraticCurveTo(0.125, -0.072, 0.172, 0.015); loopSh.quadraticCurveTo(0.130, 0.095, 0, 0.034); loopSh.closePath();
-  tailSh.moveTo(-0.030, 0); tailSh.lineTo(0.030, 0); tailSh.lineTo(0.044, -0.255); tailSh.lineTo(0, -0.215); tailSh.lineTo(-0.044, -0.255); tailSh.closePath();
-  const loopG = ext(loopSh, 0.016, 10, true), rimG = ext(loopSh, 0.006, 10, true), tailG = ext(tailSh, 0.009, 4, true);
-  for (const s of [-1, 1]) {
-    const ly = s > 0 ? -0.28 : PI + 0.28;
-    hips.add(loopG, { color: navy, id: B, sway: 0.08, pos: [s * 0.016, 0.105, -0.156], rot: [0.22, ly, s * 0.22] });
-    hips.add(rimG, { color: silver, id: B, sway: 0.92, pos: [s * 0.016, 0.105, -0.164], rot: [0.22, ly, s * 0.22], scale: [1.04, 1.08, 1] });
-    hips.add(tailG, { color: navy, id: B, sway: 0.08, pos: [s * 0.048, 0.078, -0.162], rot: [0.22, s * -0.18, s * 0.26] });
-  }
-  for (const ang of [0.72, -0.72, 2.38, -2.38]) {
-    const ell = Math.hypot(1.02 * Math.sin(ang), 0.80 * Math.cos(ang));
-    hips.add(tiltPlate({ r: 0.196 * ell, rTop: 0.188 * ell, arc: 0.98, h: 0.215, t: 0.010, tip: 0.26, arch: -0.052, curveY: 0.010, segA: 6, segH: 2 }, -0.22), { color: plate, id: B, sway: 0.78, pos: [0, -0.068, 0], rot: [0, ang, 0] });
-    hips.add(tiltPlate({ r: 0.202 * ell, rTop: 0.194 * ell, arc: 0.10, h: 0.185, t: 0.008, tip: 0.35, curveY: 0.010, segA: 2, segH: 2, bevel: 0.2 }, -0.22), { color: silver, id: B, sway: 0.94, pos: [0, -0.062, 0], rot: [0, ang, 0] });
-  }
-
-  // Upper arms: 4 feather plates on RIGHT arm (i=1) only; fur-trimmed shoulder on LEFT (i=0).
-  const upper = [0, 1].map((i) => {
-    const kit = K();
-    kit.add(lathe([[0.052, -0.01], [0.048, 0.15], [0.042, 0.29]], 12), { color: C.robe, id: B });
-    kit.add(tor(0.043, 0.006, 5, 14), { color: silver, id: B, sway: 0.92, pos: [0, 0.278, 0], rot: [PI / 2, 0, 0] });
-    if (i === 1) {
-      for (let k = 0; k < 4; k++) {
-        const rr = 0.062 + k * 0.006, yy = 0.045 + k * 0.042, fl = 0.24 + k * 0.05, yaw = -PI * 0.5 - k * 0.08;
-        // flipZ points the tapered feather tip down toward the elbow while keeping +z convex outward.
-        kit.add(tiltPlate({ r: rr, rTop: rr - 0.005, arc: 1.55 - k * 0.10, h: 0.095, t: 0.010, depth: 0.92, tip: 0.24, archTop: 0.018, segA: 5, segH: 1 }, fl, true), { color: k % 2 ? silver : plate, id: B, sway: k % 2 ? 0.92 : 0.80, pos: [-0.012 - k * 0.008, yy, -k * 0.006], rot: [0, yaw, 0] });
-        kit.add(tiltPlate({ r: rr + 0.006, arc: 0.11, h: 0.072, t: 0.007, segA: 2, segH: 1, bevel: 0.2 }, fl), { color: silver, id: B, sway: 0.95, pos: [-0.014 - k * 0.008, yy + 0.004, -k * 0.006], rot: [0, yaw, 0] });
-      }
-      kit.add(oct(0.009), { color: ice, id: B, emissive: 1.2, pos: [-0.074, 0.018, 0] });
-    } else for (let k = 0; k < 7; k++) {
-      const a = -1.0 + k * 0.34;
-      kit.add(sph(0.028 + r() * 0.007, 8, 6), { color: k % 2 ? furB : furA, id: B, pos: [0.036 + Math.cos(a) * 0.024, 0.012 + Math.abs(a) * 0.012, Math.sin(a) * 0.052], scale: [0.95, 1.05, 1.05] });
-    }
-    return kit;
-  });
-
-  // Forearms: long fingerless gloves, silver bracer and real hand.
-  const fore = [0, 1].map((i) => {
-    const side = i === 0 ? 1 : -1, kit = K(), yaw = side * PI * 0.5;
-    kit.add(lathe([[0.041, -0.01], [0.036, 0.12], [0.029, 0.255]], 12), { color: navy, id: B });
-    kit.add(tor(0.041, 0.0055, 5, 14), { color: silver, id: B, sway: 0.92, pos: [0, 0.012, 0], rot: [PI / 2, 0, 0] });
-    kit.add(curvedPlate({ r: 0.044, rTop: 0.034, arc: 2.35, h: 0.165, t: 0.009, archTop: 0.018, segA: 6, segH: 1 }), { color: silver, id: B, sway: 0.92, pos: [0, 0.145, 0], rot: [0, yaw, 0] });
-    kit.add(curvedPlate({ r: 0.047, rTop: 0.037, arc: 0.24, h: 0.150, t: 0.007, segA: 2, segH: 1, bevel: 0.2 }), { color: plateB, id: B, sway: 0.78, pos: [0, 0.145, 0], rot: [0, yaw, 0] });
-    kit.add(tor(0.034, 0.0045, 4, 14), { color: silver, id: B, sway: 0.94, pos: [0, 0.215, 0], rot: [PI / 2, 0, 0] });
-    addHand(kit, side, C.skin, navy);
-    return kit;
-  });
-
-  // Thighs: slim fitted navy leg with silver-edged thigh-high top trim.
-  const thigh = [0, 1].map(() => {
-    const kit = K();
-    kit.add(lathe([[0.078, 0], [0.068, 0.22], [0.058, 0.44]], 12), { color: C.hakama, id: B });
-    kit.add(lathe([[0.062, 0.36], [0.060, 0.445]], 12), { color: navy, id: B, sway: 0.08 });
-    kit.add(tor(0.062, 0.0055, 5, 16), { color: silver, id: B, sway: 0.92, pos: [0, 0.364, 0], rot: [PI / 2, 0, 0] });
-    kit.add(oct(0.008), { color: ice, id: B, emissive: 1.2, pos: [0, 0.364, 0.066] });
-    return kit;
-  });
-
-  // Shins: tall silver-edged boots with a crescent at the knee.
-  const shin = [0, 1].map(() => {
-    const kit = K();
-    kit.add(lathe([[0.059, 0.015], [0.061, 0.14], [0.048, 0.34], [0.044, 0.455]], 14), { color: navy, id: B, sway: 0.1 });
-    kit.add(curvedPlate({ r: 0.063, rTop: 0.060, arc: PI * 1.9, h: 0.052, t: 0.008, archTop: 0.016, segA: 10, segH: 1 }), { color: plate, id: B, sway: 0.80, pos: [0, 0.030, 0] });
-    kit.add(tor(0.063, 0.006, 5, 16), { color: silver, id: B, sway: 0.94, pos: [0, 0.012, 0], rot: [PI / 2, 0, 0] });
-    kit.add(crescent(0.034, 0.028, 0.009, 0.007, 14), { color: silver, id: B, sway: 0.96, pos: [0, 0.026, 0.068] });
-    kit.add(oct(0.0085), { color: ice, id: B, emissive: 1.3, pos: [0, 0.026, 0.074] });
-    kit.add(curvedPlate({ r: 0.059, rTop: 0.046, arc: 0.14, h: 0.34, t: 0.007, segA: 2, segH: 2, bevel: 0.2 }), { color: silver, id: B, sway: 0.92, pos: [0, 0.245, 0] });
-    kit.add(tor(0.046, 0.005, 4, 14), { color: silver, id: B, sway: 0.92, pos: [0, 0.405, 0], rot: [PI / 2, 0, 0] });
-    return kit;
-  });
-
-  // Feet: sleek silver-edged heeled navy boots resting cleanly at y = -0.085.
-  const sole = new THREE.Shape();
-  sole.moveTo(-0.032, 0.015); sole.lineTo(0.032, 0.015); sole.lineTo(0.036, 0.105);
-  sole.quadraticCurveTo(0, 0.150, -0.036, 0.105); sole.closePath();
-  const soleG = ext(sole, 0.012, 10);
-  const foot = [0, 1].map(() => {
-    const kit = K();
-    kit.add(cyl(0.042, 0.044, 0.052, 12), { color: navy, id: B, sway: 0.1, pos: [0, -0.008, -0.004] });
-    kit.add(sph(0.043, 12, 8), { color: navy, id: B, sway: 0.1, pos: [0, -0.044, 0.036], scale: [0.92, 0.72, 1.88] });
-    kit.add(sph(0.034, 10, 6), { color: navy, id: B, sway: 0.1, pos: [0, -0.048, -0.028], scale: [0.96, 0.78, 1] });
-    kit.add(cyl(0.028, 0.022, 0.036, 8), { color: navy, id: B, sway: 0.1, pos: [0, -0.067, -0.028] });
-    kit.add(soleG, { color: silver, id: B, sway: 0.90, pos: [0, -0.073, 0], rot: [PI / 2, 0, 0] });
-    kit.add(new THREE.SphereGeometry(0.034, 10, 7, 0, PI * 2, 0, PI * 0.5), { color: silver, id: B, sway: 0.92, pos: [0, -0.056, 0.098], rot: [PI * 0.45, 0, 0], scale: [1.02, 1.32, 0.72] });
-    kit.add(tor(0.043, 0.0045, 4, 14, PI), { color: silver, id: B, sway: 0.92, pos: [0, -0.028, 0.014], rot: [-0.45, 0, 0] });
-    return kit;
-  });
-
-  return { hips, chest, head, upper, fore, thigh, shin, foot };
-}
-
 export function armour(look, hat) {
   const hasHat = hat ?? look.hat;
-  return look.name === 'Yuki' ? buildYuki(look, hasHat) : buildKage(look, hasHat);
+  return look.name === 'Yuki' ? frostArmour(look, addHand) : buildKage(look, hasHat);
 }

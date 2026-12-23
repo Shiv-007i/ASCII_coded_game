@@ -61,7 +61,8 @@ export class Rig {
     // The body itself: a robe that folds at the waist, crossed at the chest, and four limbs that bend.
     const open = (y) => Math.max(0, (y - 1.3) * 0.42);
     parts.push(skinTube(along([[0.79, 0.185], [0.93, 0.186], [1.07, 0.155], [1.2, 0.168], [1.37, 0.196], [1.47, 0.18], [1.53, 0.105], [1.57, 0.062], [1.66, 0.054]], 30, (y, r) => {
-      const w = smooth(1.02, 1.22, y); return { at: V(0, y, y > 1.5 ? 0.008 : 0), rx: r * (y > 1.52 ? 1 : 1.07), rz: r * (y > 1.52 ? 1 : 0.8), bones: [[n.hips, 1 - w], [n.chest, w]],
+      const w = smooth(1.02, 1.22, y); return { at: V(0, y, y > 1.5 ? 0.008 : 0), rx: r * (y > 1.52 ? 1 : 1.07 * (look.slim ?? 1)), rz: r * (y > 1.52 ? 1 : 0.8 * (look.slim ?? 1)), // slim: closer to the body, so the plates lie on top
+        bones: [[n.hips, 1 - w], [n.chest, w]],
         color: (x, z) => (y > 1.53 ? look.skin : y < 1.04 ? look.hakama : z > 0 && Math.abs(x) < open(y) ? (Math.abs(x) < open(y) - 0.022 ? look.skin : look.under) : look.robe) };
     }), 40, B));
     for (const i of [0, 1]) {
