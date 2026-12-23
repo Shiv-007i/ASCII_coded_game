@@ -4,7 +4,7 @@ import { clamp, lerp, smooth } from '../kit.js';
 // Pure functions only: this file decides where everything is, and draws nothing.
 export const WORLD = 340;      // side of the ground, metres
 export const EDGE = 150;       // the samurai is turned back around here
-export const START = { x: 0.6, z: 17 };
+export const START = { x: 0, z: -5 }; // in the arena, facing the main shrine
 
 // rot turns the front (local +Z) towards the arriving road.
 export const PLACES = {
@@ -15,7 +15,7 @@ export const PLACES = {
   farm:   { x: 25,  z: 13,  y: 1.3, flat: 8,  rot: -Math.PI / 2 },
   store:  { x: 28,  z: -29, y: 2.0, flat: 6,  rot: 0 },
   bell:   { x: -24, z: -44, y: 4.2, flat: 5,  rot: 0.7 },
-  arena:  { x: 0,   z: 1,   y: 0.1, flat: 10, rot: 0 }, // last, so no neighbouring hill reaches into it
+  arena:  { x: 0,   z: -9,  y: 0.1, flat: 19, rot: 0, blend: 4 }, // last, so no neighbouring hill reaches into it
 };
 
 // An oval pond. The bridge crosses it along x at z = POND.bridgeZ.
@@ -67,13 +67,13 @@ export function roadDistance(x, z) {
 
 export function height(x, z) {
   let h = n2(x / 42, z / 42) * 3.2 + n2(x / 15, z / 15, 1) * 0.7;
-  for (const p of Object.values(PLACES)) {
-    const d = Math.hypot(x - p.x, z - p.z);
-    h = lerp(h, p.y, smooth(p.flat + 20, p.flat, d));
-  }
+  const level = (p) => { h = lerp(h, p.y, smooth(p.flat + (p.blend ?? 20), p.flat, Math.hypot(x - p.x, z - p.z))); };
+  for (const p of Object.values(PLACES)) if (p !== PLACES.arena) level(p);
   const d = pondDistance(x, z);
   h = lerp(h, POND.level + 0.22, smooth(1.75, 1.12, d));
-  return lerp(h, POND.level - POND.depth, smooth(1.06, 0.6, d));
+  h = lerp(h, POND.level - POND.depth, smooth(1.06, 0.6, d));
+  level(PLACES.arena); // after everything else, so nothing reaches into it
+  return h;
 }
 
 // 1 on the road, 0 off it. The southern road crumbles as it leaves the heart.

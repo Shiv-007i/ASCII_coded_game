@@ -31,14 +31,14 @@ export class PhoneHost extends EventTarget {
 
   #read(msg) {
     if (msg.t === 'join') {
-      this.seats.set(msg.seat, { n: -1, x: 0, buttons: 0, shakes: null, at: -1e9, rtts: [], sent: new Map(), rate: 0, count: 0 });
+      this.seats.set(msg.seat, { n: -1, x: 0, y: 0, buttons: 0, shakes: null, at: -1e9, rtts: [], sent: new Map(), rate: 0, count: 0 });
       this.#emit('join', { seat: msg.seat, back: msg.back });
     } else if (msg.t === 'gone') this.#leave(msg.seat);
     const s = this.seats.get(msg.seat);
     if (!s) return;
     if (msg.t === 'in' && msg.n > s.n) {
       const shaken = s.shakes !== null && msg.k > s.shakes;
-      Object.assign(s, { n: msg.n, x: Math.max(-1, Math.min(1, +msg.x || 0)), buttons: msg.b | 0, shakes: msg.k | 0, at: performance.now() });
+      Object.assign(s, { n: msg.n, x: Math.max(-1, Math.min(1, +msg.x || 0)), y: Math.max(-1, Math.min(1, +msg.y || 0)), buttons: msg.b | 0, shakes: msg.k | 0, at: performance.now() });
       s.count++;
       if (shaken) this.#emit('shake', { seat: msg.seat });
     } else if (msg.t === 'pong' && s.sent.has(msg.id)) {
@@ -61,12 +61,12 @@ export class PhoneHost extends EventTarget {
     }
   }
 
-  /** { x: -1..1, buttons } for a seat, or null. Buttons release by themselves when the phone goes quiet. */
+  /** { x: -1..1, y: -1..1, buttons } for a seat, or null. Buttons release by themselves when the phone goes quiet. */
   input(seat) {
     const s = this.seats.get(seat);
     if (!s) return null;
     const live = performance.now() - s.at < SILENT_MS;
-    return { x: live ? s.x : 0, buttons: live ? s.buttons : 0, live };
+    return { x: live ? s.x : 0, y: live ? s.y : 0, buttons: live ? s.buttons : 0, live };
   }
 
   stats(seat) {

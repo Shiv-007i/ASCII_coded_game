@@ -117,13 +117,15 @@ export const makeSurface = (pattern) => new THREE.ShaderMaterial({
   fragmentShader: COMMON + LIGHTING + /* glsl */ `
     uniform vec3 uZenith;
     varying vec3 vCol, vN, vP; varying vec2 vMat;
+    uniform float uSpirit;
     #ifdef PATTERN
-      uniform sampler2D uPattern; uniform float uSpirit; varying vec2 vUv;
+      uniform sampler2D uPattern; varying vec2 vUv;
     #endif
     void main(){
-      vec3 dye = vCol;
+      vec3 dye = vCol; float thread = 0.; // thread: how much of this spot is gold embroidery
       #ifdef PATTERN
         vec4 art = texture2D(uPattern, vUv); dye = mix(vCol, art.rgb, art.a);
+        thread = art.a * smoothstep(.45, .85, art.r) * smoothstep(.2, .5, art.r - art.b);
       #endif
       float id = floor(vMat.x + .5);
       bool hero = vMat.x > 9.5 && vMat.x < 11.5, leaf = id == 4.;
@@ -133,10 +135,25 @@ export const makeSurface = (pattern) => new THREE.ShaderMaterial({
       if (!gl_FrontFacing && !leaf) N = -N;
       vec3 c = shade(dye, N, vP, leaf ? .5 : .15, leaf ? .9 : hero ? .25 : 0., id == 11. ? .12 : hero ? .5 : id == 7. ? .45 : .1);
       // The samurai carries his own soft light, so he never sinks into the dark.
-      if (hero) c += dye * (uRim * .62 + uSky * 1.4) * (.3 + .7 * max(dot(N, normalize(uEye - vP)), 0.)) * (id == 11. ? 1.5 : 1.);
-      #ifdef PATTERN
-        c += art.rgb * art.a * smoothstep(.35, .8, art.r) * uSpirit * .55;
-      #endif
+      if (hero) c += dye * (uRim * .62 + uSky * 1.4) * (.3 + .7 * max(dot(N, normalize(uEye - vP)), 0.)) * (id == 11. ? 1.5 : 1.) * (1. - uSpirit);
+      // Behind the curtain he is lit like a painting: moonlight from one side, fire from the other, silk that shines.
+      if (hero && uSpirit > 0.) {
+        vec3 V = normalize(uEye - vP), side = normalize(cross(vec3(0., 1., 0.), V)), M = N;
+        #ifdef PATTERN
+          // Woven cloth: fine threads catch the light one by one.
+          vec2 weave = vUv * vec2(230., 260.); M = normalize(N + side * sin(weave.x) * .045 + vec3(0., 1., 0.) * sin(weave.y) * .045);
+        #endif
+        vec3 moon = normalize(side * -.75 + vec3(0., .75, 0.) + V * .55), fire = normalize(side * .85 + vec3(0., .1, 0.) + V * .35);
+        float soft = pow(max(dot(N, moon) * .5 + .5, 0.), 2.2), warm = pow(max(dot(N, fire) * .5 + .5, 0.), 3.);
+        vec3 lit = dye * (vec3(.62, .78, 1.25) * soft * .95 + vec3(1.5, .72, .3) * warm * .75 + vec3(.05, .06, .11));
+        float shine = pow(max(dot(M, normalize(moon + V)), 0.), 22.), glint = pow(max(dot(M, normalize(fire + V)), 0.), 34.);
+        lit += (vec3(.5, .62, .95) * shine + vec3(1., .55, .22) * glint) * mix(.16, 1.5, thread) * mix(vec3(1.), dye * 2., thread);
+        float rim = pow(1. - max(dot(N, V), 0.), 4.);
+        lit += rim * mix(vec3(.25, .6, 1.25), vec3(1.4, .6, .2), smoothstep(-.4, .4, dot(N, side))) * (id == 11. ? .35 : .85);
+        for (int i = 0; i < 8; i++) { vec3 d = uLights[i].xyz - vP; float r2 = dot(d, d); lit += dye * vec3(1., .55, .2) * uLights[i].w * max(dot(N, d) / sqrt(r2 + .01), 0.) * 7. / (1. + r2 * .4); }
+        lit += dye * thread * .7; // the gold glows by itself
+        c = mix(c, lit, uSpirit);
+      }
       c += vCol * vMat.y * mix(.5, 2.6, clamp(uLantern, 0., 1.));
       if (id == 12.) { // polished metal: mirrors sky, ground and sun
         vec3 R = reflect(normalize(vP - uEye), N);

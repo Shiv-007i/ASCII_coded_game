@@ -8,7 +8,7 @@ const store = { // private tabs can refuse storage; the seat then simply is not 
 };
 
 export class PhonePad extends EventTarget {
-  x = 0; buttons = 0; shakes = 0; seat = null; tiltWorks = false; useTouch = false;
+  x = 0; y = 0; buttons = 0; shakes = 0; seat = null; tiltWorks = false; useTouch = false;
   #n = 0; #center = 0; #bank = 0; #lastSend = 0; #started = false; #filter = new OneEuro(); #shake = new ShakeDetector();
 
   /** Call from a tap: fullscreen, wake lock and vibration all need one. */
@@ -42,6 +42,8 @@ export class PhonePad extends EventTarget {
   }
 
   steerByTouch(x) { this.x = x; this.#send(true); }
+  /** A thumb stick: both axes, -1 to 1. Turns tilt off, or the two would fight. */
+  stick(x, y) { this.useTouch = true; this.x = x; this.y = y; this.#send(true); }
 
   #onTilt(e) {
     if (e.beta === null || e.gamma === null) return;
@@ -92,6 +94,6 @@ export class PhonePad extends EventTarget {
     if (!now && t - this.#lastSend < 14) return;
     if (this.ws.bufferedAmount > 400) return; // Wi-Fi is behind: old steering is worthless, skip it
     this.#lastSend = t;
-    this.ws.send(JSON.stringify({ t: 'in', n: ++this.#n, x: +this.x.toFixed(3), b: this.buttons, k: this.shakes }));
+    this.ws.send(JSON.stringify({ t: 'in', n: ++this.#n, x: +this.x.toFixed(3), y: +this.y.toFixed(3), b: this.buttons, k: this.shakes }));
   }
 }

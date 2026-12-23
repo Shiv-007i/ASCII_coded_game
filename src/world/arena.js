@@ -25,6 +25,11 @@ const C = {
   drumSkin: '#dfd3b8',
 };
 
+// Metres from the middle to the rim. The roads leave through gaps between the posts (degrees from the sides).
+const RADIUS = 17;
+const POSTS = { 1: [-58, -44, -30, -9, 5, 19, 32, 45, 58], [-1]: [-58, -45, -32, -19, -5, 15, 30, 44, 58] };
+const BOWLS = { 1: [-64, -37, 12, 38, 64], [-1]: [-64, -38, -12, 22, 64] };
+
 function localToWorld(place, lx, ly, lz) {
   const c = Math.cos(place.rot);
   const s = Math.sin(place.rot);
@@ -115,7 +120,7 @@ function mitsudomoeMask(px, pz, R) {
 // Gold wave (seigaiha) mask [0..1] inside dark rim band [rIn, rOut].
 function seigaihaGoldMask(r, theta, rIn, rOut) {
   const v = clamp((r - rIn) / (rOut - rIn));
-  const waves = 24;
+  const waves = 48;
   const uBase = (((theta / (Math.PI * 2)) % 1) + 1) % 1 * waves;
 
   // Border gold rings framing the dark band
@@ -157,10 +162,10 @@ function buildFloor(kit, rand) {
   for (let i = 1; i <= 12; i++) radii.push((i / 12) * 2.38);
   radii.push(2.48, 2.58, 2.68);
   for (let i = 1; i <= 7; i++) radii.push(2.68 + (i / 7) * (6.70 - 2.68));
-  for (let i = 1; i <= 9; i++) radii.push(6.70 + (i / 9) * (7.92 - 6.70));
+  for (let i = 1; i <= 22; i++) radii.push(6.70 + (i / 22) * (7.92 - 6.70));
   radii.push(8.04, 8.14);
 
-  const topGeo = createRingDiscGeometry(radii, 144, 0.30);
+  const topGeo = createRingDiscGeometry(radii, 432, 0.30);
   const slabNoise = Array.from({ length: 24 }, () => (rand() - 0.5) * 0.03);
 
   kit.add(topGeo, {
@@ -269,13 +274,11 @@ function addShide(kit, px, py, pz, tangentAngle) {
 }
 
 function buildPostsAndRopes(kit) {
-  const postRadius = 8.5;
-  // Angles from +-X axis so |x| >= 5.68 m (> 5 m either side of Z axis)
-  const localAngles = [-48, -16, 16, 48].map((deg) => (deg * Math.PI) / 180);
+  const postRadius = RADIUS + 0.45;
 
   for (const side of [-1, 1]) {
-    const groupPosts = [];
-    for (const a of localAngles) {
+    const groupPosts = [], degrees = POSTS[side];
+    for (const a of degrees.map((deg) => (deg * Math.PI) / 180)) {
       const px = side * postRadius * Math.cos(a);
       const pz = postRadius * Math.sin(a);
       groupPosts.push([px, pz]);
@@ -310,6 +313,7 @@ function buildPostsAndRopes(kit) {
     const ropeY = 2.68;
     const sag = 0.44;
     for (let i = 0; i < groupPosts.length - 1; i++) {
+      if (degrees[i + 1] - degrees[i] > 16) continue; // a road leaves here
       const [x0, z0] = groupPosts[i];
       const [x1, z1] = groupPosts[i + 1];
       const pts = [];
@@ -347,8 +351,7 @@ function buildPostsAndRopes(kit) {
 }
 
 function buildFireBowls(kit, lights) {
-  const bowlRadius = 9.6;
-  const localAngles = [-50, 0, 50].map((deg) => (deg * Math.PI) / 180);
+  const bowlRadius = RADIUS + 1.7;
 
   const bowlProfile = [
     new THREE.Vector2(0.00, 0.14),
@@ -365,7 +368,7 @@ function buildFireBowls(kit, lights) {
   bowlGeo.computeVertexNormals();
 
   for (const side of [-1, 1]) {
-    for (const a of localAngles) {
+    for (const a of BOWLS[side].map((deg) => (deg * Math.PI) / 180)) {
       const bx = side * bowlRadius * Math.cos(a);
       const bz = bowlRadius * Math.sin(a);
 
@@ -428,9 +431,8 @@ function buildFireBowls(kit, lights) {
 }
 
 function buildTaikoDrums(kit) {
-  const drumDist = 10.0;
+  const drumDist = RADIUS + 2.4;
   // Placed at -25 deg (shrine side of 0 deg) so they never overlap the 0 deg fire bowls at 9.6 m
-  const angle = (-25 * Math.PI) / 180;
   const skinCol = new THREE.Color(C.drumSkin);
   const indigoCol = new THREE.Color(C.indigo);
 
@@ -455,6 +457,7 @@ function buildTaikoDrums(kit) {
   skinGeo.rotateX(Math.PI * 0.5); // faces +Z in drum local space
 
   for (const side of [-1, 1]) {
+    const angle = (side * 25 * Math.PI) / 180; // clear of the side roads
     const dx = side * drumDist * Math.cos(angle);
     const dz = drumDist * Math.sin(angle);
     const yaw = Math.atan2(-dx, -dz); // +Z_drum points to centre (0, 0, 0)
@@ -542,9 +545,8 @@ function buildTaikoDrums(kit) {
 }
 
 function buildNoboriBanners(kit) {
-  const bannerDist = 11.4;
+  const bannerDist = RADIUS + 3.8;
   // Two banners behind each drum (-25 deg) at -32 deg and -18 deg
-  const angles = [(-32 * Math.PI) / 180, (-18 * Math.PI) / 180];
   const indigoCol = new THREE.Color(C.nobori);
   const goldCol = new THREE.Color(C.gold);
 
@@ -552,8 +554,8 @@ function buildNoboriBanners(kit) {
   const clothH = 3.15;
 
   for (const side of [-1, 1]) {
-    for (let idx = 0; idx < angles.length; idx++) {
-      const a = angles[idx];
+    for (let idx = 0; idx < 2; idx++) {
+      const a = (side * [30, 20][idx] * Math.PI) / 180;
       const poleX = side * bannerDist * Math.cos(a);
       const poleZ = bannerDist * Math.sin(a);
       const yaw = Math.atan2(-poleX, -poleZ); // +Z faces centre
@@ -612,7 +614,11 @@ export function createArena() {
   const rand = rng(404);
   const lights = [];
 
-  buildFloor(kit, rand);
+  // The floor is drawn at its first size and then spread out; everything standing on it keeps its own size.
+  const floor = new Kit();
+  buildFloor(floor, rand);
+  for (const part of floor.parts) { part.scale(RADIUS / 8.2, 1, RADIUS / 8.2); kit.parts.push(part); }
+  kit.solids.push(...floor.solids);
   buildPostsAndRopes(kit);
   buildFireBowls(kit, lights);
   buildTaikoDrums(kit);

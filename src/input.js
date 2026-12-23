@@ -1,5 +1,5 @@
 import { PhoneHost } from '../kit/host.js';
-import { B } from './buttons.js';
+import { B, STICK_WALKS } from './buttons.js';
 
 // Phone, PS or Xbox pad, keyboard and mouse, all as the same eight buttons.
 const KEYS = {
@@ -38,15 +38,23 @@ export class Input extends EventTarget {
   }
 
   read() {
-    let bits = this.#keys | this.#mouse | this.#tapped | (this.phone?.input(0)?.buttons ?? 0), look = [0, 0];
+    let bits = this.#keys | this.#mouse | this.#tapped | 0, look = [0, 0], walk = null;
+    const phone = this.phone?.input(0);
+    if (phone) {
+      bits |= phone.buttons & 255;
+      if (Math.hypot(phone.x, phone.y) > 0.12) { if (phone.buttons & STICK_WALKS) walk = [phone.x, phone.y]; else look = [phone.x, phone.y]; }
+    }
     this.#tapped = 0;
     for (const pad of navigator.getGamepads?.() ?? []) {
       if (!pad?.connected || pad.mapping !== 'standard') continue;
       for (const [i, b] of PAD) if (pad.buttons[i]?.pressed) bits |= b;
       const [x, y, rx = 0, ry = 0] = pad.axes;
+      if (Math.hypot(x, y) > 0.2) walk = [x, y];
       if (x < -0.45) bits |= B.left; if (x > 0.45) bits |= B.right; if (y < -0.45) bits |= B.up; if (y > 0.45) bits |= B.down;
       if (Math.hypot(rx, ry) > 0.18) look = [rx, ry];
     }
-    return { bits, look };
+    // A tilted stick also counts as a direction, so it can call moves.
+    if (walk) bits |= (walk[0] < -0.5 && B.left) | (walk[0] > 0.5 && B.right) | (walk[1] < -0.5 && B.up) | (walk[1] > 0.5 && B.down);
+    return { bits, look, walk };
   }
 }

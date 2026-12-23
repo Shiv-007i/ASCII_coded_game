@@ -590,7 +590,7 @@ export function createTrees() {
     addTree(6 + (sakura.length % 2), x, z, rand() * Math.PI * 2, scale); sakura.push({ x, y: height(x, z), z, scale });
   };
   const { arena } = PLACES;
-  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 + 0.2; if (Math.abs(Math.sin(a)) > 0.42) bloom(arena.x + Math.sin(a) * (14 + rand() * 2), arena.z + Math.cos(a) * (14 + rand() * 2)); }
+  for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2 + 0.1; if (Math.abs(Math.sin(a)) > 0.42) { const far = arena.flat + 3 + rand() * 3; bloom(arena.x + Math.sin(a) * far, arena.z + Math.cos(a) * far); } }
   for (const [x, z] of [[-6, 27], [8, 30], [-9, 38], [5, 44], [-6, 52], [-13, 21], [-11.5, -2], [-34, 22], [-36, -3], [-16, 25], [12, -40], [-13, -42], [15, -52], [44, -14], [58, -12], [-54, -10], [-40, -30], [16, 22], [33, 24], [36, -22]]) bloom(x, z);
 
   // Frame the road near the start with two big pines, one on each side

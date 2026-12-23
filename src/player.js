@@ -36,10 +36,11 @@ const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
 export class Player {
   held = new Set();
   yaw = Math.PI; pitch = 0.1; zoom = 4.3; indoor = 0;
+  stage = 1; waiting = null;                                // stage: 1 on the front page, 0 in the game. waiting: told when a pad button is pressed there
   #idleLook = 9; #dist = 13; #pivot = new THREE.Vector3(); #lastYaw = Math.PI; #fov = 40; #shake = 0; #kick = 0;
   #vy = 0; #grounded = true; #air = 0; #wantJump = 9;
   combos = new Combos(); log = [];                         // log: what was pressed, for the display
-  #aim = null; #now = 0; #before = 0; #clock = 0; #taps = {}; #dash = false; #guardAt = -9; #rollTo = 0; #sinceRoll = 9;
+  #aim = null; #now = 0; #before = 0; #walk = null; #clock = 0; #taps = {}; #dash = false; #guardAt = -9; #rollTo = 0; #sinceRoll = 9;
   #body = new Capsule(new THREE.Vector3(), new THREE.Vector3(), 0.28);
   #ray = new THREE.Vector3();
 
@@ -82,8 +83,8 @@ export class Player {
 
   // The eight buttons. Cross: roll, or jump when standing still. Circle: guard while held, parry when tapped.
   #buttons(real) {
-    const s = this.samurai, { bits, look } = this.input.read(), t = (this.#clock += real), fresh = bits & ~this.#now, gone = this.#now & ~bits;
-    this.#before = this.#now; this.#now = bits;
+    const s = this.samurai, { bits, look, walk } = this.input.read(), t = (this.#clock += real), fresh = bits & ~this.#now, gone = this.#now & ~bits;
+    this.#before = this.#now; this.#now = bits; this.#walk = walk;
     if (look[0] || look[1]) this.look(look[0] * real * 3.2, look[1] * real * 2.2);
     for (const way of [B.up, B.down, B.left, B.right]) if (fresh & way) {
       this.combos.way(way, t);
@@ -107,11 +108,14 @@ export class Player {
   }
   #roll(bits) { if (this.samurai.roll()) { this.#rollTo = this.yaw + Math.atan2(!!(bits & B.left) - !!(bits & B.right), !!(bits & B.up) - !!(bits & B.down)); this.combos.reset(); } }
 
+  begin() { this.stage = 0.999; this.#idleLook = 0; }
+
   look(dx, dy) { this.yaw = wrap(this.yaw - dx); this.pitch = clamp(this.pitch + dy, -0.42, 1.25); this.#idleLook = 0; }
 
   // real: seconds on the clock. dt: seconds in the world, which effects may slow down.
   update(dt, real, fx) {
-    this.#buttons(real);
+    if (this.stage === 1) { if (this.input.read().bits) this.waiting?.(); } // the front page: only listens for a start
+    else this.#buttons(real);
     this.#sinceRoll = this.samurai.rolling ? 0 : this.#sinceRoll + dt;
     this.#move(dt);
     this.#film(real, fx);
@@ -120,9 +124,10 @@ export class Player {
   #move(dt) {
     const { samurai: s, held } = this, pos = s.position;
     // Where the keys point, seen from the camera.
-    const b = this.#now, x = !!(b & B.left) - !!(b & B.right), z = !!(b & B.up) - !!(b & B.down);
+    const b = this.#now, w = this.#walk; // a stick gives any angle and any speed, the pad only eight
+    const x = w ? -w[0] : !!(b & B.left) - !!(b & B.right), z = w ? -w[1] : !!(b & B.up) - !!(b & B.down);
     let want = 0, dir = s.yaw;
-    if (x || z) { want = held.has('run') || this.#dash ? RUN : WALK; dir = this.yaw + Math.atan2(x, z); s.resting = false; }
+    if (x || z) { want = w ? lerp(WALK * 0.5, RUN, smooth(0.15, 1, Math.hypot(...w))) : held.has('run') || this.#dash ? RUN : WALK; dir = this.yaw + Math.atan2(x, z); s.resting = false; }
     // Past the last grass the path quietly turns him home. No wall.
     const r = Math.hypot(pos.x, pos.z), out = smooth(EDGE - 26, EDGE - 6, r);
     if (want && out > 0) {
@@ -224,6 +229,17 @@ export class Player {
     cam.lookAt(p.x - fz * shoulder + fx * 4, p.y - Math.sin(pitch) * 4 + 0.12, p.z + fx * shoulder + fz * 4);
     cam.rotateZ(roll);
     this.#fov = lerp(this.#fov, 46 + running * 11 + this.indoor * 9 + mood.rush * 26 - mood.dim * 9, ease(mood.rush > 0.3 ? 14 : 3.2, dt));
+    if (this.stage > 0) this.#cinema(dt);
     if (Math.abs(cam.fov - this.#fov) > 0.005) { cam.fov = this.#fov; cam.updateProjectionMatrix(); }
+  }
+
+  // The front page view: a slow, low circle around the kneeling samurai. On start it flies back behind him.
+  #cinema(dt) {
+    if (this.stage < 1) this.stage = Math.max(0, this.stage - dt / 1.7);
+    const cam = this.camera, s = this.samurai.position, a = (this.circle = (this.circle ?? 0.55) + dt * 0.055), k = smooth(0, 1, this.stage);
+    const at = new THREE.Vector3(s.x + Math.sin(a) * 6.2, s.y + 1.15 + Math.sin(a * 0.7) * 0.35, s.z + Math.cos(a) * 6.2), here = cam.position.clone(), turned = cam.quaternion.clone();
+    cam.position.copy(at); const off = cam.aspect > 1.1 ? 1.25 : 0; // looks past him, so he sits on the right of the picture
+    cam.lookAt(s.x - Math.cos(a) * off, s.y + 1.35, s.z + Math.sin(a) * off); const view = cam.quaternion.clone();
+    cam.position.lerpVectors(here, at, k); cam.quaternion.copy(turned).slerp(view, k);
   }
 }

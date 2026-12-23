@@ -39,11 +39,23 @@ renderer.autoClear = true;
 // The curtain is made of letters, so the letters must exist first. If loading fails, system fonts take over.
 await Promise.allSettled([document.fonts.load(`700 16px ${FONT}`, 'Aa#')]);
 
+// Tells the front page how far we are, and lets it draw a frame before the next heavy step.
+function loading(done, what) {
+  dispatchEvent(new CustomEvent('kage-loading', { detail: { done, what } }));
+  return new Promise((go) => { requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 120); }); // a hidden tab gets no frames
+}
+await loading(0.1, 'Folding the steel');
+
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 900);
 const curtain = new Curtain(renderer);
 const samurai = new Samurai(START.x, START.z);
-const arena = createArena(), shrines = createShrines(), village = createVillage(), pond = createPond(), trees = createTrees(), grass = createGrass();
+await loading(0.25, 'Raising the shrines');
+const arena = createArena(), shrines = createShrines(), village = createVillage(), pond = createPond();
+await loading(0.45, 'Waiting for the cherry trees');
+const trees = createTrees();
+await loading(0.65, 'Sowing the grass');
+const grass = createGrass();
 scene.add(createSky(), createGround(), grass.group, trees.group, pond.group, samurai.group, createMotes(), createPetals(trees.sakura));
 const fx = new Effects();
 curtain.overlay.add(samurai.arc, fx.group);
@@ -52,10 +64,12 @@ for (const { geometry } of [arena, shrines, village]) {
   mesh.layers.enable(1);
   scene.add(mesh);
 }
+await loading(0.8, 'Laying the stones');
 const solid = new Solid([arena.solid, shrines.solid, village.solid, pond.solid, trees.solid]);
 const input = new Input(canvas);
 const player = new Player(canvas, camera, samurai, solid, trees.trunks, input);
-input.connectPhone().then((links) => {
+const phone = input.connectPhone();
+phone.then((links) => {
   if (!links) return;
   ui.phone(links, false);
   input.addEventListener('phone', (e) => ui.phone(null, e.detail));
@@ -194,4 +208,15 @@ function frame(now) {
 ui.set(state); ui.hint(true);
 fit();
 renderer.setAnimationLoop(frame);
-if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, input, get sound() { return sound; } };
+// Shaders compile on first use: draw once here, while the front page still covers everything.
+await loading(0.9, 'Lighting the lanterns');
+step(0.016); draw(); draw();
+samurai.resting = true;
+
+// What the front page needs. onButton: called when a phone or gamepad button starts the game.
+export const game = {
+  phone, onButton: null,
+  begin() { samurai.resting = false; player.begin(); sound?.on('cut', 'slant'); sound?.on('start', 'draw'); },
+};
+player.waiting = () => game.onButton?.();
+if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, game, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, input, get sound() { return sound; } };

@@ -216,7 +216,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 0.6vmin;
-  min-height: 15vmin;
+  min-height: 13vmin;
   opacity: 0;
   transition: opacity 0.35s ease;
 }
@@ -325,4 +325,51 @@ body {
   .tell.is-visible {
     transition: none;
   }
+}
+
+/* Buttons under the left thumb, movement under the right. */
+.zone-act {
+  order: 1;
+  justify-content: flex-start;
+  padding-left: 4vw;
+}
+
+.zone-move {
+  order: 2;
+  justify-content: flex-end;
+  padding-right: 4vw;
+}
+
+.stick {
+  position: relative;
+  width: 30vmin;
+  height: 30vmin;
+  margin: 2vmin auto 0;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--surface-edge);
+  touch-action: none;
+  pointer-events: auto;
+}
+
+.stick-cap {
+  position: absolute;
+  inset: 24%;
+  border-radius: 50%;
+  background: #2b2420;
+  border: 2px solid rgba(232, 217, 192, 0.5);
+  pointer-events: none;
+}
+
+.stick-mode {
+  display: block;
+  margin: 1.5vmin auto 0;
+  min-height: 32px;
+  padding: 4px 12px;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  pointer-events: auto;
 }

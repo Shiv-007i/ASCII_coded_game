@@ -15,7 +15,7 @@
     <main class="pad" aria-label="KAGE game controller">
       <div
         id="dpad-zone"
-        class="zone zone-left"
+        class="zone zone-move"
         role="group"
         aria-label="Directional pad"
       >
@@ -55,7 +55,7 @@
 
       <div
         id="buttons-zone"
-        class="zone zone-right"
+        class="zone zone-act"
         role="group"
         aria-label="Action buttons"
       >
@@ -114,6 +114,8 @@
         <span class="brand-title">KAGE</span>
       </div>
       <p id="status" class="status" aria-live="polite">Tap to begin</p>
+      <div id="stick" class="stick" role="group" aria-label="Small stick"><div id="stick-cap" class="stick-cap"></div></div>
+      <button id="stick-mode" class="stick-mode" type="button">Stick: look</button>
       <div id="tell" class="tell" aria-live="polite">
         <span id="tell-kanji" class="tell-kanji"></span>
         <span id="tell-name" class="tell-name"></span>

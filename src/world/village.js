@@ -915,7 +915,7 @@ function buildDressing(lights) {
   });
 
   // 12 roadside props strictly 2.6..3.6 m from road center lines, clear of pond, nobori, and buildings
-  const noboriSpots = [-33, -27.5, -22].flatMap((bz) => [[-4, bz], [4, bz]]);
+  const noboriSpots = [-41, -36, -31].flatMap((bz) => [[-4, bz], [4, bz]]);
   const candidates = [
     { r: 0, idx: 44, side: -1, kind: 'lantern', light: true },
     { r: 3, idx: 11, side: 1, kind: 'lantern', light: true },
@@ -972,8 +972,8 @@ function buildDressing(lights) {
     else addBambooFence(kit, chosen.x, chosen.z, chosen.tangentAngle);
   }
 
-  // 6 tall narrow vertical cloth banners (nobori) near the hall approach (x = -4 and 4, z from -34 to -22)
-  for (const bz of [-33, -27.5, -22]) {
+  // 6 tall narrow vertical cloth banners (nobori) near the hall approach (x = -4 and 4, z from -41 to -31)
+  for (const bz of [-41, -36, -31]) {
     addNoboriBanner(kit, -4, bz, -1);
     addNoboriBanner(kit, 4, bz, 1);
   }

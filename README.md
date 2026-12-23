@@ -17,7 +17,8 @@ You need [Node](https://nodejs.org) 22 or newer. Open http://localhost:3220. `np
 
 1. Put the phone on the same Wi-Fi and scan the code in the panel on the right.
 2. If Windows asks about the firewall, choose **Allow**. The phone warns about a home-made certificate: tap **Advanced**, then **Proceed**.
-3. Turn the phone sideways and tap **Tap to begin**.
+3. Turn the phone sideways and tap **Tap to begin**. The buttons are on the left, movement is on the right.
+4. The small stick in the middle looks around. Tap **Stick: look** to make it walk instead, in any direction and at any speed.
 
 PS and Xbox pads work too: plug one in and press a button. The phone needs the little server from `npm start`, so it does not work when the game is hosted as a plain website.
 
@@ -42,14 +43,14 @@ Places to find: the duelling arena, the main shrine, the pagoda, the lone gate, 
 1. The real world is drawn to a hidden image. Its alpha channel says *what* each pixel is: grass, roof, steel, sun and so on.
 2. For each character cell the graphics card measures the shape inside it and picks the closest character. A cell only changes when a clearly better character appears, which stops shimmer.
 3. The characters are woven into the picture. How strongly depends on the material, and on **Text strength** in the panel.
-4. Behind the curtain the picture sinks into dusk and the letters become the light. They burn near the samurai, lanterns and footprints, ripple with the wind, and flare in rings when a blow lands. Fox fires and stars exist only there.
+4. Behind the curtain the picture is richer: wet stone mirrors the scene, lantern light hangs in the mist, edges are smoothed, and the samurai gets silk, gold thread, moonlight and firelight. It sinks into dusk and the letters become the light. They burn near the samurai, lanterns and footprints, ripple with the wind, and flare in rings when a blow lands. Fox fires and stars exist only there.
 5. Sun, light shafts, the blade and its trail, fish and petals are never turned into text.
 
 ## How it stays fast
 
 - Grass lies in tiles. Tiles outside the view are never drawn, and only those at his feet use the finest blades.
 - Trees have a full and a simple model. Only visible ones are drawn, and only near ones cast shadows. Shadows refresh every second frame.
-- The picture under the text is drawn at 80% size, or full size when the curtain is wiped away.
+- The picture under the text is drawn smaller when the computer struggles.
 - If the frame rate drops, resolution goes first, then grass.
 
 ## Good to know
@@ -66,6 +67,7 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 | `src/fx.js` | Hit stop, slow motion, slashes, sparks, fox fires, ink frame |
 | `src/sound.js` | All music and sound, made in code |
 | `src/sword.js` | Sword motions, blade, scabbard and light trail |
+| `src/intro.js` | The front page and the loading |
 | `src/combos.js` | Every combo, and how button presses become moves |
 | `src/input.js` | Phone, gamepads, keyboard and mouse as the same eight buttons |
 | `src/fabric.js` | Dragon, waves and blossoms painted onto cloak, trousers and hat |

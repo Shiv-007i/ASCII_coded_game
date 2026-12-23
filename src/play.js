@@ -1,5 +1,5 @@
 import { PhonePad } from '../kit/phone.js';
-import { B } from './buttons.js';
+import { B, STICK_WALKS } from './buttons.js';
 
 const DPAD_DEAD_ZONE = 0.16;
 const SECTOR_STEP = Math.PI / 4;
@@ -162,7 +162,7 @@ function initController() {
     rightBitsState = 0;
     activeRight.clear();
     syncButtons();
-    if (pad.buttons) pad.press(pad.buttons, false);
+    if (pad.buttons & 255) pad.press(pad.buttons & 255, false); // the stick keeps its mode
   }
 
   function updateDpad(clientX, clientY) {
@@ -232,6 +232,27 @@ function initController() {
   buttonsZone.addEventListener('pointercancel', endRight);
   buttonsZone.addEventListener('lostpointercapture', endRight);
 
+  // The small stick in the middle: looks around, or walks in any direction when switched over.
+  const stick = document.getElementById('stick'), cap = document.getElementById('stick-cap'), mode = document.getElementById('stick-mode');
+  let stickFinger = null, stickHome = null, walks = false;
+  const tilt = (x, y) => { cap.style.transform = `translate(${x * 42}%, ${y * 42}%)`; pad.stick(x, y); };
+  stick.addEventListener('pointerdown', (e) => {
+    if (stickFinger !== null) return;
+    stickFinger = e.pointerId;
+    try { stick.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    const r = stick.getBoundingClientRect(); stickHome = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width * 0.42 };
+    moveStick(e);
+  });
+  function moveStick(e) {
+    if (e.pointerId !== stickFinger) return;
+    const x = (e.clientX - stickHome.x) / stickHome.r, y = (e.clientY - stickHome.y) / stickHome.r, far = Math.max(1, Math.hypot(x, y));
+    tilt(x / far, y / far);
+  }
+  function dropStick(e) { if (e.pointerId === stickFinger) { stickFinger = null; tilt(0, 0); } }
+  stick.addEventListener('pointermove', moveStick);
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(end, dropStick);
+  mode.addEventListener('click', () => { walks = !walks; pad.press(STICK_WALKS, walks); mode.textContent = walks ? 'Stick: walk' : 'Stick: look'; });
+
   window.addEventListener('blur', releaseAll);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') releaseAll();
@@ -270,6 +291,7 @@ function initController() {
 
   startBtn.addEventListener('click', () => {
     startBtn.hidden = true;
+    pad.stick(0, 0); // no tilt steering here
     setStatus('Connecting…');
     pad.start();
     requestAnimationFrame(measureZones);
