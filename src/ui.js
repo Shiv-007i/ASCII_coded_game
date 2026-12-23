@@ -7,7 +7,8 @@ const TIMES = [
 const HINTS = [
   [['WASD'], 'move'],
   [['Shift'], 'run'],
-  [['Drag'], 'look'],
+  [['Click'], 'mouse look'],
+  [['Esc'], 'free mouse'],
   [['Space'], 'clean lens'],
   [['C'], 'curtain'],
   [['1', '2', '3'], 'time'],

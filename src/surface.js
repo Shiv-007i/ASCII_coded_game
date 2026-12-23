@@ -59,7 +59,7 @@ vec3 shade(vec3 albedo, vec3 N, vec3 P, float wrap, float through, float rim){
     float flick = .9 + .1 * sin(uTime * (7. + float(i)) + float(i) * 4.);
     light += vec3(1., .5, .17) * uLantern * flick * uLights[i].w * (.35 + .65 * max(dot(N, d) / sqrt(r2 + .01), 0.)) * 5. / (1. + r2 * .55);
   }
-  float edge = pow(1. - max(dot(N, V), 0.), 3.6);
+  float edge = pow(clamp(1. - dot(N, V), 0., 1.), 3.6);
   return albedo * light + uRim * edge * rim * mix(.45, 1., sh);
 }
 // Mist by distance, then the world dissolving into emptiness far from the heart.
@@ -99,7 +99,7 @@ export const surface = new THREE.ShaderMaterial({
       vec4 w = modelMatrix * p;
       float g = aMat.z > 0. ? gust(w.xz) : 0.;
       w.xz += vec2(.83, .55) * aMat.z * (g * .55 + sin(uTime * 1.7 + w.x * .6 + w.z * .4) * .05 * (.3 + g));
-      vCol = color * (1. + g * .25); vN = normalize(mat3(modelMatrix) * n); vP = w.xyz; vMat = aMat.xy;
+      vCol = color * (1. + g * .25); vN = mat3(modelMatrix) * n; vN /= max(length(vN), 1e-4); vP = w.xyz; vMat = aMat.xy;
       gl_Position = projectionMatrix * viewMatrix * w;
     }`,
   fragmentShader: COMMON + LIGHTING + /* glsl */ `
@@ -108,7 +108,8 @@ export const surface = new THREE.ShaderMaterial({
       float id = floor(vMat.x + .5);
       bool hero = id > 9.5 && id < 12.5, leaf = id == 4.;
       if (!hero && hides(vP)) discard;
-      vec3 N = normalize(vN);
+      // Normals can cancel out to nothing on thin parts; normalising zero would give NaN.
+      vec3 N = normalize(vN + vec3(0., 1e-4, 0.));
       if (!gl_FrontFacing && !leaf) N = -N;
       vec3 c = shade(vCol, N, vP, leaf ? .5 : .15, leaf ? .9 : hero ? .25 : 0., id == 11. ? .12 : hero ? .75 : id == 7. ? .45 : .1);
       // The samurai carries his own soft light, so he never sinks into the dark.

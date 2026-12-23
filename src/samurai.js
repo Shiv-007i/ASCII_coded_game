@@ -164,7 +164,7 @@ export class Samurai {
     this.root.updateMatrixWorld();
     const lean = 0.05 * move + run * 0.27 + push;
     const bob = move * (lerp(0.018, 0.05, run) * Math.cos(w * 2 + lerp(0.6, 2.2, run))) - lerp(0.025, 0.075, run) * move + breath * 0.004;
-    const hip = V(Math.sin(w) * 0.022 * move * (1 - run * 0.5) - this.bank * 0.12, 0.93 + bob, -run * 0.03);
+    const hip = V(Math.sin(w) * 0.022 * move * (1 - run * 0.5) - this.bank * 0.12, lerp(0.965, 0.93, run) + bob, -run * 0.03);
     const twist = Math.sin(w) * move * lerp(0.1, 0.2, run);
     this.hips.position.copy(hip); this.hips.rotation.set(lean * 0.35, twist, this.bank * 0.5 + Math.cos(w) * 0.03 * move, 'YXZ');
 

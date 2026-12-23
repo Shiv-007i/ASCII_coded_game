@@ -124,7 +124,7 @@ export function createSky() {
 }
 
 export function createMotes() {
-  const count = 700;
+  const count = 1500;
   const rand = rng(77319);
   const positions = new Float32Array(count * 3);
   const seeds = new Float32Array(count * 3);

@@ -50,6 +50,8 @@ void main(){
   vec4 tap[32];
   for (int y = 0; y < 8; y++) for (int x = 0; x < 4; x++) {
     vec4 s = texelFetch(tScene, (cell * ivec2(4, 8) + ivec2(x, y)) * uSub + uSub / 2, 0);
+    // Cells remember their last colour, so one bad pixel would otherwise stay forever.
+    if (any(isnan(s)) || any(isinf(s))) s = vec4(0.);
     tap[y * 4 + x] = s;
     int id = clamp(int(s.a + .5), 0, 15);
     votes[id] += id >= 10 && id <= 12 ? 4.5 : id == 9 ? 2. : id == 13 ? 6. : 1.;
@@ -64,7 +66,7 @@ void main(){
   for (int i = 0; i < 32; i++) {
     if (int(tap[i].a + .5) != own) continue;
     float t = tone(tap[i].rgb);
-    t = paper > .5 ? clamp((.93 - t) * 1.55 * min(GAIN[own], 1.3), 0., 1.) : min(hero ? t * GAIN[own] : pow(t, 1.5) * GAIN[own] * 1.35, 1.);
+    t = paper > .5 ? clamp((.93 - t) * 1.55 * min(GAIN[own], 1.3), hero ? .62 : 0., 1.) : min(hero ? t * GAIN[own] : pow(t, 1.5) * GAIN[own] * 1.35, 1.);
     // Slots go top-left, top-right, next row... The hidden image starts at the bottom.
     v[(3 - (i / 8)) * 2 + (i % 4) / 2] += t * .25;
     sum += tap[i].rgb; n += 1.;
