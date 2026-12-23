@@ -340,36 +340,28 @@ body {
   padding-right: 4vw;
 }
 
+.dpad {
+  width: 74vmin;
+  height: 74vmin;
+}
+
 .stick {
-  position: relative;
-  width: 30vmin;
-  height: 30vmin;
-  margin: 2vmin auto 0;
+  position: absolute;
+  right: calc(4vw + 37vmin);
+  top: 50%;
+  width: 32vmin;
+  height: 32vmin;
+  transform: translate(50%, -50%);
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--bg);
   border: 2px solid var(--surface-edge);
-  touch-action: none;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .stick-cap {
   position: absolute;
-  inset: 24%;
+  inset: 19%;
   border-radius: 50%;
-  background: #2b2420;
-  border: 2px solid rgba(232, 217, 192, 0.5);
-  pointer-events: none;
-}
-
-.stick-mode {
-  display: block;
-  margin: 1.5vmin auto 0;
-  min-height: 32px;
-  padding: 4px 12px;
-  color: var(--ink);
-  background: none;
-  border: 0;
-  font: inherit;
-  font-size: 12px;
-  pointer-events: auto;
+  background: radial-gradient(circle at 50% 38%, #4a3d34, #221b17 70%);
+  border: 2px solid rgba(232, 217, 192, 0.6);
 }

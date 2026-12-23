@@ -149,10 +149,10 @@ export const makeSurface = (pattern) => new THREE.ShaderMaterial({
         float shine = pow(max(dot(M, normalize(moon + V)), 0.), 22.), glint = pow(max(dot(M, normalize(fire + V)), 0.), 34.);
         lit += (vec3(.5, .62, .95) * shine + vec3(1., .55, .22) * glint) * mix(.16, 1.5, thread) * mix(vec3(1.), dye * 2., thread);
         float rim = pow(1. - max(dot(N, V), 0.), 4.);
-        lit += rim * mix(vec3(.25, .6, 1.25), vec3(1.4, .6, .2), smoothstep(-.4, .4, dot(N, side))) * (id == 11. ? .35 : .85);
+        lit += rim * mix(vec3(.25, .6, 1.25), vec3(1.4, .6, .2), smoothstep(-.4, .4, dot(N, side))) * (id == 11. ? .5 : 1.25);
         for (int i = 0; i < 8; i++) { vec3 d = uLights[i].xyz - vP; float r2 = dot(d, d); lit += dye * vec3(1., .55, .2) * uLights[i].w * max(dot(N, d) / sqrt(r2 + .01), 0.) * 7. / (1. + r2 * .4); }
-        lit += dye * thread * .7; // the gold glows by itself
-        c = mix(c, lit, uSpirit);
+        lit += dye * thread * 1.15; // the gold glows by itself
+        c = mix(c, lit * 1.22 + dye * vec3(.03, .035, .06), uSpirit);
       }
       c += vCol * vMat.y * mix(.5, 2.6, clamp(uLantern, 0., 1.));
       if (id == 12.) { // polished metal: mirrors sky, ground and sun

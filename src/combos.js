@@ -38,6 +38,7 @@ export const COMBOS = [
   c('Pairs', 'ST', 'coil', 'Flash draw (hold)', '居合'),
   c('Pairs', 'TO', 'dragon', 'Dragon spiral', '昇龍'),
   c('Pairs', 'SX', 'needle', 'Needle storm', '針嵐'),
+  c('Pairs', 'XO', 'phantom', 'Phantom star', '幻星'),
   c('After a roll', 'r+S', 'sweep', 'Rolling blade', '転刃'),
   c('After a roll', 'r+T', 'heaven', 'Rolling moon', '転月'),
   c('While guarding', 'g+S', 'riposte', 'Riposte', '返し'),

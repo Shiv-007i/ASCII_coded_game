@@ -6,6 +6,7 @@ import { Curtain, FONT } from './curtain.js';
 import { Effects } from './fx.js';
 import { Input } from './input.js';
 import { clamp, lerp } from './kit.js';
+import { Opening } from './opening.js';
 import { Player, Solid } from './player.js';
 import { Samurai } from './samurai.js';
 import { Sound } from './sound.js';
@@ -101,13 +102,16 @@ function wake() {
 }
 addEventListener('pointerdown', wake); addEventListener('keydown', wake);
 addEventListener('visibilitychange', () => { if (document.hidden) sound?.ctx.suspend(); else sound?.ctx.resume(); });
+// The arena floor is a giant drum. Only the arena.
+const onDrum = (p) => Math.hypot(p.x - PLACES.arena.x, p.z - PLACES.arena.z) < 17 && p.y > PLACES.arena.y + 0.2;
 let foot = 0, flying = false, tumbling = false;
 function listen(dt) {
   const s = samurai, p = s.position, wet = pondDistance(p.x, p.z) < 1.05 && p.y < POND.level - 0.05;
   const half = Math.floor(s.phase * 2);
-  if (half !== foot && s.grounded && s.speed > 0.5) sound?.step(wet ? 'water' : s.floor > height(p.x, p.z) + 0.06 ? 'wood' : road(p.x, p.z) > 0.5 ? 'dirt' : 'grass', 0.55 + s.speed * 0.09);
+  if (half !== foot && s.grounded && s.speed > 0.5) sound?.step(wet ? 'water' : onDrum(p) ? 'drum' : s.floor > height(p.x, p.z) + 0.06 ? 'wood' : road(p.x, p.z) > 0.5 ? 'dirt' : 'grass', 0.55 + s.speed * 0.09, half % 2 === 0);
+  if (half !== foot && s.grounded && s.speed > 0.5 && onDrum(p)) curtain.pulse(p.x, p.z, 0.16 + s.speed * 0.02); // the skin of the drum ripples
   foot = half;
-  if (flying !== !s.grounded) { flying = !s.grounded; if (flying && s.vy > 2) sound?.on('jump'); else if (!flying) sound?.step(wet ? 'water' : 'dirt', 1.3); }
+  if (flying !== !s.grounded) { flying = !s.grounded; if (flying && s.vy > 2) sound?.on('jump'); else if (!flying) sound?.step(wet ? 'water' : onDrum(p) ? 'drum' : 'dirt', 1.3); }
   for (const e of fx.heard.splice(0)) {
     sound?.on(e, s.sword.move);
     if (e === 'parry' || e === 'quake' || e === 'slam') input.phone?.buzz(0, e === 'parry' ? [20, 30, 50] : 90); // felt in the hand
@@ -117,7 +121,7 @@ function listen(dt) {
   if (player.combo) { const { name, kanji } = player.combo; ui.perform(player.combo); input.phone?.tell(0, { name, kanji }); player.combo = null; }
   for (const [x, z, power] of fx.pulses.splice(0)) curtain.pulse(x, z, power);
   sound?.update(dt, { wind: gust(p.x, p.z), fight: s.sword.busy, spirit: 1 - curtain.wipe, indoor: player.indoor,
-    water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, bell: Math.hypot(p.x - PLACES.bell.x, p.z - PLACES.bell.z) });
+    fire: Math.min(...lamps.slice(0, 8).map((l) => l.d)), water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, bell: Math.hypot(p.x - PLACES.bell.x, p.z - PLACES.bell.z) });
 }
 
 
@@ -181,7 +185,7 @@ function step(real) {
   const lens = player.held.has('lens') && state.curtain ? canvas.height * 0.27 : 0;
   curtain.lens.r = lens < 1 && curtain.lens.r < 2 ? 0 : lerp(curtain.lens.r, lens, 1 - Math.exp(-real * 11));
   curtain.lens.x = canvas.width / 2; curtain.lens.y = canvas.height * 0.5;
-  Object.assign(curtain, { rush: fx.rush, dim: fx.dim, ink: fx.ink });
+  Object.assign(curtain, { rush: fx.rush, dim: fx.dim, ink: fx.ink, ghost: samurai.blur });
   fx.spirit = U.uSpirit.value = 1 - curtain.wipe; curtain.tick(dt);
   // The main shrine calls: every few seconds a slow ring of light crosses the land.
   if ((call += dt) > 9) { call = 0; curtain.pulse(PLACES.hall.x, PLACES.hall.z, 0.95); }
@@ -189,20 +193,21 @@ function step(real) {
   walked += samurai.speed * dt;
   if (walked > 9) ui.hint(false);
 }
-let odd = false;
+let odd = false, opening = null;
 function draw() {
   camera.updateMatrixWorld();
   odd = !odd;
   grass.update(samurai.position); trees.update(camera, samurai.position);
   // Shadows move slowly, so every second frame is enough.
   if (odd) renderShadow(renderer, scene, camera.getWorldDirection(forward).setY(0).normalize());
-  curtain.render(scene, camera, U.uSunDir.value);
+  if (opening) opening.draw(scene, camera, U.uSunDir.value); else curtain.render(scene, camera, U.uSunDir.value);
 }
 function frame(now) {
   const real = (now - last) / 1000; last = now;
   if (real < 0.4) measure(real); // a hidden tab is not a slow computer
-  step(clamp(real, 0.001, 0.05));
-  draw();
+  const dt = clamp(real, 0.001, 0.05);
+  if (opening && !opening.update(dt)) { opening.dispose(); opening = null; }
+  step(dt); draw();
 }
 
 ui.set(state); ui.hint(true);
@@ -211,12 +216,12 @@ renderer.setAnimationLoop(frame);
 // Shaders compile on first use: draw once here, while the front page still covers everything.
 await loading(0.9, 'Lighting the lanterns');
 step(0.016); draw(); draw();
-samurai.resting = true;
 
 // What the front page needs. onButton: called when a phone or gamepad button starts the game.
 export const game = {
   phone, onButton: null,
-  begin() { samurai.resting = false; player.begin(); sound?.on('cut', 'slant'); sound?.on('start', 'draw'); },
+  // poster, bare: the title page with and without its kanji. From here on the opening carries the picture.
+  begin(poster, bare) { opening = new Opening({ renderer, curtain, samurai, player, fx, camera, sound: () => sound }, poster, bare); opening.update(0); step(0.001); draw(); },
 };
 player.waiting = () => game.onButton?.();
-if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, game, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, input, get sound() { return sound; } };
+if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, game, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, input, get sound() { return sound; } };

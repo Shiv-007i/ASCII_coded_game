@@ -5,21 +5,10 @@
   z-index: 20;
   overflow: hidden;
   color: #f3e6cf;
-  background: #08070c;
+  background: #060509;
   font-family: 'M PLUS 1 Code', 'Cascadia Mono', Consolas, monospace;
   text-align: center;
   cursor: pointer;
-  transition: background-color 1600ms ease;
-}
-
-/* Once the world is ready, it shows through. */
-#intro.is-ready {
-  background: rgba(8, 7, 12, 0.28);
-}
-
-#intro.is-cut {
-  background: transparent;
-  pointer-events: none;
 }
 
 #title {
@@ -29,23 +18,11 @@
   height: 100%;
 }
 
-.intro-name {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 71%;
-  margin: 0;
-  font-size: clamp(28px, 5vmin, 56px);
-  font-weight: 700;
-  letter-spacing: 0.62em;
-  text-indent: 0.62em;
-}
-
 .intro-line,
 .intro-begin {
   position: absolute;
   left: 50%;
-  top: 82%;
+  top: 90%;
   transform: translateX(-50%);
   margin: 0;
   white-space: nowrap;
@@ -89,11 +66,6 @@
   background: #fff;
 }
 
-#intro.is-cut > :not(canvas) {
-  opacity: 0;
-  transition: opacity 90ms linear;
-}
-
 body.intro-on #ui {
   visibility: hidden;
 }
@@ -116,11 +88,5 @@ body.intro-on #ui {
 
 @media (prefers-reduced-motion: reduce) {
   .intro-begin { animation: none; }
-  #intro { transition: none; }
 }
 
-@media (min-width: 901px) {
-  .intro-name { right: 38%; }
-  .intro-line,
-  .intro-begin { left: 31%; }
-}

@@ -11,9 +11,9 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 export class Effects {
   group = new THREE.Group();
-  shake = 0; rush = 0; dim = 0; ink = 0;
+  shake = 0; rush = 0; dim = 0; ink = 0; punch = 0;
   spirit = 1; pulses = []; heard = [];                    // how present the spirit world is; light rings and sounds for others to pick up
-  #moon = null; #hold = 0; #slow = 0; #lines = []; #sparks = []; #rand = rng(99); #sinceInk = 9; #dash = null;
+  #moon = null; #marks = []; #knock = 1; #hold = 0; #slow = 0; #lines = []; #sparks = []; #rand = rng(99); #sinceInk = 9; #dash = null;
 
   constructor() {
     const sheet = document.createElement('canvas'); sheet.width = 512; sheet.height = 64;
@@ -84,7 +84,13 @@ export class Effects {
   on(event, s) {
     this.heard.push(event);
     const at = s.position, fwd = V(Math.sin(s.yaw), 0, Math.cos(s.yaw)), side = V(fwd.z, 0, -fwd.x), tip = s.sword.mesh.localToWorld(V(0, 0.8, 0));
-    if (event === 'cut') { this.#hold = 0.045; this.shake = Math.max(this.shake, 0.35); this.#burst(tip, 7, 2.2, 0.8); this.pulses.push([tip.x, tip.z, 0.42]); }
+    if (event === 'mark') { this.#marks.push(at.clone().add(V(0, 0.12, 0))); this.pulses.push([at.x, at.z, 0.5]); this.#burst(at.clone().add(V(0, 0.3, 0)), 9, 3, 0.7); }
+    if (event === 'star' && this.#marks.length > 2) { // the lines he ran catch fire, and the ground answers
+      const m = this.#marks; this.#marks = [];
+      for (let i = 0; i < m.length - 1; i++) { this.#slash(m[i], m[i + 1], 0.13, 0.95, i * 0.025); this.#slash(m[i].clone(), m[i].clone().add(V(0, 5.5, 0)), 0.12, 0.7, 0.12 + i * 0.03, i % 2); this.#burst(m[i].clone(), 18, 5); }
+      this.#hold = 0.1; this.shake = 1.3; this.#inkFrame(); U.uShock.value.set(at.x, at.z, 0, 1.5); this.pulses.push([at.x, at.z, 1.25]); this.#burst(at.clone().add(V(0, 0.3, 0)), 50, 6);
+    }
+    if (event === 'cut') { this.punch = this.#knock = -this.#knock; this.#hold = 0.045; this.shake = Math.max(this.shake, 0.35); this.#burst(tip, 7, 2.2, 0.8); this.pulses.push([tip.x, tip.z, 0.42]); }
     if (event === 'guard') this.#burst(tip, 3, 0.9, 0.5);
     if (event === 'parry') { // steel knocks steel aside
       const mid = s.sword.mesh.localToWorld(V(0, 0.45, 0)), out = V(side.x * 0.8, 0.5, side.z * 0.8);
@@ -133,7 +139,7 @@ export class Effects {
     this.#hold -= dt; this.#slow -= dt; this.#sinceInk += dt;
     const coil = s.sword.move === 'coil' ? smooth(0.1, 0.5, s.sword.t) : 0;
     this.dim = lerp(this.dim, coil, 1 - Math.exp(-dt * (coil ? 5 : 16)));
-    this.shake *= Math.exp(-dt * 9); this.rush *= Math.exp(-dt * 6); this.ink = Math.max(0, this.ink - dt / 0.09);
+    this.shake *= Math.exp(-dt * 9); this.punch *= Math.exp(-dt * 13); this.rush *= Math.exp(-dt * 6); this.ink = Math.max(0, this.ink - dt / 0.09);
     const shock = U.uShock.value; if (shock.w > 0) { shock.z += dt * 13; shock.w = Math.max(0, shock.w - dt * 1.4); }
     const speed = this.#hold > 0 ? 0.06 : this.#slow > 0 ? 0.4 : 1 - this.dim * 0.55, t = dt * Math.max(speed, 0.35);
 

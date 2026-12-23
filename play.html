@@ -17,7 +17,7 @@
         id="dpad-zone"
         class="zone zone-move"
         role="group"
-        aria-label="Directional pad"
+        aria-label="Arrows, with a walking stick in the middle"
       >
         <svg
           id="dpad"
@@ -45,12 +45,12 @@
             data-bit="4"
             d="M36 63 L12 63 Q6 63 6 57 L6 43 Q6 37 12 37 L36 37 L47 50 Z"
           />
-          <circle class="dpad-core" cx="50" cy="50" r="8" />
-          <path class="dpad-notch" d="M45 19 L50 13 L55 19" />
-          <path class="dpad-notch" d="M81 45 L87 50 L81 55" />
-          <path class="dpad-notch" d="M45 81 L50 87 L55 81" />
-          <path class="dpad-notch" d="M19 45 L13 50 L19 55" />
+          <path class="dpad-notch" d="M44 13 L50 7 L56 13" />
+          <path class="dpad-notch" d="M87 44 L93 50 L87 56" />
+          <path class="dpad-notch" d="M44 87 L50 93 L56 87" />
+          <path class="dpad-notch" d="M13 44 L7 50 L13 56" />
         </svg>
+        <div id="stick" class="stick"><div id="stick-cap" class="stick-cap"></div></div>
       </div>
 
       <div
@@ -114,8 +114,6 @@
         <span class="brand-title">KAGE</span>
       </div>
       <p id="status" class="status" aria-live="polite">Tap to begin</p>
-      <div id="stick" class="stick" role="group" aria-label="Small stick"><div id="stick-cap" class="stick-cap"></div></div>
-      <button id="stick-mode" class="stick-mode" type="button">Stick: look</button>
       <div id="tell" class="tell" aria-live="polite">
         <span id="tell-kanji" class="tell-kanji"></span>
         <span id="tell-name" class="tell-name"></span>

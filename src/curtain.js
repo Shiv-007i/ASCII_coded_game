@@ -114,7 +114,7 @@ void main(){
 
 const HASH = /float hash\(vec2 p\)[^\n]*\n/;
 const printFragment = COMMON + SHARED.replace(HASH, '') + /* glsl */ `
-uniform sampler2D tCells, tAtlas, tLight;
+uniform sampler2D tCells, tAtlas, tLight, tGhost;
 uniform ivec2 uCell; uniform int uAcross;
 uniform vec2 uSize, uLens;
 uniform float uWipe, uLensR, uText, uRush, uDim, uInk, uDusk;
@@ -244,6 +244,8 @@ void main(){
   }
   col = 1. - (1. - col) * (1. - clamp(shine, 0., 1.));
 
+  if (!his) { vec4 g = texture2D(tGhost, uv); col = 1. - (1. - min(col, 1.)) * (1. - clamp(g.rgb * .62, 0., .92)); }
+
   // Grade: cool shadows, warm lights, a soft dark frame.
   float l = dot(col, vec3(.3, .59, .11));
   col = mix(col, col * mix(vec3(.9, .97, 1.12), vec3(1.05, 1.01, .93), smoothstep(.1, .7, l)), .8 * (1. - uDusk * on * .6));
@@ -264,6 +266,16 @@ void main(){
   gl_FragColor = vec4(col + (hash(gl_FragCoord.xy) - .5) / 200., 1.);
 }`;
 
+const ghostFragment = SHARED + /* glsl */ `
+uniform sampler2D tPast; uniform float uFresh;
+void main(){
+  vec2 uv = gl_FragCoord.xy / vec2(textureSize(tPast, 0));
+  int id = idAt(uv);
+  vec4 past = min(max(texture2D(tPast, uv), 0.), 4.) * vec4(.80, .88, .93, .9) - .004;
+  vec3 now = id == 11 ? vec3(1.6, .5, .3) : id == 12 ? vec3(1.6, 1.5, 1.3) : film(texture2D(tScene, uv).rgb) * 1.3 + vec3(.1, .16, .3);
+  gl_FragColor = id >= 10 && id <= 12 ? max(past, vec4(now * uFresh, uFresh)) : max(past, 0.);
+}`;
+
 // The glow of the finished weave: bright letters bleed light into the dusk around them.
 const glowFragment = /* glsl */ `
 uniform sampler2D tWoven; uniform vec2 uSize;
@@ -281,11 +293,11 @@ void main(){
 }`;
 
 export class Curtain {
-  wipe = 0; text = 0.6; detail = 1; rush = 0; dim = 0; ink = 0;
+  wipe = 0; text = 0.6; detail = 1; rush = 0; dim = 0; ink = 0; ghost = 0;
   // How brightly the letters burn, and how dark it gets around them.
   glow = 0.8; dusk = 0.8; lens = { x: 0, y: 0, r: 0 };
   overlay = new THREE.Scene(); // drawn last, over the text: things made of pure light
-  #renderer; #flip = 0; #scene = new THREE.Scene(); #cam = new THREE.Camera(); #quad; #at = new THREE.Vector3(); #cells; #light; #pulses = Array.from({ length: 6 }, () => new THREE.Vector4()); #next = 0; #glow; #haze;
+  #renderer; #flip = 0; #scene = new THREE.Scene(); #cam = new THREE.Camera(); #quad; #at = new THREE.Vector3(); #cells; #light; #pulses = Array.from({ length: 6 }, () => new THREE.Vector4()); #next = 0; #glow; #haze; #ghosts;
 
   constructor(renderer) {
     this.#renderer = renderer;
@@ -293,6 +305,7 @@ export class Curtain {
     const target = (extra) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, ...extra });
     this.hidden = target({ depthBuffer: true, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
     this.#cells = [target(), target()]; this.#light = [target(), target()];
+    this.#ghosts = [target(), target()];
     this.woven = target(); this.#glow = [target(), target()]; this.#haze = [target(), target()];
     this.sun = t(new THREE.Vector3());
     U.uDepth.value = this.hidden.depthTexture;
@@ -301,9 +314,10 @@ export class Curtain {
     this.lightMat = make(lightFragment, { ...both, uSize: v2(), uAspect: t(1) });
     this.blurMat = make(blurFragment, { tLight: t(), uStep: v2() });
     this.cellMat = make(cellFragment, { ...both, tShape: t(), tPrev: t(), uTexel: v2(), uCount: t(GLYPHS.length) });
+    this.ghostMat = make(ghostFragment, { ...both, tPast: t(), uFresh: t(0) });
     this.glowMat = make(glowFragment, { tWoven: t(this.woven.texture), uSize: v2() });
     this.finishMat = make(finishFragment, { tWoven: t(this.woven.texture), tGlow: t(this.#glow[0].texture), tHaze: t(this.#haze[0].texture), uSize: v2(), uGlow: t(0) });
-    this.printMat = make(printFragment, { ...U, ...both, uDusk: t(0), uUnproject: t(new THREE.Matrix4()), uProject: t(new THREE.Matrix4()), uPulse: t(this.#pulses), tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture),
+    this.printMat = make(printFragment, { ...U, ...both, tGhost: t(), uDusk: t(0), uUnproject: t(new THREE.Matrix4()), uProject: t(new THREE.Matrix4()), uPulse: t(this.#pulses), tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture),
       uCell: t([8, 16]), uAcross: t(16), uSize: v2(), uLens: v2(), uWipe: t(0), uLensR: t(0), uText: t(0), uRush: t(0), uDim: t(0), uInk: t(0) });
     this.#quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.printMat);
     this.#quad.frustumCulled = false;
@@ -361,6 +375,7 @@ export class Curtain {
     this.#atlas(w, h);
     for (const c of this.#cells) c.setSize(this.cols, this.rows);
     this.woven.setSize(width, height);
+    for (const l of this.#ghosts) l.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
     for (const l of this.#glow) l.setSize(Math.ceil(width / 4), Math.ceil(height / 4));
     for (const l of this.#haze) l.setSize(Math.ceil(width / 16), Math.ceil(height / 16));
     this.finishMat.uniforms.uSize.value.set(width, height);
@@ -390,7 +405,8 @@ export class Curtain {
     this.#renderer.render(this.#scene, this.#cam);
   }
 
-  render(scene, camera, sunDir) {
+  // target: a picture to draw into, or null for the screen.
+  render(scene, camera, sunDir, target = null) {
     // The text hides fine detail, so the picture under it is drawn smaller. Wiped clean, it needs every pixel.
     const detail = this.wipe > 0 || this.lens.r > 0 ? 1 : lerp(1, this.detail, Math.min(1, this.text * 2));
     const [w, h] = this.cell, W = Math.round(this.cols * w * detail), H = Math.round(this.rows * h * detail);
@@ -408,12 +424,16 @@ export class Curtain {
     const was = this.#cells[this.#flip], now = this.#cells[this.#flip ^= 1];
     this.cellMat.uniforms.tPrev.value = was.texture;
     this.#pass(this.cellMat, now);
+    // Afterimages: in fast moves his shape stays on the picture for a moment, cooling from white to blue.
+    const g = this.ghostMat.uniforms;
+    g.tPast.value = this.#ghosts[was === this.#cells[0] ? 0 : 1].texture; g.uFresh.value = this.ghost;
+    const shade = this.#ghosts[was === this.#cells[0] ? 1 : 0]; this.#pass(this.ghostMat, shade); p.tGhost.value = shade.texture;
     p.tCells.value = now.texture; p.uText.value = this.text;
     p.uRush.value = this.rush; p.uDim.value = this.dim; p.uInk.value = this.ink;
     p.uWipe.value = this.wipe; p.uLens.value.set(this.lens.x, this.lens.y); p.uLensR.value = this.lens.r;
     p.uDusk.value = this.dusk; p.uUnproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     p.uProject.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (this.wipe >= 1 || this.glow <= 0) this.#pass(this.printMat, null);
+    if (this.wipe >= 1 || this.glow <= 0) this.#pass(this.printMat, target);
     else {
       this.#pass(this.printMat, this.woven);
       for (const [pair, step] of [[this.#glow, 1], [this.#haze, 1.2]]) {
@@ -421,7 +441,7 @@ export class Curtain {
         this.#pass(this.glowMat, pair[0]); this.#soften(pair, step);
       }
       this.finishMat.uniforms.uGlow.value = this.glow * (1 - this.wipe);
-      this.#pass(this.finishMat, null);
+      this.#pass(this.finishMat, target);
     }
     r.autoClear = false;
     r.render(this.overlay, camera);

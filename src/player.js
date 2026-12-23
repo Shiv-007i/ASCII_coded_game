@@ -40,7 +40,7 @@ export class Player {
   #idleLook = 9; #dist = 13; #pivot = new THREE.Vector3(); #lastYaw = Math.PI; #fov = 40; #shake = 0; #kick = 0;
   #vy = 0; #grounded = true; #air = 0; #wantJump = 9;
   combos = new Combos(); log = [];                         // log: what was pressed, for the display
-  #aim = null; #now = 0; #before = 0; #walk = null; #clock = 0; #taps = {}; #dash = false; #guardAt = -9; #rollTo = 0; #sinceRoll = 9;
+  #aim = null; #now = 0; #before = 0; #walk = null; #clock = 0; #taps = {}; #dash = false; #guardAt = -9; #hopAt = 0; #rollTo = 0; #sinceRoll = 9;
   #body = new Capsule(new THREE.Vector3(), new THREE.Vector3(), 0.28);
   #ray = new THREE.Vector3();
 
@@ -98,17 +98,19 @@ export class Player {
       const hit = this.combos.press(button, bits, t, at);
       if (hit) {
         this.#aim = bits & 15 ? this.yaw : null; // called moves face where the camera looks
-        s.attack(hit.move, hit.urgent); this.combo = hit.combo;
+        s.attack(hit.move, hit.urgent); this.combo = hit.combo; this.#hopAt = 0;
       } else if (button === B.circle) this.#guardAt = t;
-      else if (button === B.cross) { if (bits & 15) this.#roll(bits); else this.#wantJump = 0; }
+      else if (button === B.cross) { if (bits & 15) this.#roll(bits); else this.#hopAt = t + 0.07; } // waits a moment: it may be half of a pair
     }
+    if (this.#hopAt && t >= this.#hopAt) { this.#hopAt = 0; this.#wantJump = 0; }
     if (gone & (B.square | B.triangle) && s.sword.move === 'coil' && !this.held.has('coil')) s.release();
     if (bits & B.circle) s.guard(true, !!(bits & B.down));
     else if (gone & B.circle) { if (t - this.#guardAt < 0.18) s.parry(); else s.guard(false); }
   }
   #roll(bits) { if (this.samurai.roll()) { this.#rollTo = this.yaw + Math.atan2(!!(bits & B.left) - !!(bits & B.right), !!(bits & B.up) - !!(bits & B.down)); this.combos.reset(); } }
 
-  begin() { this.stage = 0.999; this.#idleLook = 0; }
+  scripted = false; director = null; // the opening may move him and the camera itself
+  begin() { this.stage = 0.999; this.#idleLook = 0; this.#grounded = true; this.#vy = 0; }
 
   look(dx, dy) { this.yaw = wrap(this.yaw - dx); this.pitch = clamp(this.pitch + dy, -0.42, 1.25); this.#idleLook = 0; }
 
@@ -117,7 +119,7 @@ export class Player {
     if (this.stage === 1) { if (this.input.read().bits) this.waiting?.(); } // the front page: only listens for a start
     else this.#buttons(real);
     this.#sinceRoll = this.samurai.rolling ? 0 : this.#sinceRoll + dt;
-    this.#move(dt);
+    if (!this.scripted) this.#move(dt); // the opening moves him by itself
     this.#film(real, fx);
   }
 
@@ -227,19 +229,18 @@ export class Player {
     cam.position.x += Math.sin(n * 1.7) * jolt; cam.position.y += Math.sin(n * 2.3 + 1) * jolt;
     const roll = clamp(wrap(yaw - this.#lastYaw) / Math.max(dt, 1e-3), -3, 3) * 0.006 * (1 + running); this.#lastYaw = yaw;
     cam.lookAt(p.x - fz * shoulder + fx * 4, p.y - Math.sin(pitch) * 4 + 0.12, p.z + fx * shoulder + fz * 4);
-    cam.rotateZ(roll);
-    this.#fov = lerp(this.#fov, 46 + running * 11 + this.indoor * 9 + mood.rush * 26 - mood.dim * 9, ease(mood.rush > 0.3 ? 14 : 3.2, dt));
+    cam.rotateZ(roll + mood.punch * 0.045); // every cut knocks the picture the way the blade went
+    this.#fov = lerp(this.#fov, 46 + running * 11 + this.indoor * 9 + mood.rush * 26 - Math.abs(mood.punch) * 3.5 - mood.dim * 9, ease(mood.rush > 0.3 ? 14 : 3.2, dt));
     if (this.stage > 0) this.#cinema(dt);
     if (Math.abs(cam.fov - this.#fov) > 0.005) { cam.fov = this.#fov; cam.updateProjectionMatrix(); }
   }
 
-  // The front page view: a slow, low circle around the kneeling samurai. On start it flies back behind him.
+  // While the opening plays, it holds the camera. Then the picture glides from there to its place behind him.
   #cinema(dt) {
-    if (this.stage < 1) this.stage = Math.max(0, this.stage - dt / 1.7);
-    const cam = this.camera, s = this.samurai.position, a = (this.circle = (this.circle ?? 0.55) + dt * 0.055), k = smooth(0, 1, this.stage);
-    const at = new THREE.Vector3(s.x + Math.sin(a) * 6.2, s.y + 1.15 + Math.sin(a * 0.7) * 0.35, s.z + Math.cos(a) * 6.2), here = cam.position.clone(), turned = cam.quaternion.clone();
-    cam.position.copy(at); const off = cam.aspect > 1.1 ? 1.25 : 0; // looks past him, so he sits on the right of the picture
-    cam.lookAt(s.x - Math.cos(a) * off, s.y + 1.35, s.z + Math.sin(a) * off); const view = cam.quaternion.clone();
-    cam.position.lerpVectors(here, at, k); cam.quaternion.copy(turned).slerp(view, k);
+    if (this.stage < 1) this.stage = Math.max(0, this.stage - dt / 1.1);
+    const cam = this.camera, k = smooth(0, 1, this.stage), here = cam.position.clone(), turned = cam.quaternion.clone();
+    if (this.stage === 1 && !this.director) return;
+    if (this.stage === 1) { this.director(cam); this.last = [cam.position.clone(), cam.quaternion.clone()]; return; }
+    cam.position.lerpVectors(here, this.last[0], k); cam.quaternion.copy(turned).slerp(this.last[1], k);
   }
 }

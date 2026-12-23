@@ -70,10 +70,12 @@ export class Samurai {
   #idle = 0; #dip = 0; #impact = 0; #rest = 0; #air = 0; #fight = 0; #skid = 0; #roll = 1; #tuck = 0; #later = null;
   // Where each foot stands in the world when he is not walking. It stays there until it has to step.
   #feet = [0, 1].map(() => ({ at: V(), from: V(), yaw: 0, t: 1 }));
-  #was = V(); #vel = V(); #hatSide = new Spring(130, 9, 0.24); #hatNod = new Spring(130, 9, 0.24); #sayaLift = new Spring(150, 10, 0.2); #sayaSway = new Spring(120, 8, 0.2);
+  #was = V(); #vel = V(); #hatSide = new Spring(130, 9, 0.24); #hatNod = new Spring(130, 9, 0.24); #sayaLift = new Spring(150, 10, 0.2); #sayaSway = new Spring(120, 8, 0.2); #whipSide = new Spring(170, 12, 0.5); #whipBow = new Spring(150, 12, 0.35);
   get attacking() { return this.sword.busy; }
   get lunge() { return this.sword.lunge; }
 
+  // How much of an afterimage he leaves, 0 to 1.
+  get blur() { const w = this.sword; return clamp((Math.abs(w.lunge) + Math.abs(w.slide)) / 10 + (w.turning ? 0.75 : 0) + (this.rolling ? 0.6 : 0) + (w.busy && w.move !== 'coil' && !w.guarding ? 0.25 : 0)); }
   get slide() { return this.sword.slide; }
   attack(name, urgent) {
     if (this.rolling && !urgent) { this.#later = name; return; } // finishes the roll, then strikes out of it
@@ -199,13 +201,15 @@ export class Samurai {
     const belt = over ? 0.5 : 1;
     if (blade.flip || over) this.root.position.add(V(0, belt, 0).sub(V(0, belt, 0).applyEuler(this.root.rotation))); // somersaults turn around the belt, not the feet
     this.root.updateMatrixWorld();
+    // The spine follows the blade a beat late and swings past it, like a whip.
+    const heat = this.sword.busy && !this.sword.guarding ? 1 : 0, bend = this.#whipSide.update(dt, 0, -this.sword.dir.x * 0.34 * heat), bow = this.#whipBow.update(dt, 0, -this.sword.dir.y * 0.2 * heat);
     const lean = 0.05 * move + go * (0.33 - 0.045 * mid) + push * (1 - fight) + this.#dip * 0.4 + rest * 0.04 + air * lerp(0.24, 0.05, rising) - this.#skid * 0.18 + tuck * 0.5;
     // Walking rises over the standing leg. Running sinks onto it and flies between steps.
     const bob = move * lerp(0.018, -0.052, run) * mid - lerp(0.02, 0.055, run) * move + breath * 0.004 - this.#dip * 0.3 - blade.drop - this.#skid * 0.1;
     const hip = V(side * 0.026 * move * (1 - run * 0.4) - this.bank * 0.12 + shift, lerp(0.965 + bob, 0.34 + breath * 0.003, rest), -go * 0.05 - rest * 0.06 - blade.drop * 0.16);
     hip.lerp(V(0, 0.56, -0.08), tuck);
     const twist = -Math.cos(w) * move * lerp(0.12, 0.3, run) + this.sword.hips * 0.6;
-    this.hips.position.copy(hip); this.hips.rotation.set(lean * 0.45 + blade.pitch * 0.35, twist, this.bank * 0.5 - side * 0.05 * move + shift * 0.8, 'YXZ');
+    this.hips.position.copy(hip); this.hips.rotation.set(lean * 0.45 + blade.pitch * 0.35, twist, this.bank * 0.5 - side * 0.05 * move + shift * 0.8 - bend * 0.35, 'YXZ');
 
     const knees = [], ankles = [], tops = [];
     for (let i = 0; i < 2; i++) {
@@ -251,11 +255,11 @@ export class Samurai {
 
     const chest = V(0, 0.15, 0).applyEuler(this.hips.rotation).add(hip);
     this.chest.position.copy(chest);
-    this.chest.rotation.set(lean + breath * 0.012 + blade.pitch + tuck * 0.75, Math.cos(w) * move * lerp(0.1, 0.24, run) + blade.yaw, this.bank * 0.9 - shift * 1.1 + side * 0.03 * move, 'YXZ');
+    this.chest.rotation.set(lean + breath * 0.012 + blade.pitch + tuck * 0.75 + bow, Math.cos(w) * move * lerp(0.1, 0.24, run) + blade.yaw, this.bank * 0.9 - shift * 1.1 + side * 0.03 * move + bend, 'YXZ');
     const neck = V(0, 0.5, 0.012).applyEuler(this.chest.rotation).add(chest);
     this.head.position.copy(neck);
     this.look = lerp(this.look ?? 0, clamp(this.turn * 0.14, -0.6, 0.6) + glance, soft(5));
-    this.head.rotation.set(0.06 + lean * 0.15 + blade.pitch * 0.25 + breath * 0.01 + hat * 0.22 + rest * 0.12 - air * 0.1 + tuck * 0.55, this.look, this.bank * 0.3, 'YXZ');
+    this.head.rotation.set(0.06 + lean * 0.15 + blade.pitch * 0.25 + breath * 0.01 + hat * 0.22 + rest * 0.12 - air * 0.1 + tuck * 0.55, this.look, this.bank * 0.3 - bend * 0.4, 'YXZ');
 
     // How he is being thrown about, seen from his own body. Loose things answer to this.
     const moved = V().subVectors(this.position, this.#was); this.#was.copy(this.position);

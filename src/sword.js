@@ -24,7 +24,27 @@ function storm(d) {
     at(0.26, 0.6, 1.02, -0.22, 0.1, 0.24), at(0.42, 1.4, 1.22, 0.06, 0.32, 0.1), at(0.58, 2.2, 1.4, 0.26, 0.4, 0.06), at(0.72, 2.85, 1.24, 0.05, 0.14, 0.2),
     k(0.8, [-0.52, 1.14, 0.18], [-0.92, 0, 0.0], { yaw: -0.8, drop: 0.44, pitch: 0.3, spin: d * 3 * TURN }), k(1.3, [-0.52, 1.16, 0.04], [-0.86, 0.06, -0.45], { yaw: -0.84, drop: 0.32, pitch: 0.24, spin: d * 3 * TURN })] };
 }
+// Five dashes from point to point of a star, back to the middle, then stillness until the lines catch fire.
+const STAR = (() => {
+  const R = 4.6, points = [[0, 0], ...Array.from({ length: 6 }, (_, i) => { const a = Math.PI / 2 + i * TURN * 0.4; return [-Math.cos(a) * R, Math.sin(a) * R]; }), [0, 0]];
+  const from = 0.34, each = 0.115, keys = [k(0.3, [-0.3, 1.02, -0.1], [-0.3, -0.2, -0.93], { yaw: -0.6, drop: 0.5, pitch: 0.46 })], events = []; let spin = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    const [x0, z0] = points[i], [x1, z1] = points[i + 1], t = from + i * each, want = Math.atan2(x1 - x0, z1 - z0);
+    spin += Math.atan2(Math.sin(want - spin), Math.cos(want - spin)); // the short way round
+    const right = i % 2 === 0;
+    keys.push(k(t + 0.02, right ? [0.2, 1.2, 0.34] : [-0.5, 1.28, 0.2], right ? [0.85, 0.05, 0.4] : [-0.9, 0.1, 0.3], { yaw: right ? 0.6 : -0.6, drop: 0.34, pitch: 0.4, spin }));
+    keys.push(k(t + 0.09, right ? [-0.5, 1.28, 0.2] : [0.2, 1.2, 0.34], right ? [-0.9, 0.1, 0.3] : [0.85, 0.05, 0.4], { yaw: right ? -0.6 : 0.6, drop: 0.36, pitch: 0.4, spin }));
+    events.push([t + 0.06, 'cut'], [t + each - 0.01, 'mark']);
+  }
+  const end = from + (points.length - 1) * each, home = Math.round(spin / TURN) * TURN, pose = { yaw: -0.8, drop: 0.46, pitch: 0.42, spin: home };
+  keys.push(k(end + 0.12, [-0.54, 1.12, 0.0], [-0.8, 0.02, -0.6], pose), k(end + 1.25, [-0.54, 1.14, -0.02], [-0.78, 0.06, -0.62], pose));
+  return { lead: 1, free: end + 0.8, end: end + 1.25, events: [...events, [end + 0.42, 'star']], keys, path(t) {
+    const q = clamp((t - from) / each, 0, points.length - 1.0001), i = Math.floor(q), f = q - i, e = f * f * (3 - 2 * f);
+    return [lerp(points[i][0], points[i + 1][0], e), lerp(points[i][1], points[i + 1][1], e)];
+  } };
+})();
 export const MOVES = {
+  phantom: STAR,
   draw: { lead: -1, lunge: [0.17, 0.33, 7], free: 0.38, end: 0.78, reach: [0, 0.08], events: [[0.24, 'cut']], keys: [
     s(0.09, 0, { yaw: 0.5, drop: 0.17, pitch: 0.24 }),
     s(0.18, 0.1, { yaw: 0.66, drop: 0.23, pitch: 0.3, pull: 0.7 }),
@@ -141,6 +161,16 @@ export const MOVES = {
     k(0.74, [-0.5, 1.2, 0.18], [-0.92, 0, 0.1], { yaw: -0.7, drop: 0.3, pitch: 0.24, spin: -2 * TURN, hop: 0.1 }),
     k(0.8, [-0.52, 1.14, 0.1], [-0.92, 0, -0.2], { yaw: -0.8, drop: 0.46, pitch: 0.34, spin: -2 * TURN }),
     k(1.25, [-0.52, 1.18, 0.04], [-0.86, 0.1, -0.45], { yaw: -0.8, drop: 0.3, pitch: 0.24, spin: -2 * TURN })] },
+  // ---- the opening ----
+  plunge: { lead: 1, free: Infinity, end: Infinity, keys: [ // arched back in the air, blade behind his head
+    k(0.18, [-0.06, 1.82, -0.06], [0.1, 0.2, -0.97], { yaw: -0.35, pitch: -0.36, two: 1 }), k(9, [-0.06, 1.82, -0.04], [0.1, 0.28, -0.95], { yaw: -0.3, pitch: -0.32, two: 1 })] },
+  sunder: { lead: 1, free: Infinity, end: Infinity, events: [[0.2, 'cut']], keys: [
+    k(0.1, [-0.3, 1.8, -0.02], [-0.4, 0.75, -0.5], { yaw: -0.8, pitch: -0.3, two: 1 }), k(0.16, [-0.06, 1.62, 0.44], [-0.3, 0.7, 0.65], { yaw: -0.2, pitch: 0.1, two: 1 }),
+    k(0.2, [0.14, 1.25, 0.5], [0.6, -0.1, 0.78], { yaw: 0.45, pitch: 0.35, two: 1 }), k(0.26, [0.28, 0.98, 0.2], [0.72, -0.62, -0.3], { yaw: 0.95, pitch: 0.5, two: 1 }), k(9, [0.28, 1.0, 0.08], [0.6, -0.5, -0.62], { yaw: 1.0, pitch: 0.46 })] },
+  // One knee, one fist, blade swept out behind: the pose every hero earns once.
+  landing: { lead: 1, free: 0.9, end: 1.9, events: [[0.2, 'quake']], keys: [
+    k(0.12, [-0.34, 1.6, 0.2], [-0.5, 0.8, 0.2], { yaw: -0.3, drop: 0.1, pitch: 0.1 }), k(0.2, [-0.55, 0.98, 0.0], [-0.82, -0.1, -0.56], { yaw: -0.6, drop: 0.5, pitch: 0.62 }),
+    k(0.32, [-0.56, 1.02, -0.12], [-0.72, 0.16, -0.68], { yaw: -0.66, drop: 0.54, pitch: 0.66 }), k(1.3, [-0.56, 1.06, -0.12], [-0.72, 0.2, -0.66], { yaw: -0.62, drop: 0.5, pitch: 0.58 }), k(1.9, [-0.5, 1.12, 0.06], [-0.7, 0.1, -0.5], { yaw: -0.4, drop: 0.26, pitch: 0.24 })] },
   // ---- defence ----
   // High guard: blade across the face. Low guard: point to the ground. Both last as long as the button is held.
   guard: { lead: -1, free: Infinity, end: Infinity, events: [[0.05, 'guard']], keys: [
@@ -272,7 +302,7 @@ export class Sword {
   // name: the move combos.js asked for. urgent: may replace a cut that has only just begun.
   attack(name, urgent) {
     if (name === 'coil') return void (this.#start('coil'));
-    if (!this.busy || this.guarding || (urgent && this.t < 0.34)) this.#start(name);
+    if (!this.busy || this.guarding || (urgent && (this.t < 0.34 || MOVES[this.move].free === Infinity))) this.#start(name); // a held pose never ends by itself
     else if (this.t > 0.1) this.#queued = name; // pressed during a cut: flows on from it
   }
 
@@ -347,6 +377,7 @@ export class Sword {
     }
     const surge = ([a, b, v] = [0, 0, 0]) => (this.t > a && this.t < b ? Math.sin(Math.PI * (this.t - a) / (b - a)) * v : 0);
     this.lunge = surge(m.lunge); this.slide = surge(m.slide);
+    if (m.path && dt > 0) { const [x0, z0] = m.path(this.t - dt), [x1, z1] = m.path(this.t); this.slide = (x1 - x0) / dt; this.lunge = (z1 - z0) / dt; }
   }
 
   // Puts the steel where the hand really ended up (arms have a limited reach).

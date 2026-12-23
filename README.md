@@ -18,7 +18,7 @@ You need [Node](https://nodejs.org) 22 or newer. Open http://localhost:3220. `np
 1. Put the phone on the same Wi-Fi and scan the code in the panel on the right.
 2. If Windows asks about the firewall, choose **Allow**. The phone warns about a home-made certificate: tap **Advanced**, then **Proceed**.
 3. Turn the phone sideways and tap **Tap to begin**. The buttons are on the left, movement is on the right.
-4. The small stick in the middle looks around. Tap **Stick: look** to make it walk instead, in any direction and at any speed.
+4. The circle inside the arrows is a small stick: push it to walk in any direction and at any speed. The arrows are for combos. The camera follows by itself.
 
 PS and Xbox pads work too: plug one in and press a button. The phone needs the little server from `npm start`, so it does not work when the game is hosted as a plain website.
 
@@ -36,7 +36,9 @@ Keyboard only: Shift run, Space jump, Q (hold) flash draw, R rest, mouse look, w
 
 All combos are listed in the game, on the left. They live in one table, `src/combos.js`: strings such as □ □ △, directions, motions such as ▼ ▶ △, button pairs, and moves out of a roll, a guard or the air.
 
-Places to find: the duelling arena, the main shrine, the pagoda, the lone gate, a tea house by the koi pond, a farmhouse, a storehouse and a bell tower. The shrine, pagoda and houses can be entered.
+The strongest one is **Phantom star**, ✕ and ○ together: five dashes draw a star, then its lines catch fire.
+
+Places to find: the duelling arena (its floor is a drum: listen to your steps), the main shrine, the pagoda, the lone gate, a tea house by the koi pond, a farmhouse, a storehouse and a bell tower. The shrine, pagoda and houses can be entered.
 
 ## How it works
 
@@ -67,7 +69,8 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 | `src/fx.js` | Hit stop, slow motion, slashes, sparks, fox fires, ink frame |
 | `src/sound.js` | All music and sound, made in code |
 | `src/sword.js` | Sword motions, blade, scabbard and light trail |
-| `src/intro.js` | The front page and the loading |
+| `src/intro.js` | The title page and the loading |
+| `src/opening.js` | The opening: he falls, cuts the title in half, it shatters, and the pieces become the game |
 | `src/combos.js` | Every combo, and how button presses become moves |
 | `src/input.js` | Phone, gamepads, keyboard and mouse as the same eight buttons |
 | `src/fabric.js` | Dragon, waves and blossoms painted onto cloak, trousers and hat |
@@ -83,4 +86,4 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 - Choosing characters by shape: idea from [Beyond the Luminance Ramp](https://tympanus.net/codrops/?p=120018) by Edoardo Lunardi. Rewritten, no code copied.
 - Mood and lessons: [ASCII RONIN](https://freztech.itch.io/ascii-ronin). Grass that clumps and rolls in waves: *Ghost of Tsushima*.
 - Sword motions: original keyframes with anime timing, based on written iaido basics, such as the [Toyama-ryu notes on chiburi and noto](https://toyamaryu.org/kihon_fundamentals_chiburi_noto.htm).
-- Music: original, in the hirajoshi scale, with a calm and a battle layer. All instruments are synthesised; no recordings are used.
+- Music: original, in the dark miyako-bushi scale. Drone, koto and flute while exploring; taiko, deep bass and distorted shamisen when the blade is out. All instruments are synthesised; no recordings are used.

@@ -2,6 +2,7 @@ import { PhonePad } from '../kit/phone.js';
 import { B, STICK_WALKS } from './buttons.js';
 
 const DPAD_DEAD_ZONE = 0.16;
+const STICK_SIZE = 0.44; // of the pad's radius
 const SECTOR_STEP = Math.PI / 4;
 const SECTOR_HALF = Math.PI / 8;
 const SECTOR_HYSTERESIS = (5 * Math.PI) / 180;
@@ -158,11 +159,12 @@ function initController() {
 
   function releaseAll() {
     dpadPointerId = null;
+    if (onStick) { onStick = false; tilt(0, 0); }
     dpadBitsState = 0;
     rightBitsState = 0;
     activeRight.clear();
     syncButtons();
-    if (pad.buttons & 255) pad.press(pad.buttons & 255, false); // the stick keeps its mode
+    if (pad.buttons & 255) pad.press(pad.buttons & 255, false);
   }
 
   function updateDpad(clientX, clientY) {
@@ -187,23 +189,39 @@ function initController() {
     recomputeRight();
   }
 
+  // The circle inside the arrows is a stick: walks in any direction, faster the further it is pushed.
+  // A thumb that lands on it keeps the stick until it lifts, however far it slides.
+  const cap = document.getElementById('stick-cap');
+  let onStick = false;
+  function tilt(x, y) {
+    cap.style.transform = `translate(${x * 55}%, ${y * 55}%)`;
+    pad.press(STICK_WALKS, x !== 0 || y !== 0);
+    pad.stick(x, y);
+  }
+  function track(e) {
+    if (!onStick) return updateDpad(e.clientX, e.clientY);
+    const x = (e.clientX - dpadGeom.cx) / (dpadGeom.r * 0.5), y = (e.clientY - dpadGeom.cy) / (dpadGeom.r * 0.5), far = Math.max(1, Math.hypot(x, y));
+    tilt(x / far, y / far);
+  }
+
   dpadZone.addEventListener('pointerdown', (e) => {
     if (dpadPointerId !== null) return;
     dpadPointerId = e.pointerId;
     try { dpadZone.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     measureZones();
-    updateDpad(e.clientX, e.clientY);
+    onStick = Math.hypot(e.clientX - dpadGeom.cx, e.clientY - dpadGeom.cy) < dpadGeom.r * STICK_SIZE;
+    track(e);
   });
 
   dpadZone.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== dpadPointerId) return;
-    updateDpad(e.clientX, e.clientY);
+    if (e.pointerId === dpadPointerId) track(e);
   });
 
   function endDpad(e) {
     if (e.pointerId !== dpadPointerId) return;
     dpadPointerId = null;
     dpadBitsState = 0;
+    if (onStick) { onStick = false; tilt(0, 0); }
     syncButtons();
   }
 
@@ -231,27 +249,6 @@ function initController() {
   buttonsZone.addEventListener('pointerup', endRight);
   buttonsZone.addEventListener('pointercancel', endRight);
   buttonsZone.addEventListener('lostpointercapture', endRight);
-
-  // The small stick in the middle: looks around, or walks in any direction when switched over.
-  const stick = document.getElementById('stick'), cap = document.getElementById('stick-cap'), mode = document.getElementById('stick-mode');
-  let stickFinger = null, stickHome = null, walks = false;
-  const tilt = (x, y) => { cap.style.transform = `translate(${x * 42}%, ${y * 42}%)`; pad.stick(x, y); };
-  stick.addEventListener('pointerdown', (e) => {
-    if (stickFinger !== null) return;
-    stickFinger = e.pointerId;
-    try { stick.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    const r = stick.getBoundingClientRect(); stickHome = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width * 0.42 };
-    moveStick(e);
-  });
-  function moveStick(e) {
-    if (e.pointerId !== stickFinger) return;
-    const x = (e.clientX - stickHome.x) / stickHome.r, y = (e.clientY - stickHome.y) / stickHome.r, far = Math.max(1, Math.hypot(x, y));
-    tilt(x / far, y / far);
-  }
-  function dropStick(e) { if (e.pointerId === stickFinger) { stickFinger = null; tilt(0, 0); } }
-  stick.addEventListener('pointermove', moveStick);
-  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(end, dropStick);
-  mode.addEventListener('click', () => { walks = !walks; pad.press(STICK_WALKS, walks); mode.textContent = walks ? 'Stick: walk' : 'Stick: look'; });
 
   window.addEventListener('blur', releaseAll);
   document.addEventListener('visibilitychange', () => {
