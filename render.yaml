@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: kage
+    runtime: node
+    plan: free
+    region: singapore # cannot be changed later: oregon, ohio, virginia, frankfurt or singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node server/index.mjs
+    healthCheckPath: /
+    envVars:
+      - key: PUBLIC
+        value: "1"

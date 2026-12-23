@@ -40,6 +40,12 @@ All numbers are in `src/rules.js`.
 
 PS and Xbox pads work too: plug one in and press a button. The phone needs the little server from `npm start`, so it does not work when the game is hosted as a plain website.
 
+## Put it on the internet
+
+The game needs a host that runs Node and keeps connections open. [render.yaml](render.yaml) holds the settings for [Render](https://render.com): sign in with GitHub, choose **New**, then **Blueprint**, pick this repository and apply. Every push to the branch is then published by itself.
+
+Everywhere else: build with `npm ci --include=dev && npm run build`, start with `node server/index.mjs`, and set `PUBLIC=1`. Each game screen gets its own room, and its code leads only there.
+
 ## Controls
 
 | Phone, PS pad | Xbox pad | Keyboard | Action |

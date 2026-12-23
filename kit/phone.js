@@ -73,7 +73,7 @@ export class PhonePad extends EventTarget {
   #emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
 
   #open() {
-    const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${location.search}`); // on a public server the scanned address names the room
     ws.onopen = () => ws.send(JSON.stringify({ t: 'phone', secret: store.get() }));
     ws.onmessage = (e) => {
       const msg = JSON.parse(e.data);

@@ -4,9 +4,10 @@ export const BUTTON = { A: 1, B: 2, C: 4, D: 8, E: 16 }; // right thumb, left th
 const SILENT_MS = 700; // no news for this long means let go of everything
 
 export class PhoneHost extends EventTarget {
-  constructor({ players = 1 } = {}) {
+  // room: only on a public server, where many games share one address.
+  constructor({ players = 1, room = '' } = {}) {
     super();
-    this.players = players;
+    this.players = players; this.room = room;
     this.seats = new Map();
     this.connected = false;
     this.#open();
@@ -14,7 +15,7 @@ export class PhoneHost extends EventTarget {
   }
 
   #open() {
-    const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${this.room && `?room=${this.room}`}`);
     ws.onopen = () => { this.connected = true; this.#send({ t: 'host', players: this.players }); };
     ws.onmessage = (e) => this.#read(JSON.parse(e.data));
     ws.onclose = (e) => {

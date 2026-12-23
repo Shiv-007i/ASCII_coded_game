@@ -93,6 +93,7 @@ export function createHub() {
       if (origin !== req.headers.host) return socket.destroy();
       wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws));
     },
+    get size() { return wss.clients.size; },
     close() { clearInterval(beat); wss.clients.forEach((c) => c.terminate()); wss.close(); },
   };
 }

@@ -330,11 +330,13 @@ export function createUI({ onCurtain, onChange } = {}) {
   const phoneText = el('p', { className: 'phone-text' }), phoneCode = el('div', { className: 'phone-code' });
   const phoneBox = el('div', { className: 'phone', hidden: true }, el('h2', { className: 'group-title' }, 'Phone controller'), phoneCode, phoneText);
   panel.append(phoneBox);
+  let scan = '';
   function phone(links, connected) {
+    if (links) scan = links[0].room ? 'Scan this and turn the phone sideways.' : 'Same Wi-Fi: scan this, accept the warning, turn the phone sideways.';
     phoneBox.hidden = false;
     phoneCode.hidden = connected;
     if (links) { phoneCode.innerHTML = links[0].qr; phoneCode.title = links[0].link; } // drawn by our own server
-    phoneText.textContent = connected ? 'Phone connected' : 'Same Wi-Fi: scan this, accept the warning, turn the phone sideways.';
+    phoneText.textContent = connected ? 'Phone connected' : scan;
   }
 
   function setFps(value) {

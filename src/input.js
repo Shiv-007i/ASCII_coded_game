@@ -32,9 +32,11 @@ export class Input extends EventTarget {
   // The phone needs the little server from `npm start`. On a plain website it quietly stays away.
   async connectPhone() {
     let links;
-    try { links = await (await fetch('/api/join')).json(); } catch { return null; }
+    // A reloaded page asks for its old room, so the phones do not have to scan again.
+    try { links = await (await fetch('/api/join' + (sessionStorage.room ? `?room=${sessionStorage.room}` : ''))).json(); } catch { return null; }
     if (!Array.isArray(links) || !links.length) return null;
-    this.phone = new PhoneHost({ players: 2 });
+    this.phone = new PhoneHost({ players: 2, room: links[0].room });
+    if (links[0].room) sessionStorage.room = links[0].room;
     for (const name of ['join', 'leave']) this.phone.addEventListener(name, ({ detail: { seat } }) => { if (name === 'join') this.phone.buzz(seat, 60); this.dispatchEvent(new CustomEvent('phone', { detail: { seat, on: name === 'join', any: this.phone.seats.size > 0 } })); });
     return links;
   }

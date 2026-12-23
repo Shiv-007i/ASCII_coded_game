@@ -50,7 +50,7 @@ export class Duel {
     for (const m of this.men) { m.ready = false; m.wins = 0; m.body.group.visible = true; m.body.glow(1); m.body.sword.ready = true; m.player.foe = this.men[1 - m.i].body; m.body.gaze = m.player.foe.position; }
     U.uHeroFire.value.copy(FIRE[0]); U.uRivalFire.value.copy(FIRE[1]);
     this.#place(); this.#freeze(true);
-    this.ui.lobby({ qr: links?.[0]?.qr ?? null, link: links?.[0]?.link, fighters: LOOKS.map((l) => ({ name: l.name, kanji: l.kanji, title: l.title, color: l.aura })), onBack: () => this.close() });
+    this.ui.lobby({ qr: links?.[0]?.qr ?? null, link: links?.[0]?.link, online: !!links?.[0]?.room, fighters: LOOKS.map((l) => ({ name: l.name, kanji: l.kanji, title: l.title, color: l.aura })), onBack: () => this.close() });
   }
 
   close() {
