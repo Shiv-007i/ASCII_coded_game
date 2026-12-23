@@ -170,7 +170,7 @@ function buildFloor(kit, rand) {
 
   kit.add(topGeo, {
     id: ID.STONE,
-    solid: true,
+    solid: false, // finely cut for its colours only: see the slab in createArena
     color: (x, _y, z) => {
       const r = Math.hypot(x, z);
       const theta = Math.atan2(z, x);
@@ -617,7 +617,9 @@ export function createArena() {
   // The floor is drawn at its first size and then spread out; everything standing on it keeps its own size.
   const floor = new Kit();
   buildFloor(floor, rand);
-  for (const part of floor.parts) { part.scale(RADIUS / 8.2, 1, RADIUS / 8.2); kit.parts.push(part); }
+  const slab = new Kit(); slab.add(createRingDiscGeometry([0, 8.14], 96, 0.30)); floor.parts.push(slab.parts[0]); // to walk on: flat, so a few large triangles do
+  floor.solids.push(slab.parts[0]);
+  for (const part of floor.parts) { part.scale(RADIUS / 8.2, 1, RADIUS / 8.2); if (part !== slab.parts[0]) kit.parts.push(part); }
   kit.solids.push(...floor.solids);
   buildPostsAndRopes(kit);
   buildFireBowls(kit, lights);

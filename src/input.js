@@ -10,7 +10,7 @@ const KEYS = {
 const PAD = [[0, B.cross], [1, B.circle], [2, B.square], [3, B.triangle], [12, B.up], [13, B.down], [14, B.left], [15, B.right]];
 
 export class Input extends EventTarget {
-  phone = null; #keys = 0; #mouse = 0; #tapped = 0;
+  phone = null; duel = false; #keys = 0; #mouse = 0; #tapped = 0;
 
   constructor(canvas) {
     super();
@@ -31,22 +31,32 @@ export class Input extends EventTarget {
     let links;
     try { links = await (await fetch('/api/join')).json(); } catch { return null; }
     if (!Array.isArray(links) || !links.length) return null;
-    this.phone = new PhoneHost({ players: 1 });
-    this.phone.addEventListener('join', () => { this.phone.buzz(0, 60); this.dispatchEvent(new CustomEvent('phone', { detail: true })); });
-    this.phone.addEventListener('leave', () => this.dispatchEvent(new CustomEvent('phone', { detail: false })));
+    this.phone = new PhoneHost({ players: 2 });
+    for (const name of ['join', 'leave']) this.phone.addEventListener(name, ({ detail: { seat } }) => { if (name === 'join') this.phone.buzz(seat, 60); this.dispatchEvent(new CustomEvent('phone', { detail: { seat, on: name === 'join', any: this.phone.seats.size > 0 } })); });
     return links;
   }
 
-  read() {
-    let bits = this.#keys | this.#mouse | this.#tapped | 0, look = [0, 0], walk = null;
-    const phone = this.phone?.input(0);
+  // Which devices play for a seat. Alone, everything plays. In a duel phones come first; pads and the keyboard fill empty seats.
+  who(seat) {
+    const pads = [...(navigator.getGamepads?.() ?? [])].filter((p) => p?.connected && p.mapping === 'standard'), has = (i) => !!this.phone?.seats.has(i);
+    if (!this.duel) return { phone: has(0) ? 0 : has(1) ? 1 : null, pads, keys: true };
+    if (has(seat)) return { phone: seat, pads: [], keys: false };
+    const free = [0, 1].filter((i) => !has(i)), n = free.indexOf(seat);
+    if (free.length === 1) return { phone: null, pads, keys: true };
+    return pads.length > 1 ? { phone: null, pads: [pads[n]], keys: false } : { phone: null, pads: n ? pads : [], keys: !n };
+  }
+  seat(i) { return { read: () => this.read(i) }; }
+
+  read(seat = 0) {
+    const own = this.who(seat);
+    let bits = own.keys ? this.#keys | this.#mouse | this.#tapped : 0, look = [0, 0], walk = null;
+    const phone = own.phone === null ? null : this.phone.input(own.phone);
     if (phone) {
       bits |= phone.buttons & 255;
       if (Math.hypot(phone.x, phone.y) > 0.12) { if (phone.buttons & STICK_WALKS) walk = [phone.x, phone.y]; else look = [phone.x, phone.y]; }
     }
-    this.#tapped = 0;
-    for (const pad of navigator.getGamepads?.() ?? []) {
-      if (!pad?.connected || pad.mapping !== 'standard') continue;
+    if (own.keys) this.#tapped = 0;
+    for (const pad of own.pads) {
       for (const [i, b] of PAD) if (pad.buttons[i]?.pressed) bits |= b;
       const [x, y, rx = 0, ry = 0] = pad.axes;
       if (Math.hypot(x, y) > 0.2) walk = [x, y];

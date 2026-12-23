@@ -52,17 +52,17 @@ function curve(points) {
 }
 export const roadLines = ROADS.map(curve);
 
+// Asked half a million times while the land is made, so the pieces lie ready as plain numbers: start, direction, 1 / length squared.
+const pieces = new Float64Array(roadLines.flatMap((line) => line.slice(1).flatMap(([bx, bz], i) => { const [ax, az] = line[i], dx = bx - ax, dz = bz - az; return [ax, az, dx, dz, 1 / (dx * dx + dz * dz)]; })));
 export function roadDistance(x, z) {
   let best = Infinity;
-  for (const line of roadLines) {
-    for (let i = 0; i < line.length - 1; i++) {
-      const [ax, az] = line[i];
-      const dx = line[i + 1][0] - ax, dz = line[i + 1][1] - az;
-      const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz));
-      best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
-    }
+  for (let i = 0; i < pieces.length; i += 5) {
+    const px = x - pieces[i], pz = z - pieces[i + 1], dx = pieces[i + 2], dz = pieces[i + 3];
+    let t = (px * dx + pz * dz) * pieces[i + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const u = px - dx * t, v = pz - dz * t, d = u * u + v * v;
+    if (d < best) best = d;
   }
-  return best;
+  return Math.sqrt(best);
 }
 
 export function height(x, z) {

@@ -172,6 +172,23 @@ export const MOVES = {
     k(0.1, [-0.42, 1.62, 0.02], [-0.5, 0.75, -0.42], { yaw: -0.25, pitch: 0.05 }), k(0.2, [-0.52, 0.86, -0.16], [-0.78, 0.2, -0.6], { yaw: -0.3, pitch: 0.75, kneel: 0.85 }),
     k(0.3, [-0.55, 0.84, -0.26], [-0.74, 0.34, -0.58], { yaw: -0.36, pitch: 0.98, kneel: 1 }), k(0.9, [-0.55, 0.86, -0.25], [-0.74, 0.32, -0.58], { yaw: -0.34, pitch: 0.92, kneel: 1 }),
     k(1.25, [-0.54, 1.0, -0.06], [-0.8, 0.12, -0.58], { yaw: -0.5, drop: 0.2, pitch: 0.4, kneel: 0.3 }), k(1.6, [-0.5, 1.12, 0.06], [-0.7, 0.1, -0.5], { yaw: -0.4, drop: 0.22, pitch: 0.2 })] },
+  // ---- being hit ----
+  flinchA: { lead: 1, free: 0.42, end: 0.42, lunge: [0, 0.16, -2.2], keys: [
+    k(0.05, [-0.5, 1.2, 0.2], [-0.55, 0.62, 0.36], { yaw: 0.62, drop: 0.1, pitch: -0.34 }), k(0.18, [-0.46, 1.16, 0.24], [-0.4, 0.7, 0.4], { yaw: 0.5, drop: 0.22, pitch: -0.12 }), k(0.42, [-0.24, 1.32, 0.36], [0.6, 0.66, 0.26], { yaw: 0.18, drop: 0.18, pitch: 0.06 })] },
+  flinchB: { lead: -1, free: 0.42, end: 0.42, lunge: [0, 0.16, -2.2], keys: [
+    k(0.05, [-0.34, 1.02, 0.3], [-0.2, 0.5, 0.8], { yaw: -0.55, drop: 0.24, pitch: 0.56 }), k(0.18, [-0.36, 1.06, 0.3], [-0.1, 0.6, 0.72], { yaw: -0.42, drop: 0.28, pitch: 0.42 }), k(0.42, [-0.22, 1.32, 0.36], [0.6, 0.66, 0.26], { yaw: 0.14, drop: 0.18, pitch: 0.08 })] },
+  reel: { lead: 1, free: 0.8, end: 0.8, lunge: [0, 0.4, -4.6], keys: [ // his guard is thrown wide open
+    k(0.07, [-0.62, 1.5, -0.06], [-0.7, 0.6, -0.4], { yaw: -0.9, pitch: -0.42 }), k(0.3, [-0.62, 1.34, -0.1], [-0.8, 0.3, -0.5], { yaw: -0.7, drop: 0.3, pitch: -0.16 }), k(0.8, [-0.22, 1.32, 0.36], [0.6, 0.66, 0.26], { yaw: 0.14, drop: 0.2, pitch: 0.06 })] },
+  fall: { lead: 1, free: 1.6, end: 1.6, lunge: [0, 0.5, -7], keys: [ // off his feet, onto his back, and up over one knee
+    k(0.07, [-0.5, 1.4, 0.1], [-0.6, 0.6, 0.3], { yaw: 0.3, drop: 0.06, pitch: -0.45 }), k(0.24, [-0.66, 1.3, 0], [-0.86, 0.3, 0.2], { pitch: -0.2, hop: 0.3, flip: -0.8 }),
+    k(0.44, [-0.66, 1.1, 0.02], [-0.95, 0.1, 0.1], { pitch: 0.05, hop: -0.8, flip: -1.5 }), k(0.95, [-0.66, 1.1, 0.02], [-0.95, 0.1, 0.1], { pitch: 0.05, hop: -0.8, flip: -1.5 }),
+    k(1.25, [-0.5, 1.0, 0.1], [-0.8, 0.1, 0.4], { pitch: 0.7, hop: -0.1, flip: -0.2, kneel: 0.8 }), k(1.6, [-0.22, 1.32, 0.36], [0.6, 0.66, 0.26], { yaw: 0.14, drop: 0.2, pitch: 0.08 })] },
+  defeat: { lead: 1, free: Infinity, end: Infinity, lunge: [0, 0.6, -6], keys: [
+    k(0.1, [-0.5, 1.4, 0.1], [-0.6, 0.6, 0.3], { yaw: 0.4, pitch: -0.5 }), k(0.36, [-0.66, 1.3, 0], [-0.86, 0.3, 0.2], { pitch: -0.2, hop: 0.45, flip: -0.8 }),
+    k(0.66, [-0.7, 1.08, 0.02], [-0.95, 0.1, 0.1], { pitch: 0.08, hop: -0.8, flip: -1.5 }), k(9, [-0.7, 1.08, 0.02], [-0.95, 0.1, 0.1], { pitch: 0.08, hop: -0.8, flip: -1.5 })] },
+  // Blade up to the sky for the winner.
+  triumph: { lead: 1, free: Infinity, end: Infinity, keys: [
+    k(0.35, [-0.4, 1.1, 0.3], [-0.5, -0.4, 0.7], { yaw: -0.3, drop: 0.1, pitch: 0.1 }), k(0.75, [-0.3, 1.86, 0.1], [-0.12, 0.98, 0.05], { yaw: -0.1, pitch: -0.12 }), k(9, [-0.3, 1.86, 0.1], [-0.1, 0.99, 0.03], { yaw: -0.1, pitch: -0.1 })] },
   // ---- defence ----
   // High guard: blade across the face. Low guard: point to the ground. Both last as long as the button is held.
   guard: { lead: -1, free: Infinity, end: Infinity, events: [[0.05, 'guard']], keys: [
@@ -261,6 +278,7 @@ export const MOVES = {
     s(1.95, 0, { yaw: 0.02, drop: 0 })] },
 };
 const CALM = new Set(['flick', 'sheathe', 'wary', 'tuck']);
+const HURT = new Set(['flinchA', 'flinchB', 'reel', 'fall', 'defeat']);
 const NUMBERS = ['yaw', 'pitch', 'drop', 'two', 'pull', 'spin', 'hop', 'flip', 'kneel'];
 
 export class Sword {
@@ -268,10 +286,11 @@ export class Sword {
   body = { yaw: 0, pitch: 0, drop: 0, two: 0, pull: 0, spin: 0, hop: 0, flip: 0, kneel: 0 }; hips = 0; events = []; slide = 0; turning = false;
   hand = V(); dir = V(0, -1, 0); edge = V(0, 0, 1);
   sayaMatrix = new THREE.Matrix4();
+  ready = false; // ready: in a duel the blade never goes home
   #from = null; #queued = false;
 
   // scabbard: the mesh worn on the hip. The sword always exists; when put away it simply sits inside.
-  constructor(scabbard, root) {
+  constructor(scabbard, root, skin = surface) {
     Object.assign(this, { scabbard, root });
     const kit = new Kit(), steel = { color: '#f3f4f6', id: ID.STEEL, solid: false };
     kit.add(bladeGeometry(), steel);
@@ -279,13 +298,14 @@ export class Sword {
     kit.add(new THREE.CylinderGeometry(0.018, 0.016, 0.03, 10), { color: '#c79a4a', id: ID.STEEL, pos: [0, GUARD + 0.02, 0] });
     for (let i = 0; i < 9; i++) kit.add(new THREE.CylinderGeometry(0.0175, 0.0175, 0.027, 8), { color: i % 2 ? '#d9d2c0' : '#2a2a33', id: ID.BODY, pos: [0, GUARD - 0.022 - i * 0.027, 0], scale: [0.85, 1, 1.15] });
     kit.add(new THREE.SphereGeometry(0.02, 8, 6), { color: '#8a6a3a', id: ID.STEEL, pos: [0, GUARD - 0.25, 0] });
-    this.mesh = new THREE.Mesh(kit.build(), surface);
+    this.mesh = new THREE.Mesh(kit.build(), skin);
     this.mesh.frustumCulled = false; this.mesh.layers.enable(2);
     this.trail = new Trail();
   }
 
   get busy() { return !!this.move && !CALM.has(this.move); }
   get guarding() { return this.move === 'guard' || this.move === 'guardLow'; }
+  get hurt() { return HURT.has(this.move); }
   get drawn() { return this.move !== null; }
 
   guard(on, low) {
@@ -293,6 +313,8 @@ export class Sword {
     if (on) { if (this.move !== want && (this.guarding || !this.busy)) this.#start(want); }
     else if (this.guarding) this.#start('wary');
   }
+  // Struck: whatever he was doing ends here.
+  suffer(name) { this.#start(name); }
   parry() { if (this.guarding || !this.busy) this.#start('parry'); }
   // Rolling ends any cut. A sword in its scabbard stays there.
   tuck() { this.#queued = false; if (this.move) this.#start('tuck'); }
@@ -341,6 +363,7 @@ export class Sword {
   update(dt, resting) {
     this.lunge = this.slide = 0; this.turning = false;
     this.sayaMatrix.copy(this.root.matrixWorld).invert().multiply(this.scabbard.matrixWorld);
+    if (!this.move && this.ready) this.#start('wary');
     if (!this.move) {
       Object.assign(this, this.#solve({ saya: 0 }));
       this.edge.set(0, 1, 0).transformDirection(this.sayaMatrix);
@@ -353,6 +376,7 @@ export class Sword {
     if (this.#queued && this.t >= m.free) { this.#start(this.#queued); m = MOVES[this.move]; }
     else if (this.t >= m.end) {
       if (this.busy) this.#start(this.#queued || 'wary');
+      else if (this.move === 'wary' && this.ready) this.t = m.end;
       else if (this.move === 'wary' || this.move === 'tuck') this.#start('flick');
       else if (this.move === 'flick') this.#start('sheathe');
       else { this.move = null; return this.update(0, resting); }
@@ -422,6 +446,7 @@ export function scabbardGeometry(kit, length = SAYA, color = '#4a1614') {
 
 // The light a fast blade leaves behind. Drawn over the text, as pure light.
 class Trail {
+  tint = { value: new THREE.Color(1, 0.42, 0.12) };
   #past = []; #life = 0.2;
   constructor() {
     const max = 160, g = new THREE.BufferGeometry(), index = [];
@@ -430,10 +455,10 @@ class Trail {
     g.setAttribute('position', this.pos); g.setAttribute('aFade', this.fade); g.setIndex(index);
     this.max = max;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uDepth: U.uDepth, uScreen: U.uScreen, uTime: U.uTime }, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uDepth: U.uDepth, uScreen: U.uScreen, uTime: U.uTime, uTint: this.tint }, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: 'attribute vec2 aFade; varying vec2 vFade; void main(){ vFade = aFade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: /* glsl */ `
-        uniform sampler2D uDepth; uniform vec2 uScreen; uniform float uTime; varying vec2 vFade;
+        uniform sampler2D uDepth; uniform vec2 uScreen; uniform float uTime; uniform vec3 uTint; varying vec2 vFade;
         float h(float n){ return fract(sin(n * 91.7) * 4375.5); }
         void main(){
           if (texture2D(uDepth, gl_FragCoord.xy / uScreen).r < gl_FragCoord.z - .00002) discard;
@@ -441,7 +466,7 @@ class Trail {
           float a = vFade.x, across = vFade.y, inner = 1. - a * .85;
           float lane = floor(across * 22.), streak = mix(1., step(1. - a * 1.5, h(lane)), smoothstep(.75, .2, a));
           float body = smoothstep(inner, 1., across), core = smoothstep(.8, .95, across) * smoothstep(1., .985, across);
-          vec3 c = mix(vec3(1., .42, .12), vec3(1., .85, .6), body) * body * .75 + vec3(1.) * core * 1.3;
+          vec3 c = mix(uTint, mix(uTint, vec3(1.), .55), body) * body * .75 + vec3(1.) * core * 1.3;
           gl_FragColor = vec4(c * streak * smoothstep(0., .25, a), 1.);
         }`,
     }));

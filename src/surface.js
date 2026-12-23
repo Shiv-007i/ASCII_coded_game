@@ -10,7 +10,8 @@ export const U = {
   uFogDensity: { value: 0.01 }, uLantern: { value: 0 }, uDisc: { value: 0.1 },
   uLights: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 0, 0)) },
   uShadow: { value: null }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowHim: { value: null }, uShadowHimMatrix: { value: new THREE.Matrix4() }, uShadowPass: { value: 0 },
-  uHero: { value: V3() }, uEye: { value: V3() },
+  // The two fighters, and the light they throw on the letters.
+  uHero: { value: V3() }, uRival: { value: new THREE.Vector3(0, -999, 0) }, uHeroFire: { value: new THREE.Vector3(1, 0.62, 0.27).multiplyScalar(0.42) }, uRivalFire: { value: V3() }, uEye: { value: V3() },
   uTrail: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, -999, 0, 0)) },
   uSpirit: { value: 1 }, // 1 behind the curtain, 0 without it
   uMap: { value: null }, uDepth: { value: null }, uScreen: { value: new THREE.Vector2() },
@@ -19,7 +20,7 @@ export const U = {
 
 export const COMMON = /* glsl */ `
 uniform float uTime, uWind, uGust, uFogDensity, uLantern, uShadowPass;
-uniform vec3 uSunDir, uSun, uSky, uBounce, uFog, uVoid, uRim, uHero, uEye;
+uniform vec3 uSunDir, uSun, uSky, uBounce, uFog, uVoid, uRim, uHero, uRival, uEye;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -42,7 +43,7 @@ float shadowAt(vec3 P, vec3 N){
     vec2 e = smoothstep(vec2(.5), vec2(.4), abs(s.xy - .5)), w = o * 1.1 / 2048.;
     land = mix(1., step(s.z - .0005, texture2D(uShadow, s.xy + w).r) * .5 + step(s.z - .0005, texture2D(uShadow, s.xy - w).r) * .5, e.x * e.y);
   }
-  if (all(greaterThan(h, vec3(0.))) && all(lessThan(h, vec3(1.)))) { vec2 w = o * 1.2 / 512.; him = step(h.z - .0005, texture2D(uShadowHim, h.xy + w).r) * .5 + step(h.z - .0005, texture2D(uShadowHim, h.xy - w).r) * .5; }
+  if (all(greaterThan(h, vec3(0.))) && all(lessThan(h, vec3(1.)))) { vec2 w = o * 1.2 / 768.; him = step(h.z - .0005, texture2D(uShadowHim, h.xy + w).r) * .5 + step(h.z - .0005, texture2D(uShadowHim, h.xy - w).r) * .5; }
   return min(land, him);
 }
 vec3 shade(vec3 albedo, vec3 N, vec3 P, float wrap, float through, float rim){
@@ -71,21 +72,26 @@ vec3 atmosphere(vec3 c, vec3 P){
   vec3 empty = mix(uVoid, uFog, .75 * smoothstep(25., 120., d));
   return mix(c, empty, smoothstep(74., 146., length(P.xz)));
 }
-// Anything standing between the camera and the samurai dissolves instead of hiding him.
-bool hides(vec3 P){
-  if (uShadowPass > .5) return false;
-  if (distance(P, uEye) < mix(1.1, 2.8, hash(floor(gl_FragCoord.xy * .5) + 5.))) return true;
-  vec3 a = uHero + vec3(0., 1.1, 0.) - uEye;
+// Anything standing between the camera and a fighter dissolves instead of hiding him.
+bool covers(vec3 P, vec3 who){
+  vec3 a = who + vec3(0., 1.1, 0.) - uEye;
   float len = length(a); a /= len;
   float t = dot(P - uEye, a);
   if (t > len - .9) return false;
   float r = length(P - uEye - a * max(t, 0.));
   return r < mix(.75, 1.5, hash(floor(gl_FragCoord.xy * .5)));
+}
+bool hides(vec3 P){
+  if (uShadowPass > .5) return false;
+  if (distance(P, uEye) < mix(1.1, 2.8, hash(floor(gl_FragCoord.xy * .5) + 5.))) return true;
+  return covers(P, uHero) || (uRival.y > -900. && covers(P, uRival));
 }`;
 
 // pattern: a texture painted onto the colour (see fabric.js). Its gold glows behind the curtain.
-export const makeSurface = (pattern) => new THREE.ShaderMaterial({
-  uniforms: pattern ? { ...U, uPattern: { value: pattern } } : U,
+// own: { uAura, uHit }, what belongs to one fighter only.
+const NOBODY = { uAura: { value: new THREE.Vector4() }, uHit: { value: 0 } };
+export const makeSurface = (pattern, own = NOBODY) => new THREE.ShaderMaterial({
+  uniforms: { ...U, ...own, ...(pattern && { uPattern: { value: pattern } }) },
   defines: pattern ? { PATTERN: 1 } : {},
   vertexColors: true,
   side: THREE.DoubleSide,
@@ -114,7 +120,7 @@ export const makeSurface = (pattern) => new THREE.ShaderMaterial({
   fragmentShader: COMMON + LIGHTING + /* glsl */ `
     uniform vec3 uZenith;
     varying vec3 vCol, vN, vP; varying vec2 vMat;
-    uniform float uSpirit;
+    uniform float uSpirit, uHit; uniform vec4 uAura; // colour and strength
     #ifdef PATTERN
       uniform sampler2D uPattern; varying vec2 vUv;
     #endif
@@ -122,7 +128,7 @@ export const makeSurface = (pattern) => new THREE.ShaderMaterial({
       vec3 dye = vCol; float thread = 0.; // thread: how much of this spot is gold embroidery
       #ifdef PATTERN
         vec4 art = texture2D(uPattern, vUv); dye = mix(vCol, art.rgb, art.a);
-        thread = art.a * smoothstep(.45, .85, art.r) * smoothstep(.2, .5, art.r - art.b);
+        thread = art.a * smoothstep(.45, .85, art.r) * max(smoothstep(.2, .5, art.r - art.b), smoothstep(.2, .4, art.b - art.r) * .8); // gold, or ice
       #endif
       float id = floor(vMat.x + .5);
       bool hero = vMat.x > 9.5 && vMat.x < 11.5, leaf = id == 4.;
@@ -146,11 +152,13 @@ export const makeSurface = (pattern) => new THREE.ShaderMaterial({
         float shine = pow(max(dot(M, normalize(moon + V)), 0.), 22.), glint = pow(max(dot(M, normalize(fire + V)), 0.), 34.);
         lit += (vec3(.5, .62, .95) * shine + vec3(1., .55, .22) * glint) * mix(.16, 1.5, thread) * mix(vec3(1.), dye * 2., thread);
         float rim = pow(1. - max(dot(N, V), 0.), 4.);
-        lit += rim * mix(vec3(.25, .6, 1.25), vec3(1.4, .6, .2), smoothstep(-.4, .4, dot(N, side))) * (id == 11. ? .5 : 1.25);
+        lit += rim * mix(mix(vec3(.25, .6, 1.25), vec3(1.4, .6, .2), smoothstep(-.4, .4, dot(N, side))), uAura.rgb * 1.3, min(uAura.w, 1.)) * (id == 11. ? .5 : 1.25);
         for (int i = 0; i < 8; i++) { vec3 d = uLights[i].xyz - vP; float r2 = dot(d, d); lit += dye * vec3(1., .55, .2) * uLights[i].w * max(dot(N, d) / sqrt(r2 + .01), 0.) * 7. / (1. + r2 * .4); }
         lit += dye * thread * 1.15; // the gold glows by itself
         c = mix(c, lit * 1.22 + dye * vec3(.03, .035, .06), uSpirit);
       }
+      // In a duel each fighter glows in his own colour, and flashes when he is struck.
+      if (hero) { float edge = 1. - max(dot(N, normalize(uEye - vP)), 0.); c += uAura.rgb * uAura.w * edge * edge * edge * .6 + mix(vec3(1.), uAura.rgb, .3) * uHit * (.5 + edge); }
       c += vCol * vMat.y * mix(.5, 2.6, clamp(uLantern, 0., 1.));
       if (id == 12.) { // polished metal: mirrors sky, ground and sun
         vec3 R = reflect(normalize(vP - uEye), N);

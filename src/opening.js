@@ -84,7 +84,8 @@ export class Opening {
   // poster, bare: the finished title page, with and without its kanji.
   constructor({ renderer, curtain, samurai, player, fx, camera, sound }, poster, bare) {
     Object.assign(this, { renderer, curtain, samurai, player, fx, camera, sound });
-    const flat = (c) => { const tex = new THREE.CanvasTexture(c); tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.colorSpace = THREE.NoColorSpace; return tex; };
+    const flat = (c) => { const tex = new THREE.CanvasTexture(c); tex.flipY = false; // the title page hands them over upside down already
+      tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.colorSpace = THREE.NoColorSpace; return tex; };
     const t = (value) => ({ value }), size = renderer.getDrawingBufferSize(new THREE.Vector2()), aspect = size.x / size.y;
     this.live = new THREE.WebGLRenderTarget(size.x, size.y, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, type: THREE.HalfFloatType });
     const n = new THREE.Vector2(-0.34, 0.94).normalize();

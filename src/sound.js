@@ -227,6 +227,14 @@ export class Sound {
     if (event === 'jump') this.#whoosh(t, 0.2, 0.3, [320, 1100, 500], { q: 0.8 });
     if (event === 'curtain') { [0, 3, 5, 8, 10].forEach((d, i) => this.#steel(t + i * 0.08, tone(d, 1), 2.2, 0.05, { send: 0.9 })); this.#whoosh(t, 1, 0.3, [200, 1400, 6500], { peak: 0.7 }); this.#drop(t, 60, 40, 1.2, 0.3); }
     if (event === 'uncurtain') { [10, 8, 5, 3, 0].forEach((d, i) => this.#steel(t + i * 0.07, tone(d, 1), 1.2, 0.035, { send: 0.7 })); this.#whoosh(t, 0.8, 0.25, [5200, 1200, 220], { peak: 0.2 }); }
+    // The duel.
+    if (event === 'wound') { this.#play(this.snap, t, 0.8, this.sounds, { rate: 0.85 * r, send: 0.2 }); this.#drop(t, 150, 48, 0.3, 0.6); this.#whoosh(t, 0.16, 0.5, [5200, 2400, 700], { q: 0.9, peak: 0.08 }); }
+    if (event === 'crush') { blow(0.9, 0.7); this.#whoosh(t, 0.2, 0.6, [6200, 2600, 500], { q: 0.9, peak: 0.08 }); }
+    if (event === 'clash') { this.#steel(t, 2150 * r, 0.8, 0.13, { send: 0.4 }); this.#play(this.rim, t, 1, this.sounds, { rate: 0.9 * r, send: 0.2 }); }
+    if (event === 'round') { this.#play(this.don, t, 1, this.sounds, { rate: 0.7, send: 0.6 }); this.#play(this.don, t + 0.16, 0.7, this.sounds, { rate: 0.85, send: 0.5 }); }
+    if (event === 'fight') { blow(0.8, 0.8); this.#steel(t, 1480, 2.2, 0.14, { send: 0.8 }); }
+    if (event === 'ko') { blow(1.2, 0.45); this.#steel(t, 97, 6, 0.3, { send: 0.9 }); this.#voices(t, [tone(0, -1), tone(3, -1), tone(5, -1)], 2, 0.16, this.sounds, 0.1); }
+    if (event === 'pick') { this.#play(this.rim, t, 0.7, this.sounds, { send: 0.3 }); this.#play(this.do, t, 0.4, this.sounds, { rate: 1.3 }); }
     // The opening, in five blows.
     if (event === 'plunge') { this.#drop(t, 48, 30, 1, 0.7); this.#whoosh(t, 0.98, 0.7, [180, 900, 5200], { q: 0.7, peak: 0.93 }); this.#voices(t, [tone(0, -1), tone(1, -1)], 0.85, 0.2, this.sounds, 0.6); }
     if (event === 'sunder') { swing(1.5, 0.26, 7800); blow(0.9, 0.6); this.#steel(t, 1240, 2.6, 0.2, { send: 0.9, bend: 0.97 }); }

@@ -2,10 +2,14 @@ import * as THREE from 'three';
 import '@fontsource/m-plus-1-code/500.css';
 import '@fontsource/m-plus-1-code/700.css';
 import './style.css';
+import { simpleCloth } from './cloth.js';
 import { Curtain, FONT } from './curtain.js';
+import { Duel } from './duel.js';
+import { createDuelUI } from './duel-ui.js';
 import { Effects } from './fx.js';
 import { Input } from './input.js';
 import { clamp, lerp } from './kit.js';
+import { LOOKS } from './looks.js';
 import { Opening } from './opening.js';
 import { Player, Solid } from './player.js';
 import { Samurai } from './samurai.js';
@@ -51,15 +55,17 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 900);
 const curtain = new Curtain(renderer);
 const samurai = new Samurai(START.x, START.z);
+await loading(0.17, 'Waking the second blade');
+const rival = new Samurai(START.x + 3, START.z, LOOKS[1]); rival.group.visible = false;
 await loading(0.25, 'Raising the shrines');
 const arena = createArena(), shrines = createShrines(), village = createVillage(), pond = createPond();
 await loading(0.45, 'Waiting for the cherry trees');
 const trees = createTrees();
 await loading(0.65, 'Sowing the grass');
 const grass = createGrass();
-scene.add(createSky(), createGround(), grass.group, trees.group, pond.group, samurai.group, createMotes(), createPetals(trees.sakura));
+scene.add(createSky(), createGround(), grass.group, trees.group, pond.group, samurai.group, rival.group, createMotes(), createPetals(trees.sakura));
 const fx = new Effects();
-curtain.overlay.add(samurai.arc, fx.group);
+curtain.overlay.add(samurai.arc, rival.arc, fx.group);
 for (const { geometry } of [arena, shrines, village]) {
   const mesh = new THREE.Mesh(geometry, surface);
   mesh.layers.enable(1);
@@ -73,8 +79,25 @@ const phone = input.connectPhone();
 phone.then((links) => {
   if (!links) return;
   ui.phone(links, false);
-  input.addEventListener('phone', (e) => ui.phone(null, e.detail));
+  input.addEventListener('phone', (e) => ui.phone(null, e.detail.any));
 });
+const second = new Player(null, camera, rival, solid, trees.trunks, input.seat(1)); second.stage = 0;
+const screens = createDuelUI(document.getElementById('duel'));
+const duel = new Duel({ players: [player, second], camera, fx, input, ui: screens, onLeave: menu });
+curtain.overlay.add(duel.group);
+
+// ---- the main menu: over the living world, once he has landed ----
+let choosing = false, held = 0;
+function menu() {
+  choosing = true; player.frozen = true; document.body.classList.add('intro-on'); // the panels belong to the demo
+  screens.menu(async (what) => {
+    if (!choosing) return; choosing = false; sound?.on('pick'); screens.hide();
+    if (what === 'multiplayer') duel.open(await phone);
+    else { player.frozen = false; document.body.classList.remove('intro-on'); ui.hint(true); }
+  });
+}
+function choose() { for (const i of input.phone?.seats.size > 1 ? [0, 1] : [0]) { const { bits } = input.read(i), fresh = bits & ~(held >> (i * 8)); held = (held & ~(255 << (i * 8))) | ((bits & 255) << (i * 8)); if (fresh & 255) screens.steer(fresh & 255); } }
+addEventListener('keydown', (e) => { if (e.code !== 'Escape' || choosing || opening || player.stage > 0) return; if (duel.on) duel.close(); else menu(); });
 const floorAt = (x, z, from) => solid.floor(x, z, from);
 
 // Many lanterns, but only the eight nearest light the scene. They fade with distance, so none pops.
@@ -104,30 +127,43 @@ try {
 addEventListener('visibilitychange', () => { if (document.hidden) sound?.ctx.suspend(); else sound?.ctx.resume(); });
 // The arena floor is a giant drum. Only the arena.
 const onDrum = (p) => Math.hypot(p.x - PLACES.arena.x, p.z - PLACES.arena.z) < 17 && p.y > PLACES.arena.y + 0.2;
-let foot = 0, flying = false, tumbling = false;
-function listen(dt) {
-  const s = samurai, p = s.position, wet = pondDistance(p.x, p.z) < 1.05 && p.y < POND.level - 0.05;
+// What one of them does with his feet.
+function tread(s) {
+  const p = s.position, wet = pondDistance(p.x, p.z) < 1.05 && p.y < POND.level - 0.05;
   const half = Math.floor(s.phase * 2);
-  if (half !== foot && s.grounded && s.speed > 0.5) sound?.step(wet ? 'water' : onDrum(p) ? 'drum' : s.floor > height(p.x, p.z) + 0.06 ? 'wood' : road(p.x, p.z) > 0.5 ? 'dirt' : 'grass', 0.55 + s.speed * 0.09, half % 2 === 0);
-  if (half !== foot && s.grounded && s.speed > 0.5 && onDrum(p)) curtain.pulse(p.x, p.z, 0.16 + s.speed * 0.02); // the skin of the drum ripples
-  foot = half;
-  if (flying !== !s.grounded) { flying = !s.grounded; if (flying && s.vy > 2) sound?.on('jump'); else if (!flying) sound?.step(wet ? 'water' : onDrum(p) ? 'drum' : 'dirt', 1.3); }
-  for (const e of fx.heard.splice(0)) {
-    sound?.on(e, s.sword.move);
-    if (e === 'parry' || e === 'quake' || e === 'slam') input.phone?.buzz(0, e === 'parry' ? [20, 30, 50] : 90); // felt in the hand
+  if (half !== s.treadHalf && s.grounded && s.speed > 0.5) sound?.step(wet ? 'water' : onDrum(p) ? 'drum' : s.floor > height(p.x, p.z) + 0.06 ? 'wood' : road(p.x, p.z) > 0.5 ? 'dirt' : 'grass', 0.55 + s.speed * 0.09, half % 2 === 0);
+  if (half !== s.treadHalf && s.grounded && s.speed > 0.5 && onDrum(p)) curtain.pulse(p.x, p.z, 0.16 + s.speed * 0.02); // the skin of the drum ripples
+  s.treadHalf = half;
+  if (!!s.flying !== !s.grounded) { s.flying = !s.grounded; if (s.flying && s.vy > 2) sound?.on('jump'); else if (!s.flying) sound?.step(wet ? 'water' : onDrum(p) ? 'drum' : 'dirt', 1.3); }
+  if (s.rolling !== !!s.tumbling && (s.tumbling = s.rolling)) sound?.on('roll');
+}
+function listen(dt) {
+  const s = samurai, p = s.position; tread(s); if (duel.on) tread(rival);
+  for (const [e, move] of fx.heard.splice(0)) {
+    sound?.on(e, move);
+    if (!duel.on && (e === 'parry' || e === 'quake' || e === 'slam')) input.phone?.buzz(0, e === 'parry' ? [20, 30, 50] : 90); // felt in the hand
   }
-  if (s.rolling !== tumbling && (tumbling = s.rolling)) sound?.on('roll');
-  for (const bits of player.log.splice(0)) ui.press(bits);
+  for (const bits of player.log.splice(0)) if (!duel.on) ui.press(bits);
+  second.log.length = 0; if (duel.on) for (const [i, q] of [player, second].entries()) if (q.combo) { const { name, kanji } = q.combo; input.phone?.tell(i, { name, kanji }); q.combo = null; }
   if (player.combo) { const { name, kanji } = player.combo; ui.perform(player.combo); input.phone?.tell(0, { name, kanji }); player.combo = null; }
   for (const [x, z, power] of fx.pulses.splice(0)) curtain.pulse(x, z, power);
-  sound?.update(dt, { wind: gust(p.x, p.z), fight: s.sword.busy, spirit: 1 - curtain.wipe, indoor: player.indoor,
+  sound?.update(dt, { wind: gust(p.x, p.z), fight: duel.on ? duel.state === 'ready' || duel.state === 'fight' : s.sword.busy && !choosing, spirit: 1 - curtain.wipe, indoor: player.indoor,
     fire: Math.min(...lamps.slice(0, 8).map((l) => l.d)), water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, bell: Math.hypot(p.x - PLACES.bell.x, p.z - PLACES.bell.z) });
 }
 
 
+addEventListener('blur', () => { held = 0; });
+
+// ---- quality: five levels, from a gaming laptop down to an old office one ----
+// pixels: of the finished picture. detail: size of the world under the letters. grass: share of the blades.
+const LEVELS = [{ pixels: 2.1e6, detail: 0.6, grass: 1 }, { pixels: 1.7e6, detail: 0.52, grass: 0.75 }, { pixels: 1.25e6, detail: 0.5, grass: 0.5 }, { pixels: 0.85e6, detail: 0.5, grass: 0.3 }, { pixels: 0.55e6, detail: 0.5, grass: 0.15 }];
+// Graphics built into the processor start in the middle instead of stuttering their way down.
+const chip = (() => { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); })();
+let level = /SwiftShader|Basic Render|llvmpipe/i.test(chip) ? 4 : /Intel(?!.*Arc)|Radeon\(TM\) (Graphics|Vega)|Vega \d|Mali|Adreno/i.test(chip) ? 2 : 0;
+function setLevel(n) { level = n; curtain.detail = LEVELS[n].detail; grass.setQuality(LEVELS[n].grass); fit(); }
 function fit() {
   // A budget of pixels, not a multiple of the window: a huge or very sharp screen must not cost four times as much.
-  const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(2.1e6 / (innerWidth * innerHeight))), w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio);
+  const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(LEVELS[level].pixels / (innerWidth * innerHeight))), w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio);
   if (!w || !h) return;
   renderer.setSize(w, h, false);
   curtain.resize(w, h, state.size * ratio);
@@ -152,8 +188,9 @@ function trail(dt) {
   t[0].set(p.x, p.y, p.z, samurai.grounded ? 1 : 0);
 }
 
-// ---- quality: gives up grass before it gives up smoothness ----
-let best = 60, quality = 1, frames = 0, clock = 0, slow = 0, fast = 0, drops = 0;
+// Moves between the levels by watching the frame rate.
+let busy = 0, simple = false; // busy: milliseconds this page itself worked
+let best = 60, frames = 0, clock = 0, slow = 0, fast = 0, drops = 0;
 function measure(real) {
   frames++; clock += real;
   if (clock < 1) return;
@@ -162,23 +199,28 @@ function measure(real) {
   best = Math.min(Math.max(best, fps), 120); // how fast this screen can go
   slow = fps < best * 0.88 ? slow + 1 : 0;
   fast = fps > best * 0.96 ? fast + 1 : 0;
-  if (slow >= 1 && curtain.detail > 0.36) { curtain.detail -= 0.12; slow = 0; drops++; }
-  else if (slow >= 3 && quality > 0.3) { quality -= 0.25; grass.setQuality(quality); slow = 0; drops++; }
+  const work = busy / Math.max(1, fps); busy = 0;
+  // Is it the processor that is late? Then a smaller picture would not help, but simpler cloth does.
+  if (slow >= 2 && work > 5 && !simple) { simple = true; simpleCloth(); slow = 0; }
+  else if (slow >= 2 && work < 600 / fps && level < LEVELS.length - 1) { setLevel(level + 1); slow = fast = 0; drops++; }
   // One bad moment is forgiven; a computer that keeps struggling is left alone.
-  else if (fast >= 6 && drops < 5 && curtain.detail < 0.59) { curtain.detail += 0.12; fast = 0; }
-  else if (fast >= 6 && quality < 1 && drops < 5) { quality += 0.25; grass.setQuality(quality); fast = 0; }
+  else if (fast >= 8 && level > 0 && drops < 3) { setLevel(level - 1); fast = 0; }
 }
 
 let call = 6, time = 0, last = performance.now(), walked = 0;
 function step(real) {
-  const dt = real * fx.update(real, samurai, camera);
+  const cast = duel.on ? [samurai, rival] : [samurai];
+  if (duel.on) duel.update(real); else if (choosing) choose();
+  const dt = real * fx.update(real, cast, camera);
   time += dt;
   const calm = clamp(0.7 + samurai.speed * 0.15, 0.7, 1); // he stands still, the world grows quieter
   U.uWind.value = lerp(U.uWind.value, calm, 1 - Math.exp(-dt * 0.8));
   U.uTime.value = time; U.uGust.value += dt * (2.2 + U.uWind.value * 3.4);
   player.update(dt, real, fx);
+  if (duel.on) { second.update(dt, real, fx); duel.settle(dt); }
   samurai.shelter = player.indoor;
-  samurai.update(dt, time, floorAt);
+  for (const s of cast) s.update(dt, time, floorAt);
+  if (duel.on) duel.film(real);
   pond.update(dt, time, samurai.position);
   lightLamps();
   trail(dt);
@@ -187,7 +229,7 @@ function step(real) {
   const lens = player.held.has('lens') && state.curtain ? canvas.height * 0.27 : 0;
   curtain.lens.r = lens < 1 && curtain.lens.r < 2 ? 0 : lerp(curtain.lens.r, lens, 1 - Math.exp(-real * 11));
   curtain.lens.x = canvas.width / 2; curtain.lens.y = canvas.height * 0.5;
-  Object.assign(curtain, { rush: fx.rush, dim: fx.dim, ink: fx.ink, ghost: samurai.blur });
+  Object.assign(curtain, { rush: fx.rush, dim: fx.dim, ink: fx.ink, ghost: Math.max(...cast.map((s) => s.blur)) });
   fx.spirit = U.uSpirit.value = 1 - curtain.wipe; curtain.tick(dt);
   // The main shrine calls: every few seconds a slow ring of light crosses the land.
   if ((call += dt) > 9) { call = 0; curtain.pulse(PLACES.hall.x, PLACES.hall.z, 0.95); }
@@ -195,7 +237,7 @@ function step(real) {
   walked += samurai.speed * dt;
   if (walked > 9) ui.hint(false);
 }
-let odd = false, opening = null;
+let odd = false, opening = null, landed = false;
 function draw() {
   camera.updateMatrixWorld();
   odd = !odd;
@@ -206,26 +248,28 @@ function draw() {
 }
 function frame(now) {
   const real = (now - last) / 1000; last = now;
-  const dt = clamp(real, 0.001, 0.05);
+  const began = performance.now(), dt = clamp(real, 0.001, 0.05);
   if (player.stage === 1 && !opening) return player.update(dt, dt, fx); // behind the title page nothing needs drawing
   if (real < 0.4) measure(real); // a hidden tab is not a slow computer
-  if (opening && !opening.update(dt)) { opening.dispose(); opening = null; }
-  step(dt); draw();
+  if (opening && !opening.update(dt)) { opening.dispose(); opening = null; player.frozen = true; }
+  if (landed && !opening && player.stage === 0) { landed = false; menu(); }
+  step(dt); draw(); busy += performance.now() - began;
 }
 
-ui.set(state); ui.hint(true);
-fit();
+ui.set(state);
+setLevel(level);
 renderer.setAnimationLoop(frame);
 // Shaders compile on first use: draw once here, while the front page still covers everything.
 await loading(0.9, 'Lighting the lanterns');
-renderer.compile(scene, camera); renderer.compile(curtain.overlay, camera); // also what is still invisible, so the first slash does not stutter
-step(0.016); draw(); draw();
+// Also what is still invisible, so the first slash does not stutter. Asked politely: the driver compiles on its own threads.
+renderer.setRenderTarget(curtain.hidden); await renderer.compileAsync(scene, camera); await curtain.warm(); renderer.setRenderTarget(null); await renderer.compileAsync(curtain.overlay, camera);
+step(0.016); draw(); await loading(0.97); draw();
 
 // What the front page needs. onButton: called when a phone or gamepad button starts the game.
 export const game = {
   phone, onButton: null,
   // poster, bare: the title page with and without its kanji. From here on the opening carries the picture.
-  begin(poster, bare) { opening = new Opening({ renderer, curtain, samurai, player, fx, camera, sound: () => sound }, poster, bare); opening.update(0); step(0.001); draw(); },
+  begin(poster, bare) { landed = true; opening = new Opening({ renderer, curtain, samurai, player, fx, camera, sound: () => sound }, poster, bare); opening.update(0); step(0.001); draw(); },
 };
 player.waiting = () => game.onButton?.();
-if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, game, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, input, get sound() { return sound; } };
+if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, input, get sound() { return sound; } };

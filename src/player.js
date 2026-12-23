@@ -44,13 +44,18 @@ export class Player {
   #body = new Capsule(new THREE.Vector3(), new THREE.Vector3(), 0.28);
   #ray = new THREE.Vector3();
 
+  // In a duel: foe is the other samurai, side tells on which side of the screen he stands (1: right), frozen: may not act.
+  foe = null; side = 1; frozen = false; #low = false;
+
+  // canvas: null for the second player, who has no mouse and no camera.
   // trunks: [{x, z, r}], round and endless upwards, cheaper than triangles.
   constructor(canvas, camera, samurai, solid, trunks, input) {
     Object.assign(this, { canvas, camera, samurai, solid, trunks, input });
     this.#pivot.copy(samurai.position); this.#pivot.y += 1.4;
+    if (!canvas) return;
     addEventListener('keydown', (e) => {
       // A focused control in the panel keeps its own keys.
-      if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('#ui')) return;
+      if (this.frozen || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('#ui')) return;
       if (e.code === 'KeyR' && !e.repeat) samurai.toggleRest();
       const k = KEYS[e.code];
       if (!k) return;
@@ -83,9 +88,9 @@ export class Player {
 
   // The eight buttons. Cross: roll, or jump when standing still. Circle: guard while held, parry when tapped.
   #buttons(real) {
-    const s = this.samurai, { bits, look, walk } = this.input.read(), t = (this.#clock += real), fresh = bits & ~this.#now, gone = this.#now & ~bits;
+    const s = this.samurai, { bits, look, walk } = this.#toward(this.input.read()), t = (this.#clock += real), fresh = bits & ~this.#now, gone = this.#now & ~bits;
     this.#before = this.#now; this.#now = bits; this.#walk = walk;
-    if (look[0] || look[1]) this.look(look[0] * real * 3.2, look[1] * real * 2.2);
+    if (!this.foe && (look[0] || look[1])) this.look(look[0] * real * 3.2, look[1] * real * 2.2);
     for (const way of [B.up, B.down, B.left, B.right]) if (fresh & way) {
       this.combos.way(way, t);
       if (t - (this.#taps[way] ?? -9) < 0.3) this.#dash = true; // twice and hold: run
@@ -97,16 +102,26 @@ export class Player {
       const at = { air: !this.#grounded && this.#air > 0.05, roll: s.rolling || this.#sinceRoll < 0.25, guard: s.guarding, busy: s.sword.busy && !s.guarding };
       const hit = this.combos.press(button, bits, t, at);
       if (hit) {
-        this.#aim = bits & 15 ? this.yaw : null; // called moves face where the camera looks
+        this.#aim = bits & 15 || this.foe ? this.yaw : null; // called moves face where the camera looks
         s.attack(hit.move, hit.urgent); this.combo = hit.combo; this.#hopAt = 0;
       } else if (button === B.circle) this.#guardAt = t;
       else if (button === B.cross) { if (bits & 15) this.#roll(bits); else this.#hopAt = t + 0.07; } // waits a moment: it may be half of a pair
     }
     if (this.#hopAt && t >= this.#hopAt) { this.#hopAt = 0; this.#wantJump = 0; }
     if (gone & (B.square | B.triangle) && s.sword.move === 'coil' && !this.held.has('coil')) s.release();
-    if (bits & B.circle) s.guard(true, !!(bits & B.down));
+    if (bits & B.circle) s.guard(true, this.foe ? this.#low : !!(bits & B.down));
     else if (gone & B.circle) { if (t - this.#guardAt < 0.18) s.parry(); else s.guard(false); }
   }
+  // In a duel the screen decides: towards him is forward, away is back, up and down step around him.
+  #toward(read) {
+    if (!this.foe) return read;
+    const { bits, walk } = read, f = this.side > 0; this.#low = !!(bits & B.down);
+    let out = bits & ~15;
+    if (bits & B.right) out |= f ? B.up : B.down; if (bits & B.left) out |= f ? B.down : B.up;
+    if (!(bits & B.circle)) { if (bits & B.up) out |= f ? B.left : B.right; if (bits & B.down) out |= f ? B.right : B.left; }
+    return { bits: out, look: [0, 0], walk: walk && [walk[1] * this.side, -walk[0] * this.side] };
+  }
+  reset() { this.combos.reset(); this.#dash = false; this.#now = this.#before = 0; this.#walk = null; this.#aim = null; this.#hopAt = 0; this.#vy = 0; this.#grounded = true; }
   #roll(bits) { if (this.samurai.roll()) { this.#rollTo = this.yaw + Math.atan2(!!(bits & B.left) - !!(bits & B.right), !!(bits & B.up) - !!(bits & B.down)); this.combos.reset(); } }
 
   scripted = false; director = null; // the opening may move him and the camera itself
@@ -117,14 +132,16 @@ export class Player {
   // real: seconds on the clock. dt: seconds in the world, which effects may slow down.
   update(dt, real, fx) {
     if (this.stage === 1) { if (this.input.read().bits) this.waiting?.(); } // the front page: only listens for a start
+    else if (this.frozen) { this.#now = 0; this.#walk = null; if (this.samurai.guarding) this.samurai.guard(false); }
     else this.#buttons(real);
     this.#sinceRoll = this.samurai.rolling ? 0 : this.#sinceRoll + dt;
     if (!this.scripted) this.#move(dt); // the opening moves him by itself
-    this.#film(real, fx);
+    if (!this.foe) this.#film(real, fx); // a duel has its own camera
   }
 
   #move(dt) {
     const { samurai: s, held } = this, pos = s.position;
+    if (this.foe) this.yaw = Math.atan2(this.foe.position.x - pos.x, this.foe.position.z - pos.z);
     // Where the keys point, seen from the camera.
     const b = this.#now, w = this.#walk; // a stick gives any angle and any speed, the pad only eight
     const x = w ? -w[0] : !!(b & B.left) - !!(b & B.right), z = w ? -w[1] : !!(b & B.up) - !!(b & B.down);
@@ -139,8 +156,11 @@ export class Player {
     const wade = pondDistance(pos.x, pos.z) < 1.1 ? clamp(POND.level - pos.y, 0, 1) : 0;
     want *= 1 - 0.55 * smooth(0.1, 0.7, wade);
     if (s.attacking) want = s.sword.move === 'coil' ? 0 : Math.min(want, 1.4);
-    const stalk = s.guarding && (x || z); // on guard he keeps facing the same way and steps in any direction
-    if (s.guarding) { want = 0; dir = s.yaw; }
+    // In a duel he never turns his back: only a dash forward is a real run.
+    const lock = this.foe && !s.attacking && !s.rolling && !(this.#dash && b & B.up);
+    const stalk = !s.hurt && (s.guarding || (lock && this.#grounded)) && (x || z); // on guard he keeps facing the same way and steps in any direction
+    if (lock) { want = 0; dir = this.yaw; }
+    else if (s.guarding || (this.foe && s.attacking)) { want = 0; dir = (!s.hurt && this.#aim) || s.yaw; }
     else if (s.attacking && this.#aim !== null) { want = 0; dir = this.#aim; } // called moves face where the camera looks
     else if (!s.attacking) this.#aim = null;
     if (s.resting) want = 0;
@@ -149,7 +169,7 @@ export class Player {
     const diff = wrap(dir - s.yaw), running = smooth(2.6, 5.5, s.speed), hold = this.#grounded ? 1 : 0.35;
     if (!s.rolling) want *= Math.max(0.22, Math.cos(clamp(Math.abs(diff), 0, 2.4) / 1.75));
     s.speed += clamp(want - s.speed, -13 * hold * dt, (want > 3 ? 8 : 6.5) * hold * dt);
-    const turn = s.rolling || (s.attacking && !s.guarding && this.#aim !== null) ? clamp(diff * 16, -14, 14) : want ? clamp(diff * lerp(9.5, 6.8, running), -8, 8) * hold : 0;
+    const turn = s.rolling || lock || (s.attacking && !s.guarding && this.#aim !== null) ? clamp(diff * 16, -14, 14) : want ? clamp(diff * lerp(9.5, 6.8, running), -8, 8) * hold : 0;
     s.turn = lerp(s.turn, turn, ease(14, dt));
     s.yaw = wrap(s.yaw + s.turn * dt);
 
@@ -161,7 +181,7 @@ export class Player {
     for (let i = 0; i < steps; i++) {
       const go = (s.speed + s.lunge) * h, side = s.slide * h, sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
       pos.x += sn * go + cs * side; pos.z += cs * go - sn * side;
-      if (stalk) { const a = this.yaw + Math.atan2(x, z); pos.x += Math.sin(a) * STALK * h; pos.z += Math.cos(a) * STALK * h; }
+      if (stalk) { const a = this.yaw + Math.atan2(x, z); const v = s.guarding ? STALK : this.#dash ? 4.6 : z < 0 ? 2.5 : 3; pos.x += Math.sin(a) * v * h; pos.z += Math.cos(a) * v * h; }
       if (s.sword.move === 'comet' && !this.#grounded) this.#vy = s.sword.t < 0.2 ? 1.2 : -24;
       if (!this.#grounded) { this.#vy = Math.max(this.#vy - (this.#vy > 0 ? RISE : FALL) * h, -22); pos.y += this.#vy * h; }
       // The body floats above step height; feet are placed by looking down. So stairs feel like slopes.

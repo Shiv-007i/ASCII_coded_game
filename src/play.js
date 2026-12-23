@@ -262,10 +262,10 @@ function initController() {
   document.addEventListener('fullscreenchange', measureZones);
 
   pad.addEventListener('seat', (e) => {
-    setStatus(e.detail?.host ? 'Connected' : 'Waiting for the laptop');
+    if (!e.detail?.host) setStatus('Waiting for the laptop');
   });
   pad.addEventListener('host', (e) => {
-    setStatus(e.detail?.on ? 'Connected' : 'Waiting for the laptop');
+    if (!e.detail?.on) setStatus('Waiting for the laptop');
   });
   pad.addEventListener('full', () => {
     releaseAll();
@@ -276,7 +276,13 @@ function initController() {
     setStatus(e.detail?.replaced ? 'Playing in another tab' : 'Reconnecting…');
   });
   pad.addEventListener('tell', (e) => {
-    const { kanji = '', name = '' } = e.detail ?? {};
+    const { kanji = '', name = '', fighter } = e.detail ?? {};
+    if (fighter) { // whose phone this is: the whole page takes his colour
+      document.documentElement.style.setProperty('--aura', fighter.aura); document.body.classList.add('has-aura');
+      document.querySelector('meta[name=theme-color]').content = fighter.aura;
+      document.querySelector('.brand-kanji').textContent = fighter.kanji; document.querySelector('.brand-title').textContent = fighter.name; setStatus('You are ' + fighter.name);
+      return;
+    }
     tellKanjiEl.textContent = kanji;
     tellNameEl.textContent = name;
     tellEl.classList.add('is-visible');

@@ -13,6 +13,20 @@ npm start
 
 You need [Node](https://nodejs.org) 22 or newer. Open http://localhost:3220. `npm run dev` is for working on it, `npm test` runs the checks.
 
+## Two players
+
+After the opening, choose **Multiplayer**. Both players scan the same code. The first phone becomes **Kage 影**, the ember blade; the second becomes **Yuki 雪**, the frost blade. Each phone glows in the colour of its fighter. Press ✕ to be ready.
+
+- Best of three rounds, 60 seconds each, 180 health. Both fighters use the same moves and the same numbers.
+- Forward is always towards the other samurai. ▲ and ▼ step around him.
+- Hold ○ to guard. ○ with ▼ guards low. Low cuts must be guarded low, high cuts pass over a low guard, middle cuts beat it.
+- Tap ○ at the last moment to parry. A roll slips through a cut.
+- Later hits of a combo hurt less, a hit into an attack hurts more, and damage through a guard can never end a round.
+- A lost phone pauses the fight. A gamepad or the keyboard can stand in for a missing phone.
+- Esc returns to the menu.
+
+All numbers are in `src/rules.js`.
+
 ## Your phone as the controller
 
 1. Put the phone on the same Wi-Fi and scan the code in the panel on the right.
@@ -55,7 +69,9 @@ Places to find: the duelling arena (its floor is a drum: listen to your steps), 
 - The world is drawn at 60 % size, because the letters carry the look. The number of screen pixels has a fixed budget too.
 - Soft things (fire in the letters, wet mirrors, mist, glow) are worked out on a picture nine times smaller.
 - The shadow of the land is drawn once and kept until he has walked eight metres. Only his own small shadow is redrawn.
-- If the frame rate drops, the world gets smaller first, then loses grass. It recovers by itself.
+- Five quality levels, from a gaming laptop to an old office one. Built-in graphics start in the middle, and the game moves between levels by watching the frame rate.
+- Cloth is most of the processor work, so its loops are plain numbers without temporary objects. On a slow processor the cloth gets simpler, and the picture stays as it is.
+- The title page is drawn on its own thread, so building the world never freezes it.
 
 ## Good to know
 
@@ -71,7 +87,10 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 | `src/fx.js` | Hit stop, slow motion, slashes, sparks, fox fires, ink frame |
 | `src/sound.js` | All music and sound, made in code |
 | `src/sword.js` | Sword motions, blade, scabbard and light trail |
-| `src/intro.js` | The title page and the loading |
+| `src/intro.js`, `src/title.worker.js` | The title page and the loading |
+| `src/duel.js`, `src/rules.js` | Two-player fights: rounds, hits, camera, and all damage numbers |
+| `src/duel-ui.js` | Menu, lobby, health bars |
+| `src/looks.js`, `src/aura.js` | The two fighters and their auras |
 | `src/opening.js` | The opening: he falls, cuts the title in half, it shatters, and the pieces become the game |
 | `src/combos.js` | Every combo, and how button presses become moves |
 | `src/input.js` | Phone, gamepads, keyboard and mouse as the same eight buttons |
@@ -86,6 +105,7 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 
 - [Three.js](https://threejs.org) (MIT), [M PLUS 1 Code](https://fonts.google.com/specimen/M+PLUS+1+Code) (OFL 1.1).
 - Choosing characters by shape: idea from [Beyond the Luminance Ramp](https://tympanus.net/codrops/?p=120018) by Edoardo Lunardi. Rewritten, no code copied.
+- Health and damage follow the habits of *Tekken 8*: its [health](https://esports.gg/guides/tekken-8/health-in-tekken-8-explained) and [frame data](https://tekkendocs.com/t8/framedata). Shadow caching and half-size effects: a talk on [Genshin Impact](https://nugglet.github.io/posts/2022/12/console_graphics_rendering_pipeline_genshin_impact).
 - Mood and lessons: [ASCII RONIN](https://freztech.itch.io/ascii-ronin). Grass that clumps and rolls in waves: *Ghost of Tsushima*.
 - Sword motions: original keyframes with anime timing, based on written iaido basics, such as the [Toyama-ryu notes on chiburi and noto](https://toyamaryu.org/kihon_fundamentals_chiburi_noto.htm).
 - Music: original, in the dark miyako-bushi scale. Drone, koto and flute while exploring; taiko, deep bass and distorted shamisen when the blade is out. All instruments are synthesised; no recordings are used.

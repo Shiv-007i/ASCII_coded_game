@@ -111,3 +111,46 @@ export const hatPaper = () => paint(1024, (g, S) => {
   }
   disc(0.15, '#15131c'); disc(0.125, GOLD);
 });
+
+// ---- the frost blade ----
+const ICE = '#8fd0ff', NAVY = '#1d3a86', SNOW = '#ffffff';
+function flake(g, x, y, r, color, w = 0.09) {
+  g.save(); g.translate(x, y); g.strokeStyle = color; g.lineWidth = r * w; g.lineCap = 'round';
+  for (let i = 0; i < 6; i++) { g.rotate(TAU / 6); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -r); for (const q of [0.42, 0.68]) { g.moveTo(0, -r * q); g.lineTo(r * 0.24, -r * (q + 0.2)); g.moveTo(0, -r * q); g.lineTo(-r * 0.24, -r * (q + 0.2)); } g.stroke(); }
+  g.restore();
+}
+function crane(g, x, y, s, turn) { // one bird of the old family crests, wings up
+  g.save(); g.translate(x, y); g.rotate(turn); g.scale(s, s); g.lineCap = 'round';
+  for (const side of [-1, 1]) for (let i = 0; i < 9; i++) { // long feathers, dark at the tips
+    const a = side * (0.42 + i * 0.17), L = 190 - i * 11;
+    for (const [c, w, from] of [[NAVY, 24, 0], [SNOW, 17, 0], [i < 6 ? NAVY : ICE, 17, 0.72]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(Math.sin(a) * L * from, -Math.cos(a) * L * from); g.lineTo(Math.sin(a) * L, -Math.cos(a) * L); g.stroke(); }
+  }
+  for (const [c, w] of [[NAVY, 62], [SNOW, 50]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(0, -30); g.lineTo(0, 70); g.stroke(); }
+  for (const [c, w] of [[NAVY, 24], [SNOW, 15]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(0, -30); g.bezierCurveTo(-34, -90, 44, -110, 14, -168); g.stroke(); }
+  g.fillStyle = '#e23a2c'; g.beginPath(); g.arc(14, -174, 12, 0, TAU); g.fill();
+  g.fillStyle = NAVY; g.beginPath(); g.moveTo(8, -182); g.lineTo(26, -226); g.lineTo(24, -176); g.fill();
+  for (const d of [-14, 0, 14]) { g.fillStyle = NAVY; g.beginPath(); g.moveTo(d - 9, 70); g.lineTo(d * 2.4, 140); g.lineTo(d + 9, 70); g.fill(); }
+  g.restore();
+}
+export const craneCloth = () => paint(1024, (g) => {
+  g.fillStyle = '#2458c9'; g.beginPath(); g.arc(512, 420, 250, 0, TAU); g.fill();
+  g.strokeStyle = ICE; g.lineWidth = 10; g.beginPath(); g.arc(512, 420, 272, 0, TAU); g.stroke();
+  for (const [x, y, s] of [[230, 230, 40], [820, 640, 46], [250, 780, 48], [790, 190, 34]]) cloud(g, x, y, s, 'rgba(90,140,220,.75)');
+  crane(g, 512, 480, 1.35, 0); crane(g, 262, 610, 0.62, -0.5); crane(g, 780, 420, 0.55, 0.55);
+  for (const [x, y, r] of [[150, 420, 34], [880, 830, 44], [520, 850, 52], [690, 760, 26], [380, 170, 26], [140, 900, 40]]) flake(g, x, y, r, '#4b86e6');
+  g.fillStyle = NAVY; g.fillRect(0, 976, 1024, 24); g.fillStyle = ICE; g.fillRect(0, 1006, 1024, 8);
+});
+// Asanoha, the hemp leaf: six-pointed stars, denser towards the hem.
+export const starCloth = () => paint(512, (g, S) => {
+  const a = 32, h = a * Math.sqrt(3) / 2;
+  for (let row = 0; row < 12; row++) for (let i = -1; i < 18; i++) {
+    const y = S - row * h - 14, x = i * a + (row % 2) * a / 2; g.globalAlpha = Math.max(0, 1 - row / 11); g.strokeStyle = row % 3 ? '#2a5cc4' : NAVY; g.lineWidth = 2.6;
+    for (const f of [1, -1]) { const c = [x + a / 2, y - f * h / 3]; for (const p of [[x, y], [x + a, y], [x + a / 2, y - f * h]]) { g.beginPath(); g.moveTo(...c); g.lineTo(...p); g.stroke(); } }
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + a, y); g.lineTo(x + a / 2, y - h); g.closePath(); g.stroke();
+  }
+  g.globalAlpha = 1; g.fillStyle = NAVY; g.fillRect(0, S - 14, S, 14); g.fillStyle = ICE; g.fillRect(0, S - 20, S, 5);
+});
+export const snowCloth = () => paint(512, (g, S) => {
+  for (const [x, y, r] of [[110, 310, 38], [330, 240, 30], [420, 380, 42], [230, 400, 24]]) flake(g, x, y, r, '#3a74d8');
+  g.fillStyle = NAVY; g.fillRect(0, S - 46, S, 46); g.fillStyle = ICE; g.fillRect(0, S - 54, S, 8); g.fillRect(0, S - 12, S, 6);
+});

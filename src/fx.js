@@ -13,7 +13,7 @@ export class Effects {
   group = new THREE.Group();
   shake = 0; rush = 0; dim = 0; ink = 0; punch = 0;
   spirit = 1; pulses = []; heard = [];                    // how present the spirit world is; light rings and sounds for others to pick up
-  #moon = null; #marks = []; #knock = 1; #hold = 0; #slow = 0; #lines = []; #sparks = []; #rand = rng(99); #sinceInk = 9; #dash = null;
+  #moon = null; #knock = 1; #hold = 0; #slow = 0; #lines = []; #sparks = []; #rand = rng(99); #sinceInk = 9;
 
   constructor() {
     const sheet = document.createElement('canvas'); sheet.width = 512; sheet.height = 64;
@@ -82,11 +82,11 @@ export class Effects {
   #inkFrame() { if (this.#sinceInk > 1.2 && !calm.matches) { this.ink = 1; this.#sinceInk = 0; } }
 
   on(event, s) {
-    this.heard.push(event);
+    this.heard.push([event, s.sword.move]);
     const at = s.position, fwd = V(Math.sin(s.yaw), 0, Math.cos(s.yaw)), side = V(fwd.z, 0, -fwd.x), tip = s.sword.mesh.localToWorld(V(0, 0.8, 0));
-    if (event === 'mark') { this.#marks.push(at.clone().add(V(0, 0.12, 0))); this.pulses.push([at.x, at.z, 0.5]); this.#burst(at.clone().add(V(0, 0.3, 0)), 9, 3, 0.7); }
-    if (event === 'star' && this.#marks.length > 2) { // the lines he ran catch fire, and the ground answers
-      const m = this.#marks; this.#marks = [];
+    if (event === 'mark') { (s.marks ??= []).push(at.clone().add(V(0, 0.12, 0))); this.pulses.push([at.x, at.z, 0.5]); this.#burst(at.clone().add(V(0, 0.3, 0)), 9, 3, 0.7); }
+    if (event === 'star' && (s.marks?.length ?? 0) > 2) { // the lines he ran catch fire, and the ground answers
+      const m = s.marks; s.marks = [];
       for (let i = 0; i < m.length - 1; i++) { this.#slash(m[i], m[i + 1], 0.13, 0.95, i * 0.025); this.#slash(m[i].clone(), m[i].clone().add(V(0, 5.5, 0)), 0.12, 0.7, 0.12 + i * 0.03, i % 2); this.#burst(m[i].clone(), 18, 5); }
       this.#hold = 0.1; this.shake = 1.3; this.#inkFrame(); U.uShock.value.set(at.x, at.z, 0, 1.5); this.pulses.push([at.x, at.z, 1.25]); this.#burst(at.clone().add(V(0, 0.3, 0)), 50, 6);
     }
@@ -119,10 +119,10 @@ export class Effects {
       this.pulses.push([hit.x, hit.z, 1]); this.#burst(hit, 60, 5, 0.9); U.uShock.value.set(hit.x, hit.z, 0, 1);
       this.#slash(hit.clone().addScaledVector(fwd, -0.6), hit.clone().addScaledVector(fwd, 3.4), 0.16, 0.4);
     }
-    if (event === 'dash') { this.#dash = at.clone(); this.rush = 1; this.shake = 0.7; this.#inkFrame(); }
-    if (event === 'click' && this.#dash) { // the blade is home, and only now the cuts appear
-      this.heard.push('bloom');
-      const from = this.#dash, path = V().subVectors(at, from), r = this.#rand; this.#dash = null;
+    if (event === 'dash') { s.dashed = at.clone(); this.rush = 1; this.shake = 0.7; this.#inkFrame(); }
+    if (event === 'click' && s.dashed) { // the blade is home, and only now the cuts appear
+      this.heard.push(['bloom']);
+      const from = s.dashed, path = V().subVectors(at, from), r = this.#rand; s.dashed = null;
       for (let i = 0; i < 9; i++) {
         const c = from.clone().addScaledVector(path, 0.12 + 0.7 * r()); c.y += 0.7 + r() * 0.9;
         const q = r() * 3.14, d = side.clone().multiplyScalar(Math.cos(q)).add(V(0, Math.sin(q) * 0.8, 0)).addScaledVector(fwd, r() - 0.5).normalize(), L = 1.3 + r() * 1.5;
@@ -133,20 +133,32 @@ export class Effects {
     }
   }
 
+  // A blade that found its man: sparks along the cut, a crossed flash, a longer breath of stopped time.
+  wound(at, side, heavy) {
+    const r = this.#rand, a = r() * 1.6 - 0.8, d = side.clone().multiplyScalar(Math.cos(a)).add(V(0, Math.sin(a), 0)), L = heavy ? 1.7 : 1.05;
+    this.#hold = heavy ? 0.12 : 0.07; this.shake = Math.max(this.shake, heavy ? 1.1 : 0.55); this.#burst(at, heavy ? 60 : 24, heavy ? 6 : 3.8, 0.8);
+    this.#slash(at.clone().addScaledVector(d, -L), at.clone().addScaledVector(d, L), heavy ? 0.1 : 0.06, 0.26, 0, 1);
+    if (heavy) { this.#inkFrame(); this.#slash(at.clone().add(V(-d.y * side.x, d.x + d.z, -d.y * side.z).multiplyScalar(-L)), at.clone().add(V(-d.y * side.x, d.x + d.z, -d.y * side.z).multiplyScalar(L)), 0.06, 0.24, 0.03); }
+    this.pulses.push([at.x, at.z, heavy ? 0.95 : 0.5]);
+  }
+  // Steel on steel.
+  clash(at) { this.#hold = 0.06; this.shake = Math.max(this.shake, 0.45); this.#burst(at, 20, 3.4, 0.7); this.#slash(at.clone().add(V(0, -0.45, 0)), at.clone().add(V(0, 0.45, 0)), 0.05, 0.16); this.pulses.push([at.x, at.z, 0.4]); }
+  finish() { this.#slow = 0.9; this.#inkFrame(); } // the last blow of a round
+
   // Returns how fast time runs right now.
-  update(dt, s, camera) {
-    for (const e of s.sword.events.splice(0)) this.on(e, s);
+  update(dt, cast, camera) {
+    for (const s of cast) for (const e of s.sword.events.splice(0)) this.on(e, s);
     this.#hold -= dt; this.#slow -= dt; this.#sinceInk += dt;
-    const coil = s.sword.move === 'coil' ? smooth(0.1, 0.5, s.sword.t) : 0;
+    const coil = Math.max(...cast.map((s) => (s.sword.move === 'coil' ? smooth(0.1, 0.5, s.sword.t) : 0)));
     this.dim = lerp(this.dim, coil, 1 - Math.exp(-dt * (coil ? 5 : 16)));
     this.shake *= Math.exp(-dt * 9); this.punch *= Math.exp(-dt * 13); this.rush *= Math.exp(-dt * 6); this.ink = Math.max(0, this.ink - dt / 0.09);
     const shock = U.uShock.value; if (shock.w > 0) { shock.z += dt * 13; shock.w = Math.max(0, shock.w - dt * 1.4); }
     const speed = this.#hold > 0 ? 0.06 : this.#slow > 0 ? 0.4 : 1 - this.dim * 0.55, t = dt * Math.max(speed, 0.35);
 
     // While dashing, light is left where he was.
-    if (this.#dash && s.sword.move === 'flash' && s.sword.t > 0.09 && !this.#dash.drawn) {
-      this.#dash.drawn = true; const r = this.#rand;
-      for (let i = 0; i < 9; i++) { const y = 0.25 + i * 0.17, o = (r() - 0.5) * 0.5; this.#slash(this.#dash.clone().add(V(o, y, o)), s.position.clone().add(V(o, y, o)), 0.02 + r() * 0.035, 0.32 + r() * 0.2, 0, i % 3 === 1 ? 1 : 0); }
+    for (const s of cast) if (s.dashed && s.sword.move === 'flash' && s.sword.t > 0.09 && !s.dashed.drawn) {
+      s.dashed.drawn = true; const r = this.#rand;
+      for (let i = 0; i < 9; i++) { const y = 0.25 + i * 0.17, o = (r() - 0.5) * 0.5; this.#slash(s.dashed.clone().add(V(o, y, o)), s.position.clone().add(V(o, y, o)), 0.02 + r() * 0.035, 0.32 + r() * 0.2, 0, i % 3 === 1 ? 1 : 0); }
     }
     this.uSpirit.value = this.spirit; this.wisps.visible = this.spirit > 0.01;
     const moon = this.#moon; this.moon.visible = !!moon;

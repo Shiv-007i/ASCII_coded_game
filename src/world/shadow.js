@@ -7,7 +7,7 @@ const make = (size, reach, layer) => {
   const cam = new THREE.OrthographicCamera(-reach, reach, reach, -reach, 1, 240); cam.layers.set(layer);
   return { size, reach, cam, target: new THREE.WebGLRenderTarget(size, size, { depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) };
 };
-const land = make(2048, 44, 1), him = make(512, 3, 2);
+const land = make(2048, 44, 1), him = make(768, 3, 2);
 const blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 blank.needsUpdate = true;
 const half = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
@@ -30,8 +30,12 @@ function draw(renderer, scene, { size, reach, cam, target }, center, matrix) {
 
 const chest = new THREE.Vector3();
 export function renderShadow(renderer, scene) {
-  const p = U.uHero.value;
+  const p = U.uHero.value, q = U.uRival.value, two = q.y > -900;
   if (!(drawn.distanceTo(p) < 8)) { drawn.copy(p); draw(renderer, scene, land, p, U.uShadowMatrix); }
-  draw(renderer, scene, him, chest.copy(p).setY(p.y + 1), U.uShadowHimMatrix);
+  // In a duel one map holds both of them, so it must reach further.
+  const reach = two ? Math.min(12, Math.ceil(p.distanceTo(q) / 2 + 2.5)) : 3;
+  if (reach !== him.reach) { him.reach = reach; const c = him.cam; c.left = c.bottom = -reach; c.right = c.top = reach; c.updateProjectionMatrix(); }
+  chest.copy(p); if (two) chest.add(q).multiplyScalar(0.5); chest.y += 1;
+  draw(renderer, scene, him, chest, U.uShadowHimMatrix);
   U.uShadow.value = land.target.depthTexture; U.uShadowHim.value = him.target.depthTexture;
 }

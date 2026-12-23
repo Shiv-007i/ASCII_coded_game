@@ -160,6 +160,7 @@ void main(){
 
   float seed = hash(vec2(cell)), beat = .85 + .15 * sin(uTime * (1.5 + seed * 3.) + seed * 40.);
   vec3 fire = on > 0. && !sky ? texture2D(tFire, uv).rgb : vec3(0.);
+  if (his) fire *= .3; // on himself it would drown the colours of his clothes
   // Letters gather where there is light, and let the picture speak where there is none.
   if (!sky && !his) k *= mix(1., .5 + .5 * smoothstep(.05, .6, dot(fire, vec3(.5))), uDusk * on);
   // The picture sinks into moonlight. The letters keep its colour, and carry the light.
@@ -225,6 +226,7 @@ void main(){
 
 // Everything soft is worked out on a picture nine times smaller: the fire in the letters, wet mirrors, glowing mist.
 const airFragment = COMMON + SHARED.replace(HASH, '') + /* glsl */ `
+uniform vec3 uHeroFire, uRivalFire;
 layout(location = 0) out vec4 oFire; layout(location = 1) out vec4 oMirror; layout(location = 2) out vec4 oAir;
 uniform vec2 uSize; uniform mat4 uUnproject, uProject;
 uniform vec4 uLights[8], uTrail[10], uPulse[6];
@@ -247,8 +249,8 @@ void main(){
   oFire = oMirror = vec4(0.);
   // What sets the letters alight at this spot in the world?
   if (!sky) {
-    vec2 h = P.xz - uHero.xz;
-    fire += vec3(1., .62, .27) * .42 * exp(-dot(h, h) / 30.);
+    vec2 h = P.xz - uHero.xz, r2 = P.xz - uRival.xz;
+    fire += uHeroFire * exp(-dot(h, h) / 30.) + uRivalFire * exp(-dot(r2, r2) / 30.);
     for (int i = 0; i < 8; i++) { vec3 d = P - uLights[i].xyz; fire += vec3(1., .5, .16) * uLights[i].w * 1.7 * exp(-dot(d, d) * .075); }
     for (int i = 0; i < 10; i++) { vec3 d = P - uTrail[i].xyz; fire += vec3(.35, .8, 1.) * uTrail[i].w * uTrail[i].w * .9 * exp(-dot(d, d) * 4.); }
     for (int i = 0; i < 6; i++) if (uPulse[i].w > 0.) {
@@ -409,6 +411,13 @@ export class Curtain {
   }
 
   get aspect() { return (this.cols * this.cell[0]) / (this.rows * this.cell[1]); }
+
+  // Gets every pass ready without holding up the page.
+  async warm() {
+    for (const [material, where] of [[this.lightMat, this.#light[0]], [this.blurMat, this.#light[1]], [this.cellMat, this.#cells[0]], [this.ghostMat, this.#ghosts[0]], [this.airMat, this.#air], [this.printMat, this.woven], [this.glowMat, this.#glow[0]], [this.finishMat, null]]) {
+      this.#quad.material = material; this.#renderer.setRenderTarget(where); await this.#renderer.compileAsync(this.#scene, this.#cam);
+    }
+  }
 
   // A ring of light through the letters, spreading over the ground from x, z.
   pulse(x, z, strength) { this.#pulses[this.#next = (this.#next + 1) % 6].set(x, z, 0, strength); }

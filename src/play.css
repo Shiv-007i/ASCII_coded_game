@@ -365,3 +365,41 @@ body {
   background: radial-gradient(circle at 50% 38%, #4a3d34, #221b17 70%);
   border: 2px solid rgba(232, 217, 192, 0.6);
 }
+
+/* The aura of the fighter this phone plays. */
+.has-aura .pad {
+  background:
+    radial-gradient(60vmax 60vmax at 50% 115%, color-mix(in srgb, var(--aura) 55%, transparent), transparent 70%),
+    radial-gradient(50vmax 40vmax at 50% -25%, color-mix(in srgb, var(--aura) 30%, transparent), transparent 70%);
+  box-shadow: inset 0 0 14vmin color-mix(in srgb, var(--aura) 45%, transparent), inset 0 0 0 0.8vmin var(--aura);
+}
+
+.has-aura .brand {
+  flex-direction: column;
+  align-items: center;
+  opacity: 1;
+  color: color-mix(in srgb, var(--aura) 70%, #fff);
+}
+
+.has-aura .brand-kanji {
+  font-size: 11vmin;
+  text-shadow: 0 0 5vmin var(--aura);
+}
+
+.has-aura .brand-title {
+  font-size: 4vmin;
+}
+
+.has-aura .status {
+  font-size: 3.4vmin;
+  color: var(--ink);
+}
+
+.has-aura .stick-cap {
+  background: radial-gradient(circle at 50% 38%, var(--aura), color-mix(in srgb, var(--aura) 30%, #0c0a09) 72%);
+  box-shadow: 0 0 5vmin color-mix(in srgb, var(--aura) 60%, transparent);
+}
+
+.has-aura .dpad-arm {
+  stroke: color-mix(in srgb, var(--aura) 60%, transparent);
+}
