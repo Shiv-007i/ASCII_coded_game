@@ -69,7 +69,7 @@ export function road(x, z) {
 export const emptiness = (x, z) => smooth(62, 142, Math.hypot(x, z));
 
 export function grassDensity(x, z) {
-  let d = clamp(0.78 + n2(x / 9, z / 9, 3) * 0.9) * (1 - road(x, z));
+  let d = clamp(1.05 + n2(x / 11, z / 11, 3) * 1.1) * (1 - road(x, z));
   for (const p of Object.values(PLACES)) d *= smooth(p.flat - 4, p.flat + 1, Math.hypot(x - p.x, z - p.z));
   return d * (1 - emptiness(x, z)) ** 1.6;
 }
