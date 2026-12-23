@@ -287,7 +287,7 @@ function buildTeaHouse(lights) {
     color: C.ember, id: ID.LIGHT, emissive: 0.78, pos: [-0.55, 0.42, -0.35], solid: false,
   });
   kit.add(new THREE.CylinderGeometry(0.20, 0.22, 0.28, 10), {
-    color: C.iron, id: ID.STEEL, pos: [-0.55, 0.70, -0.35],
+    color: C.iron, id: ID.METAL, pos: [-0.55, 0.70, -0.35],
   });
   kit.add(new THREE.CylinderGeometry(0.055, 0.055, 2.35, 6), {
     color: C.iron, id: ID.WOOD, pos: [-0.55, 1.98, -0.35], solid: false,
@@ -310,7 +310,7 @@ function buildTeaHouse(lights) {
     });
   }
   kit.add(new THREE.CylinderGeometry(0.10, 0.11, 0.16, 8), {
-    color: C.iron, id: ID.STEEL, pos: [1.45, 0.82, -0.35], solid: false,
+    color: C.iron, id: ID.METAL, pos: [1.45, 0.82, -0.35], solid: false,
   });
 
   // Hanging paper lantern
@@ -457,7 +457,7 @@ function buildFarmHouse(lights) {
     color: C.ember, id: ID.LIGHT, emissive: 0.80, pos: [-0.6, 0.10, 0.4], solid: false,
   });
   kit.add(new THREE.CylinderGeometry(0.24, 0.26, 0.34, 10), {
-    color: C.iron, id: ID.STEEL, pos: [-0.6, 0.66, 0.4],
+    color: C.iron, id: ID.METAL, pos: [-0.6, 0.66, 0.4],
   });
   kit.add(new THREE.CylinderGeometry(0.055, 0.055, 2.15, 6), {
     color: C.timberDark, id: ID.WOOD, pos: [-0.6, 1.85, 0.4], solid: false,
@@ -670,7 +670,7 @@ function buildStorehouse(lights) {
   });
   for (const sy of [0.58, 0.76]) {
     kit.add(new THREE.BoxGeometry(0.98, 0.11, 0.11), {
-      color: C.iron, id: ID.STEEL, pos: [0, sy, -1.48], solid: false,
+      color: C.iron, id: ID.METAL, pos: [0, sy, -1.48], solid: false,
     });
   }
 
@@ -730,7 +730,7 @@ function buildBellTower() {
     color: C.roofDark, id: ID.ROOF, pos: [0, 3.82, 0],
   });
   kit.add(new THREE.CylinderGeometry(0.14, 0.22, 0.38, 8), {
-    color: C.bronze, id: ID.STEEL, pos: [0, 5.42, 0],
+    color: C.bronze, id: ID.METAL, pos: [0, 5.42, 0],
   });
 
   // Bronze bell (~1.3 m tall, rim 2.1 m above 0.60 m platform = y 2.70 m -> crown at y = 4.00 m)
@@ -749,14 +749,14 @@ function buildBellTower() {
   const bellGeo = new THREE.LatheGeometry(bellProfile, 14);
   bellGeo.computeVertexNormals();
   kit.add(bellGeo, {
-    color: C.bronze, id: ID.STEEL, pos: [0, 2.70, 0],
+    color: C.bronze, id: ID.METAL, pos: [0, 2.70, 0],
   });
   // Top crown + hanging loop (ryuzu)
   kit.add(new THREE.CylinderGeometry(0.30, 0.42, 0.16, 10), {
-    color: C.bronze, id: ID.STEEL, pos: [0, 3.92, 0],
+    color: C.bronze, id: ID.METAL, pos: [0, 3.92, 0],
   });
   kit.add(new THREE.BoxGeometry(0.20, 0.28, 0.24), {
-    color: C.bronze, id: ID.STEEL, pos: [0, 4.08, 0],
+    color: C.bronze, id: ID.METAL, pos: [0, 4.08, 0],
   });
 
   // Horizontal striking log (shumoku) on ropes

@@ -69,7 +69,7 @@ Places to find: the duelling arena (its floor is a drum: listen to your steps), 
 ## How it works
 
 1. The real world is drawn to a hidden image. Its alpha channel says *what* each pixel is: grass, roof, steel, sun and so on.
-2. For each character cell the graphics card measures the shape inside it and picks the closest character: Latin signs and katakana. On even ground only the amount of ink counts, so the whole alphabet takes part. A cell only changes when a clearly better character appears, which stops shimmer, and a new letter glows for a moment.
+2. For each character cell the graphics card measures the shape inside it and picks the closest character: Latin signs and katakana. On even ground real writing stands, its brightness carries the tone, and it thins out in the shade. The land behind it is painted in flat strokes, the sky is a wiped gradient like in a woodblock print, and its clouds are written in kanji. A cell only changes when a clearly better character appears, which stops shimmer, and a new letter glows for a moment.
 3. The characters are woven into the picture. How strongly depends on the material, and on **Text strength** in the panel.
 4. Behind the curtain the picture is richer: wet stone mirrors the scene, lantern light hangs in the mist, edges are smoothed, and the samurai gets silk, gold thread, moonlight and firelight. It sinks into dusk and the letters become the light. They burn near the samurai, lanterns and footprints, ripple with the wind, and flare in rings when a blow lands. Fox fires and stars exist only there.
 5. Sun, light shafts, the blade and its trail, fish and petals are never turned into text.

@@ -10,6 +10,8 @@ import { COMMON, U } from './surface.js';
 // 5. Behind the curtain the picture itself is richer: wet stone mirrors the scene, lantern light hangs in the
 //    mist, edges are smoothed, and it is dusk, with the letters as the light: they burn near the samurai, lanterns and
 //    footprints, ripple with the wind, and flare when a blow lands. Then the whole weave glows.
+// 6. All of it is laid out like a woodblock print at dusk: painted land, a wiped sky whose clouds are written in kanji,
+//    far things sinking into the colour of the horizon, ink around every shape and the last light along its edge.
 // Shape matching follows the idea in "Beyond the Luminance Ramp" (Edoardo Lunardi, Codrops),
 // rewritten with exact 2 x 4 coverage and memory against flicker.
 
@@ -17,6 +19,10 @@ export const FONT = '"M PLUS 1 Code"';
 // One calm vocabulary for everything, so the text reads as a single fabric.
 // Latin signs for light tones and edges, katakana for the body of the cloth.
 export const GLYPHS = [...' .\'`,:;-~=+!|/\\<>()?ivrcxzsaeoJYCLTIUVXZ0%#&8WMB@$アイウエオカキクコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン'];
+
+// Signs that mean something, drawn large: they hang in the evening clouds and lie here and there on the land.
+export const KANJI = [...'影雪風月花夢刀火水山空心夜星雲雨桜竹松川道声光闇音剣侍神鬼龍鶴灯霧霜春秋冬命魂絆祈永遠静'];
+const KANA = GLYPHS.indexOf('i'); // from here on, signs that read as writing. The ones before are dots and strokes
 
 const quadVertex = 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }';
 
@@ -30,6 +36,19 @@ vec3 film(vec3 c){ c = max(c, 0.) * 1.12; c = (c * (2.51 * c + .03)) / (c * (2.4
 float metres(float z){ return .1 * 900. / (900. - z * 899.9); }
 int idAt(vec2 uv){ return int(texelFetch(tScene, ivec2(uv * vec2(textureSize(tScene, 0))), 0).a + .5); }
 const vec3 GOLD = vec3(1., .6, .26);`;
+
+// The evening sky, laid on in bands of wiped colour like the sky of a woodblock print, and the mist that drifts in it.
+const PAINT = /* glsl */ `
+vec3 paintSky(vec3 ray){
+  float up = max(ray.y, 0.), side = dot(normalize(ray.xz + 1e-4), normalize(uSunDir.xz)) * .5 + .5; side *= side;
+  vec3 c = mix(mix(vec3(.33, .25, .44), vec3(1., .47, .2), side), mix(vec3(.17, .15, .38), vec3(.66, .21, .31), side), smoothstep(0., .13, up));
+  return mix(mix(c, mix(vec3(.075, .085, .27), vec3(.2, .09, .3), side), smoothstep(.08, .34, up)), vec3(.022, .032, .115), smoothstep(.26, .72, up));
+}
+float mistBand(vec3 ray){
+  float a = dot(normalize(ray.xz + 1e-4), vec2(3.7, 2.7)), up = ray.y;
+  float n = vnoise(vec2(a + uTime * .012, up * 15.)) * .72 + vnoise(vec2(a * 3.6 - uTime * .02, up * 42.)) * .28;
+  return smoothstep(.5, .74, n) * smoothstep(.62, .25, up) * smoothstep(.0, .05, up);
+}`;
 
 const lightFragment = SHARED + /* glsl */ `
 uniform vec2 uSize; uniform float uAspect;
@@ -87,14 +106,17 @@ vec4 clean4(vec4 c){ return min(max(c, vec4(0.)), vec4(64., 64., 64., 511.)); }
 void main(){
   ivec2 cell = ivec2(gl_FragCoord.xy);
   vec4 old = clean4(texelFetch(tPrev, cell, 0));
-  vec3 sum = vec3(0.); float v[8]; for (int i = 0; i < 8; i++) v[i] = 0.;
+  vec3 sum = vec3(0.); float v[8], n[8], all = 0.; for (int i = 0; i < 8; i++) v[i] = n[i] = 0.;
   for (int y = 0; y < 8; y++) for (int x = 0; x < 4; x++) {
     vec4 s = clean4(texelFetch(tScene, ivec2((vec2(cell * ivec2(4, 8) + ivec2(x, y)) + .5) * uTexel), 0));
     s.rgb = min(s.rgb, 4.);
     // Slots go top-left, top-right, next row... The hidden image starts at the bottom.
-    v[(3 - y / 2) * 2 + x / 2] += tone(s.rgb) * .25;
-    sum += s.rgb;
+    // The fighters stand in front of the cloth: their colours must not leak into the letters around them.
+    float w = s.a > 9.5 && s.a < 12.5 ? .01 : 1.; int slot = (3 - y / 2) * 2 + x / 2;
+    v[slot] += tone(s.rgb) * w; n[slot] += w; sum += s.rgb * w; all += w;
   }
+  sum /= all; for (int i = 0; i < 8; i++) v[i] /= n[i];
+  for (int i = 0; i < 8; i++) if (n[i] < .5) v[i] = dot(film(sum), vec3(.35, .5, .15));
   float peak = 0., low = 1., mean = 0.;
   for (int i = 0; i < 8; i++) { peak = max(peak, v[i]); low = min(low, v[i]); mean += v[i] * .125; }
   // Even areas get a light, even weave. Where something has an edge, the glyph follows the edge.
@@ -103,12 +125,12 @@ void main(){
     float shape = peak > .001 ? pow((v[i] - low * .75) / max(peak - low * .75, .001), 1.5) * peak : 0.;
     v[i] = clamp(mix(v[i] * (.24 + .6 * v[i]), shape * 1.05, edge), 0., 1.);
   }
-  int prev = int(old.a), best = 0; float fresh = fract(old.a), even = 1. - edge, flatInk = v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7]; float bestD = 1e9, prevD = 1e9;
+  int prev = int(old.a), best = 0; float fresh = fract(old.a), even = 1. - edge; float bestD = 1e9, prevD = 1e9;
   for (int g = 0; g < uCount; g++) {
-    float d = 0., full = 0.;
-    for (int i = 0; i < 8; i++) { float w = texelFetch(tShape, ivec2(i, g), 0).r, e = v[i] - w; d += e * e; full += w; }
-    // On even ground only the amount of ink matters, and every place has its own favourites: the whole alphabet takes part.
-    full = (full - flatInk) * .354; d = mix(d, full * full + .05 * hash(vec2(cell) * .37 + float(g) * 3.71), even);
+    float d = 0.;
+    for (int i = 0; i < 8; i++) { float w = texelFetch(tShape, ivec2(i, g), 0).r, e = v[i] - w; d += e * e; }
+    // On even ground there is no shape to follow. Real writing stands there, and its brightness carries the tone (see print).
+    d = mix(d, .06 * hash(vec2(cell) * .37 + float(g) * 3.71) + (g < ${KANA} ? .4 : 0.), even);
     if (g == prev) prevD = d;
     if (d < bestD) { bestD = d; best = g; }
   }
@@ -116,15 +138,20 @@ void main(){
   if (prevD < bestD * 1.45 + .025) best = prev;
   // The part behind the point remembers how new the letter is. New ones flash and cool down.
   fresh = best != prev ? .9375 * uStill : max(0., fresh - (hash(vec2(cell) + uBeat) < .45 ? .0625 : 0.));
-  gl_FragColor = vec4(mix(old.rgb, sum / 32., .75), float(best) + fresh);
+  gl_FragColor = vec4(mix(old.rgb, sum, .75), float(best) + fresh);
 }`;
 
 const HASH = /float hash\(vec2 p\)[^\n]*\n/;
-const printFragment = COMMON + SHARED.replace(HASH, '') + /* glsl */ `
-uniform sampler2D tCells, tAtlas, tLight, tGhost, tFire, tMirror, tAir, tHero;
+const printFragment = COMMON + SHARED.replace(HASH, '') + PAINT + /* glsl */ `
+uniform sampler2D tPaint, tKanji, tCells, tAtlas, tLight, tGhost, tFire, tMirror, tAir, tHero;
 uniform float uSharp;
-varying float vSeen;
-uniform ivec2 uCell; uniform int uAcross;
+varying float vSeen; varying vec3 vRay;
+uniform ivec2 uCell, uDrift; uniform int uAcross;
+// One large sign. at: where in it, size: how big it is printed.
+float kanji(float seed, ivec2 at, int size){
+  int k = int(seed * 971.) % ${KANJI.length}; vec2 full = vec2(textureSize(tKanji, 0)); float s = full.x / 8.;
+  return textureLod(tKanji, (vec2(k % 8, k / 8) * s + (vec2(at.x, size - 1 - at.y) + .5) * s / float(size)) / full, 0.).r;
+}
 uniform vec2 uSize, uLens;
 uniform float uWipe, uLensR, uText, uRush, uDim, uInk, uDusk;
 // How strongly each material turns to text, in ID order. Light, steel, petals, sun and fish are real.
@@ -132,8 +159,8 @@ const float WEAVE[20] = float[20](.4, .6, .45, .85, 1., .95, 1., 1.05, .42, 0., 
 float luma(vec3 c){ return dot(c, vec3(.3, .59, .11)); }
 // The scene with its stair-steps smoothed away (after FXAA by Timothy Lottes).
 vec3 smoothScene(vec2 uv){
-  vec2 px = 1. / vec2(textureSize(tScene, 0));
-  vec3 m = film(texture2D(tScene, uv).rgb);
+  vec2 px = 1. / vec2(textureSize(tPaint, 0));
+  vec3 m = film(texture2D(tPaint, uv).rgb);
   float a = luma(film(texture2D(tScene, uv + vec2(-1., -1.) * px).rgb)), b = luma(film(texture2D(tScene, uv + vec2(1., -1.) * px).rgb));
   float c = luma(film(texture2D(tScene, uv + vec2(-1., 1.) * px).rgb)), d = luma(film(texture2D(tScene, uv + vec2(1., 1.) * px).rgb)), e = luma(m);
   float lo = min(e, min(min(a, b), min(c, d))), hi = max(e, max(max(a, b), max(c, d)));
@@ -152,6 +179,7 @@ void main(){
   int id = idAt(uv);
   bool sky = id == 0 || id == 14 || id == 15, his = id >= 10 && id <= 12;
   vec3 real = smoothScene(uv) * (sky ? 1. : mix(1., light.a, .85)); float body = 0.;
+  if (uSharp < .5 && his) real = film(texture2D(tPaint, uv).rgb / float(id)); // the same tone as in the sharp drawing below, whose alpha is this number too
   if (uSharp > .5) { // the characters, drawn sharp, with a line of ink around them
     vec4 h = textureLod(tHero, uv, 0.); body = clamp(h.a, 0., 1.);
     if (his && body < .5) { // the soft first drawing is a little wider than the sharp one: look past it
@@ -181,24 +209,58 @@ void main(){
   float seed = hash(vec2(cell)), beat = .85 + .15 * sin(uTime * (1.5 + seed * 3.) + seed * 40.);
   vec3 fire = on > 0. && !sky ? texture2D(tFire, uv).rgb : vec3(0.);
   if (his) fire *= .3; // on himself it would drown the colours of his clothes
+  if (id == 15) k = 0.;
+  float bright = dot(film(c.rgb * 1.4), vec3(.35, .5, .15));
+  // In the shade the writing thins out letter by letter, so the darkness stays clean.
+  if (!sky && !his) k *= smoothstep(seed * .5 - .02, seed * .5 + .22, bright + dot(fire, vec3(.1)) - .06);
   // Letters gather where there is light, and let the picture speak where there is none.
   if (!sky && !his) k *= mix(1., .5 + .5 * smoothstep(.05, .6, dot(fire, vec3(.5))), uDusk * on);
   // The picture sinks into moonlight. The letters keep its colour, and carry the light.
   vec3 blue = mix(real, vec3(luma(real)) * vec3(.62, .82, 1.35), .5) * vec3(.3, .33, .45);
   vec3 night = mix(real, blue, uDusk * on * (his ? .12 : 1.));
-  if (id == 14) night = mix(night, real * vec3(1., .36, .13), uDusk * on); // the sun burns down to an ember
-  if (id == 0) night += real * real * vec3(.34, .1, .16) * uDusk * on * smoothstep(.75, .3, uv.y);
+  if (id == 14) night = mix(night, mix(vec3(.86, .1, .09), vec3(1., .36, .13), smoothstep(-.05, .06, uv.y - uSunAt.y)), min(uDusk * 1.25, 1.) * on); // the sun burns down to an ember
+  float painted = min(uDusk * 1.25, 1.) * on, band = 0., fog = 0.; vec3 ray = normalize(vRay), cloud = vec3(0.), haze = vec3(0.);
+  if (painted > 0. && id != 14) {
+    haze = paintSky(vec3(ray.x, .03, ray.z)); float side = dot(normalize(ray.xz), normalize(uSunDir.xz)) * .5 + .5;
+    if (id == 0) { band = mistBand(ray); cloud = mix(vec3(.4, .42, .72), vec3(1., .55, .42), side * side) * mix(1., .55, smoothstep(.1, .5, ray.y)); night = mix(night, mix(paintSky(ray), cloud, band * .34), painted); }
+    else if (id == 15) night = mix(night, mix(haze, vec3(.09, .08, .2), .1 + .5 * smoothstep(.01, .2, ray.y)), painted);
+    else if (!his) {
+      float z = metres(texture2D(tDepth, uv).r), mark = texture2D(tPaint, uv).a;
+      // Far things sink into the colour of the horizon, layer behind layer.
+      fog = id == 9 ? 0. : (1. - exp(-max(z - 14., 0.) * .012)) * .78 * painted; night = mix(night, haze * .62, fog);
+      // The last light catches every edge that looks at the sky, and a line of ink closes every shape.
+      night *= 1. - max(-mark, 0.) * .6 * painted; night += max(mark, 0.) * mix(vec3(.2, .27, .5), vec3(1., .5, .2), side * side) * .62 * painted;
+    }
+  }
   vec3 under = night * (1. - .5 * k) + real * min(fire, 1.4) * .34 * on;
   vec3 base = film(c.rgb * 1.4 * (sky ? 1. : mix(1., light.a, .5)) + .012);
   float top = max(max(base.r, base.g), max(base.b, .001));
   vec3 letter = mix(base, base / top * pow(top, .7), .75) * mix(1., .5, uDusk * on) * beat + fire * (.3 + base) * 1.35;
   letter *= 1. + (vec3(hash(vec2(cell) + 1.7), hash(vec2(cell) + 5.3), hash(vec2(cell) + 9.1)) - .5) * vec3(.2, .13, .26); // hand-dyed: no two letters have quite the same colour
   letter += fresh * fresh * (base * 1.1 + vec3(.1, .13, .2)) * on;
-  // Characters the sky lights up on its own: stars you only see through the curtain.
-  if (id == 0 && on > 0.) { float star = step(.991, seed) * smoothstep(.1, .5, uv.y) * (.5 + .5 * sin(uTime * (1. + seed * 2.) + seed * 90.)); letter += vec3(.7, .85, 1.) * star * 1.6 * uDusk;
-    // Here and there a thread of letters runs down the sky like slow rain.
-    float lane = hash(vec2(float(cell.x), 3.)), run = fract(lane * 17. + uTime * (.03 + lane * .05)) * 1.5 - .25, tail = (float(cell.y) * float(uCell.y) / uSize.y) - (1. - run);
-    letter += vec3(.45, .62, 1.) * step(.955, lane) * step(0., tail) * exp(-tail * 9.) * .55 * uDusk; }
+  letter = mix(letter, haze * .95, fog * .7);
+  // Two neighbours of the same tone may join into one large sign.
+  if (!sky && !his && on > 0.) {
+    ivec2 pair = cell / ivec2(2, 1); float s = hash(vec2(pair) * 1.13 + 4.7);
+    if (s < .2) {
+      vec4 a = texelFetch(tCells, pair * ivec2(2, 1), 0), b = texelFetch(tCells, pair * ivec2(2, 1) + ivec2(1, 0), 0); float la = luma(a.rgb), lb = luma(b.rgb);
+      if (int(a.a) >= ${KANA} && int(b.a) >= ${KANA} && abs(la - lb) < .25 * max(la, lb)) { ink = kanji(s * 5., px - pair * uCell * ivec2(2, 1), uCell.y); shadow = 0.; }
+    }
+  }
+  // The sky is not covered in text. Its clouds are written, and between them it is only colour and stars.
+  if (id == 0 && on > 0.) {
+    ivec2 q = px + uDrift; int size = uCell.y; vec2 block = floor(vec2(q) / float(size * 2)); bool big = hash(block + 2.3) < .13;
+    if (big) size *= 2; else block = floor(vec2(q) / float(size));
+    seed = hash(block * 1.7 + .5); ink = kanji(seed, q - ivec2(block) * size, size); shadow = 0.;
+    float thin = smoothstep(seed * .75, seed * .75 + .2, band), star = big ? 0. : step(.988, fract(seed * 57.3)) * smoothstep(.04, .3, ray.y) * (.55 + .45 * sin(uTime * (.8 + seed * 2.) + seed * 90.));
+    letter = (cloud * (.75 + .5 * fract(seed * 13.)) * mix(1., .72 + .28 * beat, .5)); k = thin * .62 * on;
+    if (star > 0.) { letter = vec3(.8, .9, 1.) * (.4 + star); k = star * on; }
+  }
+  // Here and there a thread of letters runs down the sky like slow rain.
+  if (id == 0 && on > 0.) {
+    float lane = hash(vec2(float(cell.x), 3.)), run = fract(lane * 17. + uTime * (.03 + lane * .05)) * 1.5 - .25, tail = (float(cell.y) * float(uCell.y) / uSize.y) - (1. - run), thread = step(.965, lane) * step(0., tail) * exp(-tail * 9.);
+    if (thread > .06) { ink = texelFetch(tAtlas, ivec2(g % uAcross, g / uAcross) * uCell + ivec2(at.x, uCell.y - 1 - at.y), 0).r; letter = vec3(.55, .7, 1.); k = thread * .5 * on; }
+  }
   under *= 1. - shadow * min(k, 1.) * .55;
   vec3 col = mix(under, letter, ink * min(k * 1.35, 1.));
 
@@ -212,13 +274,13 @@ void main(){
   }
 
   // Real light lies over everything: shafts, glow, and the glare of the sun itself.
-  vec3 shine = film(light.rgb) * mix(vec3(.85), vec3(.62, .3, .16), uDusk * on);
+  vec3 shine = film(light.rgb) * mix(vec3(.85), id == 14 ? vec3(.14, .05, .02) : vec3(.5, .22, .13), uDusk * on);
   if (uSunAt.z > 0.) {
     vec2 d = (uv - uSunAt.xy) * vec2(aspect, 1.);
     float r = length(d), a = atan(d.y, d.x);
     float star = pow(abs(sin(a * 4. + .5)), 24.) * .5 + pow(abs(sin(a * 7. + 1.3)), 30.) * .3;
     float glare = exp(-r * 9.) * .55 + exp(-r * 2.6) * .2 + star * exp(-r * 6.5) * .3 + exp(-abs(d.y) * 70.) * exp(-abs(d.x) * 2.4) * .22;
-    shine += GOLD * vec3(1., 1.1, 1.3) * glare * vSeen * uSunAt.z * mix(vec3(1.), vec3(.62, .26, .1), uDusk * on);
+    shine += GOLD * vec3(1., 1.1, 1.3) * glare * vSeen * uSunAt.z * mix(vec3(1.), vec3(.62, .22, .1) * (id == 14 ? .25 : .9), uDusk * on);
   }
   col = 1. - (1. - col) * (1. - clamp(shine, 0., 1.));
 
@@ -245,9 +307,9 @@ void main(){
 }`;
 
 // How much of the sun is in view: the same for the whole picture, so it is worked out four times, not two million.
-const printVertex = SHARED + `varying float vSeen;
+const printVertex = SHARED + `varying float vSeen; varying vec3 vRay; uniform mat4 uUnproject; uniform vec3 uEye;
 void main(){
-  gl_Position = vec4(position.xy, 0., 1.); vSeen = 0.;
+  gl_Position = vec4(position.xy, 0., 1.); vSeen = 0.; vec4 far = uUnproject * vec4(position.xy, .5, 1.); vRay = far.xyz / far.w - uEye;
   if (uSunAt.z > 0.) for (int i = 0; i < 5; i++) {
     vec2 p = uSunAt.xy + vec2(i == 1 ? .02 : i == 2 ? -.02 : 0., i == 3 ? .03 : i == 4 ? -.03 : 0.);
     if (all(greaterThan(p, vec2(0.))) && all(lessThan(p, vec2(.999)))) { int s = idAt(p); vSeen += s == 14 || s == 0 ? .2 : 0.; } else vSeen += .1;
@@ -255,7 +317,7 @@ void main(){
 }`;
 
 // Everything soft is worked out on a picture nine times smaller: the fire in the letters, wet mirrors, glowing mist.
-const airFragment = COMMON + SHARED.replace(HASH, '') + /* glsl */ `
+const airFragment = COMMON + SHARED.replace(HASH, '') + PAINT + /* glsl */ `
 uniform vec3 uHeroFire, uRivalFire;
 layout(location = 0) out vec4 oFire; layout(location = 1) out vec4 oMirror; layout(location = 2) out vec4 oAir;
 uniform vec2 uSize; uniform mat4 uUnproject, uProject;
@@ -300,7 +362,7 @@ void main(){
       vec3 R = reflect(ray, normalize(vec3(0., 1., 0.) + ripple));
       float shy = .34 + .66 * pow(1. - max(R.y, 0.), 4.);
       vec4 hit = mirror(P + vec3(0., .03, 0.), R, .5);
-      vec3 seen = mix(vec3(.07, .075, .15) + vec3(1., .4, .16) * pow(max(dot(R, uSunDir), 0.), 14.) * .9, hit.rgb * (hit.a > .9 ? 1.1 : .75), step(.01, hit.a));
+      vec3 seen = mix(paintSky(R) * .55 + vec3(1., .4, .16) * pow(max(dot(R, uSunDir), 0.), 14.) * .9, hit.rgb * (hit.a > .9 ? 1.1 : .75), step(.01, hit.a));
       for (int i = 0; i < 8; i++) { vec3 d = normalize(uLights[i].xyz - P); seen += vec3(1., .55, .2) * uLights[i].w * pow(max(dot(vec3(d.x, d.y * .55, d.z), vec3(R.x, R.y * .55, R.z)), 0.), 90.) * 1.4; } // long streaks
       float wet = shy * level * (.35 + .65 * puddle); oMirror = vec4(min(seen, 4.) * wet, wet);
     }
@@ -312,7 +374,30 @@ void main(){
     air += vec3(1., .5, .18) * uLights[i].w * h * (atan((reach + b) * h) - atan(b * h)) * .05;
   }
   float mist = (1. - exp(-reach * .03)) * exp(-max((sky ? 14. : P.y) - uHero.y - .4, 0.) * .55) * (.6 + .4 * vnoise(P.xz * .16 - uGust * .1));
-  oAir = vec4(air + vec3(.06, .085, .17) * mist, 1.);
+  oAir = vec4(air + mix(vec3(.05, .07, .16), paintSky(vec3(ray.x, .05, ray.z)) * .3, .6) * mist, 1.);
+}`;
+
+// The land behind the letters, painted: every spot takes the calmest of the four corners around it (after Kuwahara).
+// Small noise melts into flat strokes of colour, and edges stay where they are.
+const paintFragment = SHARED + /* glsl */ `
+void main(){
+  ivec2 p = ivec2(gl_FragCoord.xy), top = textureSize(tScene, 0) - 1; vec4 here = texelFetch(tScene, p, 0); int id = int(here.a + .5);
+  if (id == 0 || (id >= 9 && id <= 14)) { gl_FragColor = vec4(min(here.rgb, 64.), 0.); return; }
+  // The edge of things. Above 0: it faces the open sky and catches light. Below 0: something nearer begins here, draw ink.
+  ivec2 to = ivec2(uSunAt.x * float(top.x) > float(p.x) ? 1 : -1, 0); float mark = 0., z = metres(texelFetch(tDepth, p, 0).r);
+  if (id != 15 && z < 110.) {
+    float above = metres(texelFetch(tDepth, min(p + ivec2(0, 1), top), 0).r), beside = metres(texelFetch(tDepth, clamp(p + to, ivec2(0), top), 0).r), below = metres(texelFetch(tDepth, clamp(p - to, ivec2(0), top), 0).r), fine = id == 3 ? .16 : id == 4 ? .5 : 1.;
+    mark = max(smoothstep(.1, .5, (above - z) / z), smoothstep(.1, .5, (beside - z) / z)) * smoothstep(110., 40., z) - smoothstep(.04, .2, (z - min(min(above, beside), below)) / z) * smoothstep(60., 20., z);
+    mark *= fine;
+  }
+  vec3 out3 = vec3(0.); float all = 0.;
+  for (int q = 0; q < 4; q++) {
+    ivec2 way = ivec2(q % 2 * 2 - 1, q / 2 * 2 - 1); vec3 m = vec3(0.); float m2 = 0.;
+    for (int i = 0; i < 5; i++) { ivec2 o = ivec2(i == 1 || i == 3 ? 2 : i == 4 ? 1 : 0, i == 2 || i == 3 ? 2 : i == 4 ? 1 : 0); vec3 c = min(texelFetch(tScene, clamp(p + o * way, ivec2(0), top), 0).rgb, 8.); m += c * .2; float l = dot(c, vec3(.3, .59, .11)); m2 += l * l * .2; }
+    float l = dot(m, vec3(.3, .59, .11)), rough = max(m2 - l * l, 0.) / (l * l + .0004), w = 1. / (.004 + rough * rough * 4. + rough * .15);
+    out3 += m * w; all += w;
+  }
+  gl_FragColor = vec4(mix(out3 / all, min(here.rgb, 8.), .2), mark);
 }`;
 
 const ghostFragment = SHARED + /* glsl */ `
@@ -338,7 +423,10 @@ uniform sampler2D tWoven, tGlow, tHaze; uniform vec2 uSize; uniform float uGlow;
 void main(){
   vec2 uv = gl_FragCoord.xy / uSize;
   vec3 c = texture2D(tWoven, uv).rgb, g = (texture2D(tGlow, uv).rgb * 1.1 + texture2D(tHaze, uv).rgb * .8) * uGlow;
-  gl_FragColor = vec4(1. - (1. - min(c, 1.)) * exp(-g), 1.);
+  c = 1. - (1. - min(c, 1.)) * exp(-g * vec3(1.12, .92, .88)); // light spills a little warm, as on film
+  float l = dot(c, vec3(.3, .59, .11)), on = min(uGlow * 1.25, 1.);
+  c = max(mix(vec3(l), c, 1. + .14 * on), 0.); c = mix(c, c * c * (3. - 2. * c), .24 * on); // fuller colour, deeper darks
+  gl_FragColor = vec4(c, 1.);
 }`;
 
 export class Curtain {
@@ -347,7 +435,7 @@ export class Curtain {
   // How brightly the letters burn, and how dark it gets around them.
   glow = 0.8; dusk = 0.8; lens = { x: 0, y: 0, r: 0 };
   overlay = new THREE.Scene(); // drawn last, over the text: things made of pure light
-  #renderer; #flip = 0; #scene = new THREE.Scene(); #cam = new THREE.Camera(); #quad; #at = new THREE.Vector3(); #cells; #light; #pulses = Array.from({ length: 6 }, () => new THREE.Vector4()); #next = 0; #glow; #haze; #ghosts; #air; #hero; #eye = new THREE.Vector3(); #aim = new THREE.Quaternion(); #haunted = 0; sharp = true;
+  #renderer; #flip = 0; #scene = new THREE.Scene(); #cam = new THREE.Camera(); #quad; #at = new THREE.Vector3(); #cells; #light; #pulses = Array.from({ length: 6 }, () => new THREE.Vector4()); #next = 0; #glow; #haze; #ghosts; #air; #hero; #paint; #eye = new THREE.Vector3(); #aim = new THREE.Quaternion(); #haunted = 0; sharp = true;
 
   constructor(renderer) {
     this.#renderer = renderer;
@@ -357,21 +445,23 @@ export class Curtain {
     this.#cells = [target(), target()]; this.#light = [target(), target()];
     this.#ghosts = [target(), target()];
     this.#air = target({ count: 3 });
-    this.#hero = target({ depthBuffer: true, samples: 4 });
+    this.#hero = target({ depthBuffer: true, samples: 4 }); this.#paint = target();
     this.woven = target({ type: THREE.UnsignedByteType }); this.#glow = [target(), target()]; this.#haze = [target(), target()];
     this.sun = t(new THREE.Vector3());
     U.uDepth.value = this.hidden.depthTexture;
     const both = { tScene: t(this.hidden.texture), tDepth: U.uDepth, uSunAt: this.sun };
     const make = (fragmentShader, uniforms, more) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: quadVertex, fragmentShader, uniforms, ...more });
     this.lightMat = make(lightFragment, { ...both, uSize: v2(), uAspect: t(1) });
+    this.paintMat = make(paintFragment, both);
     this.blurMat = make(blurFragment, { tLight: t(), uStep: v2() });
     this.cellMat = make(cellFragment, { ...both, tShape: t(), tPrev: t(), uTexel: v2(), uCount: t(GLYPHS.length), uBeat: t(0), uStill: t(1) });
     this.ghostMat = make(ghostFragment, { ...both, tPast: t(), uFresh: t(0) });
     this.glowMat = make(glowFragment, { tWoven: t(this.woven.texture), uSize: v2() });
     this.finishMat = make(finishFragment, { tWoven: t(this.woven.texture), tGlow: t(this.#glow[0].texture), tHaze: t(this.#haze[0].texture), uSize: v2(), uGlow: t(0) });
-    this.printMat = make(printFragment, { ...U, ...both, tGhost: t(), uDusk: t(0), tFire: t(this.#air.textures[0]), tMirror: t(this.#air.textures[1]), tAir: t(this.#air.textures[2]), tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture), tHero: t(this.#hero.texture), uSharp: t(0),
+    const unproject = t(new THREE.Matrix4());
+    this.printMat = make(printFragment, { ...U, ...both, uUnproject: unproject, tPaint: t(this.#paint.texture), tKanji: t(), uDrift: t([0, 0]), tGhost: t(), uDusk: t(0), tFire: t(this.#air.textures[0]), tMirror: t(this.#air.textures[1]), tAir: t(this.#air.textures[2]), tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture), tHero: t(this.#hero.texture), uSharp: t(0),
       uCell: t([8, 16]), uAcross: t(16), uSize: v2(), uLens: v2(), uWipe: t(0), uLensR: t(0), uText: t(0), uRush: t(0), uDim: t(0), uInk: t(0) }, { vertexShader: printVertex });
-    this.airMat = make(airFragment, { ...U, ...both, uSize: v2(), uUnproject: t(new THREE.Matrix4()), uProject: t(new THREE.Matrix4()), uPulse: t(this.#pulses) }, { glslVersion: THREE.GLSL3 });
+    this.airMat = make(airFragment, { ...U, ...both, uSize: v2(), uUnproject: unproject, uProject: t(new THREE.Matrix4()), uPulse: t(this.#pulses) }, { glslVersion: THREE.GLSL3 });
     this.#quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.printMat);
     this.#quad.frustumCulled = false;
     this.#scene.add(this.#quad);
@@ -418,6 +508,13 @@ export class Curtain {
     this.printMat.uniforms.tAtlas.value = tex(ink, canvas.width, canvas.height, THREE.UnsignedByteType);
     this.cellMat.uniforms.tShape.value = tex(shape, 8, GLYPHS.length, THREE.FloatType);
     this.printMat.uniforms.uAcross.value = across;
+    // The large signs, drawn twice as high as a letter.
+    const s = h * 2, big = document.createElement('canvas'); big.width = 8 * s; big.height = Math.ceil(KANJI.length / 8) * s;
+    const b = big.getContext('2d'); b.fillStyle = '#fff'; b.textAlign = 'center'; b.textBaseline = 'middle'; b.font = `700 ${s * 0.94}px ${FONT}, "Yu Gothic", sans-serif`;
+    KANJI.forEach((ch, i) => b.fillText(ch, (i % 8 + 0.5) * s, (Math.floor(i / 8) + 0.54) * s));
+    const seen = b.getImageData(0, 0, big.width, big.height).data, signs = new Uint8Array(big.width * big.height);
+    for (let i = 0; i < signs.length; i++) signs[i] = seen[i * 4 + 3];
+    this.printMat.uniforms.tKanji.value?.dispose(); const k = this.printMat.uniforms.tKanji.value = tex(signs, big.width, big.height, THREE.UnsignedByteType); k.minFilter = k.magFilter = THREE.LinearFilter;
   }
 
   // width, height and charHeight in device pixels.
@@ -445,7 +542,7 @@ export class Curtain {
 
   // Gets every pass ready without holding up the page.
   async warm() {
-    for (const [material, where] of [[this.lightMat, this.#light[0]], [this.blurMat, this.#light[1]], [this.cellMat, this.#cells[0]], [this.ghostMat, this.#ghosts[0]], [this.airMat, this.#air], [this.printMat, this.woven], [this.glowMat, this.#glow[0]], [this.finishMat, null]]) {
+    for (const [material, where] of [[this.lightMat, this.#light[0]], [this.paintMat, this.#paint], [this.blurMat, this.#light[1]], [this.cellMat, this.#cells[0]], [this.ghostMat, this.#ghosts[0]], [this.airMat, this.#air], [this.printMat, this.woven], [this.glowMat, this.#glow[0]], [this.finishMat, null]]) {
       this.#quad.material = material; this.#renderer.setRenderTarget(where); await this.#renderer.compileAsync(this.#scene, this.#cam);
     }
   }
@@ -471,7 +568,7 @@ export class Curtain {
     // The text hides fine detail, so the picture under it is drawn smaller. Wiped clean, it needs more.
     const detail = this.wipe > 0 || this.lens.r > 0 ? Math.min(1, this.detail + 0.3) : this.detail;
     const [w, h] = this.cell, W = Math.round(this.cols * w * detail), H = Math.round(this.rows * h * detail);
-    this.hidden.setSize(W, H);
+    this.hidden.setSize(W, H); this.#paint.setSize(W, H);
     this.cellMat.uniforms.uTexel.value.set(W / (this.cols * 4), H / (this.rows * 8));
     const s = this.#at.copy(camera.position).addScaledVector(sunDir, 500).project(camera);
     const ahead = s.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(s.x), Math.abs(s.y)) - 1) / 0.7) : 0;
@@ -487,6 +584,7 @@ export class Curtain {
     if (this.sharp) { // the world may be small under the letters, but not the fighters
       const seen = camera.layers.mask, clear = r.getClearAlpha(); camera.layers.set(2); r.setClearAlpha(0); U.uCrisp.value = 1; r.setRenderTarget(this.#hero); r.render(scene, camera); U.uCrisp.value = 0; camera.layers.mask = seen; r.setClearAlpha(clear);
     }
+    this.#pass(this.paintMat, this.#paint);
     this.#pass(this.lightMat, this.#light[0]);
     this.#soften(this.#light, 1);
     const was = this.#cells[this.#flip], now = this.#cells[this.#flip ^= 1];
@@ -506,8 +604,12 @@ export class Curtain {
     p.uRush.value = this.rush; p.uDim.value = this.dim; p.uInk.value = this.ink;
     p.uWipe.value = this.wipe; p.uLens.value.set(this.lens.x, this.lens.y); p.uLensR.value = this.lens.r;
     p.uDusk.value = this.dusk;
+    p.uUnproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    // The writing in the sky belongs to the sky: it stays in its place when the camera turns.
+    const look = camera.getWorldDirection(this.#at), far = (this.rows * h) / 2 / Math.tan(camera.fov * Math.PI / 360);
+    p.uDrift.value = [Math.round(-Math.atan2(look.x, look.z) * far), Math.round(Math.asin(look.y) * far)];
     if (this.wipe < 1) {
-      const a = this.airMat.uniforms; a.uUnproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); a.uProject.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      const a = this.airMat.uniforms; a.uProject.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       this.#pass(this.airMat, this.#air);
     }
     if (this.wipe >= 1 || this.glow <= 0) this.#pass(this.printMat, target);

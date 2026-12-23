@@ -292,20 +292,20 @@ function buildPostsAndRopes(kit) {
       });
       // Black base sleeve & top cap
       kit.add(new THREE.CylinderGeometry(0.144, 0.150, 0.28, 14), {
-        color: C.blackCap, id: ID.STEEL, pos: [px, 0.29, pz],
+        color: C.blackCap, id: ID.METAL, pos: [px, 0.29, pz],
       });
       kit.add(new THREE.CylinderGeometry(0.145, 0.145, 0.28, 14), {
-        color: C.blackCap, id: ID.STEEL, pos: [px, 3.25, pz],
+        color: C.blackCap, id: ID.METAL, pos: [px, 3.25, pz],
       });
       kit.add(new THREE.CylinderGeometry(0.06, 0.145, 0.10, 14), {
-        color: C.blackCap, id: ID.STEEL, pos: [px, 3.44, pz],
+        color: C.blackCap, id: ID.METAL, pos: [px, 3.44, pz],
       });
       kit.add(new THREE.SphereGeometry(0.065, 10, 8), {
-        color: C.blackCap, id: ID.STEEL, pos: [px, 3.51, pz],
+        color: C.blackCap, id: ID.METAL, pos: [px, 3.51, pz],
       });
       // Gold ring below cap
       kit.add(new THREE.CylinderGeometry(0.148, 0.148, 0.085, 14), {
-        color: C.gold, id: ID.STEEL, pos: [px, 3.06, pz],
+        color: C.gold, id: ID.METAL, pos: [px, 3.06, pz],
       });
     }
 
@@ -387,16 +387,16 @@ function buildFireBowls(kit, lights) {
           [bx + ca * 0.35, 0.04, bz + sa * 0.35],
           [bx + ca * 0.27, 0.74, bz + sa * 0.27],
           0.11,
-          { color: C.bronze, id: ID.STEEL },
+          { color: C.bronze, id: ID.METAL },
         );
       }
       kit.add(new THREE.CylinderGeometry(0.29, 0.29, 0.09, 12), {
-        color: C.bronze, id: ID.STEEL, pos: [bx, 0.42, bz],
+        color: C.bronze, id: ID.METAL, pos: [bx, 0.42, bz],
       });
 
       // Bronze fire bowl
       kit.add(bowlGeo, {
-        color: C.bronze, id: ID.STEEL, pos: [bx, 0.68, bz],
+        color: C.bronze, id: ID.METAL, pos: [bx, 0.68, bz],
       });
 
       // Glowing ember bed
@@ -537,7 +537,7 @@ function buildTaikoDrums(kit) {
       for (let i = 0; i < 16; i++) {
         const sa = (i / 16) * Math.PI * 2;
         placePart(new THREE.SphereGeometry(0.036, 6, 4), Math.cos(sa) * 0.56, cy + Math.sin(sa) * 0.56, faceSign * 0.43, {
-          color: C.stud, id: ID.STEEL,
+          color: C.stud, id: ID.METAL,
         });
       }
     }

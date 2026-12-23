@@ -672,7 +672,7 @@ function buildHall(lights) {
     color: C.bannerRed, id: ID.WOOD, pos: [0, floorY + 0.48, -1.70], solid: false,
   });
 
-  // Large round bronze mirror (ID.STEEL, radius 0.70) framed by a gilded stand
+  // Large round bronze mirror (ID.METAL, radius 0.70) framed by a gilded stand
   const altarTopY = floorY + 0.66;
   kit.add(new THREE.BoxGeometry(1.10, 0.16, 0.32), {
     color: C.gold, id: ID.WOOD, pos: [0, altarTopY + 0.08, -2.18], solid: false,
@@ -692,7 +692,7 @@ function buildHall(lights) {
     color: C.gold, id: ID.WOOD, pos: [0, altarTopY + 0.86, -2.15], solid: false,
   });
   kit.add(new THREE.CylinderGeometry(0.70, 0.70, 0.07, 24), {
-    color: C.steel, id: ID.STEEL, pos: [0, altarTopY + 0.86, -2.15], rot: [Math.PI * 0.5, 0, 0], solid: false,
+    color: C.steel, id: ID.METAL, pos: [0, altarTopY + 0.86, -2.15], rot: [Math.PI * 0.5, 0, 0], solid: false,
   });
 
   // Altar candles
@@ -897,7 +897,7 @@ function buildPagoda(lights) {
         color: C.gold, id: ID.WOOD, pos: [0, floorY + 1.02, -2.12], solid: false,
       });
       kit.add(new THREE.CylinderGeometry(0.26, 0.26, 0.05, 18), {
-        color: C.steel, id: ID.STEEL, pos: [0, floorY + 1.02, -2.12], rot: [Math.PI * 0.5, 0, 0], solid: false,
+        color: C.steel, id: ID.METAL, pos: [0, floorY + 1.02, -2.12], rot: [Math.PI * 0.5, 0, 0], solid: false,
       });
       addCandle(kit, -0.56, floorY + 0.64, -1.92, 0.9);
       addCandle(kit, 0.56, floorY + 0.64, -1.92, 0.9);

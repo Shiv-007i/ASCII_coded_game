@@ -199,7 +199,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false) => new THREE.S
       // In a duel each fighter glows in his own colour, and flashes when he is struck.
       if (hero) { float edge = 1. - max(dot(N, normalize(uEye - vP)), 0.); c += uAura.rgb * uAura.w * edge * edge * edge * .6 + mix(vec3(1.), uAura.rgb, .3) * uHit * (.5 + edge); }
       c += vCol * vMat.y * mix(.5, 2.6, clamp(uLantern, 0., 1.));
-      if (id == 12.) { // polished metal: mirrors sky, ground and sun
+      if (id == 12. || id == 18.) { // polished metal: mirrors sky, ground and sun
         vec3 R = reflect(normalize(vP - uEye), N);
         vec3 env = mix(mix(uFog, uZenith, smoothstep(0., .6, R.y)), uFog * .18, smoothstep(.05, -.25, R.y));
         c = vCol * (c * .25 + env * 1.1) + uSun * (pow(max(dot(R, uSunDir), 0.), 90.) * 3. + pow(max(dot(R, uSunDir), 0.), 8.) * .25);
