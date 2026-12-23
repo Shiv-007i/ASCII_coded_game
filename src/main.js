@@ -3,6 +3,7 @@ import '@fontsource/m-plus-1-code/500.css';
 import '@fontsource/m-plus-1-code/700.css';
 import './style.css';
 import { simpleCloth } from './cloth.js';
+import { Pace } from './pace.js';
 import { Curtain, FONT, GLYPHS, KANJI } from './curtain.js';
 import { Duel } from './duel.js';
 import { createDuelUI } from './duel-ui.js';
@@ -190,21 +191,15 @@ function trail(dt) {
 
 // Moves between the levels by watching the frame rate.
 let busy = 0, simple = false; // busy: milliseconds this page itself worked
-let best = 60, frames = 0, clock = 0, slow = 0, fast = 0, drops = 0;
+let frames = 0, clock = 0; const pace = new Pace(LEVELS.length - 1);
 function measure(real) {
   frames++; clock += real;
   if (clock < 1) return;
-  const fps = frames / clock; frames = clock = 0;
+  const fps = frames / clock, work = busy / Math.max(1, fps); frames = clock = busy = 0;
   ui.setFps(Math.round(fps));
-  best = Math.min(Math.max(best, fps), 120); // how fast this screen can go
-  slow = fps < best * 0.88 ? slow + 1 : 0;
-  fast = fps > best * 0.96 ? fast + 1 : 0;
-  const work = busy / Math.max(1, fps); busy = 0;
-  // Is it the processor that is late? Then a smaller picture would not help, but simpler cloth does.
-  if (slow >= 2 && work > 5 && !simple) { simple = true; simpleCloth(); slow = 0; }
-  else if (slow >= 2 && work < 600 / fps && level < LEVELS.length - 1) { setLevel(level + 1); slow = fast = 0; drops++; }
-  // One bad moment is forgiven; a computer that keeps struggling is left alone.
-  else if (fast >= 8 && level > 0 && drops < 3) { setLevel(level - 1); fast = 0; }
+  const next = pace.second(fps, work, level);
+  if (next !== level) setLevel(next);
+  if (pace.simple && !simple) { simple = true; simpleCloth(); }
 }
 
 let call = 6, time = 0, last = performance.now(), walked = 0;
