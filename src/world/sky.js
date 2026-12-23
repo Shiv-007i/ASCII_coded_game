@@ -311,3 +311,41 @@ export function createMotes() {
   points.frustumCulled = false;
   return points;
 }
+
+// Petals falling from every sakura: they let go, ride the wind, and lie on the ground for a while.
+export function createPetals(trees) {
+  const EACH = 90, rand = rng(515), from = [], seed = [];
+  for (const t of trees) for (let i = 0; i < EACH; i++) {
+    const a = rand() * 6.283, r = Math.sqrt(rand()) * 2.9 * t.scale;
+    from.push(t.x + Math.cos(a) * r, t.y + (2.6 + rand() * 2.4) * t.scale, t.z + Math.sin(a) * r); seed.push(rand(), rand(), rand());
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(from, 3));
+  geo.setAttribute('aSeed', new THREE.Float32BufferAttribute(seed, 3));
+  const points = new THREE.Points(geo, new THREE.ShaderMaterial({
+    uniforms: U,
+    vertexShader: COMMON + /* glsl */ `
+      attribute vec3 aSeed; uniform sampler2D uMap; varying float vTurn, vTint;
+      void main(){
+        float life = fract(uTime * (.045 + aSeed.x * .03) + aSeed.y), fall = min(life / .72, 1.), t = fall * (9. + aSeed.z * 5.);
+        vec3 p = position; float swing = uTime * (1.1 + aSeed.x) + aSeed.z * 40.;
+        p.xz += vec2(.83, .55) * fall * (3. + aSeed.z * 9.) + vec2(sin(swing), cos(swing * .8)) * .45 * fall * (1. - step(1., fall));
+        float ground = texture2D(uMap, p.xz / 340. + .5).r + .05;
+        p.y = mix(position.y, ground, fall * fall * .35 + fall * .65);
+        vec4 e = viewMatrix * vec4(p, 1.); float d = max(-e.z, .1);
+        vTurn = fall < 1. ? swing * 1.6 : aSeed.z * 9.; vTint = aSeed.x;
+        gl_Position = projectionMatrix * e;
+        gl_PointSize = d > 70. ? 0. : clamp(62. / d, 1.5, 11.) * smoothstep(1., .93, life) * smoothstep(0., .04, life);
+      }`,
+    fragmentShader: COMMON + /* glsl */ `
+      varying float vTurn, vTint;
+      void main(){
+        vec2 q = gl_PointCoord - .5; float c = cos(vTurn), s = sin(vTurn); q = mat2(c, -s, s, c) * q; q.x *= 1.5 + sin(vTurn * 1.7) * .7;
+        float notch = smoothstep(.1, 0., abs(q.x)) * .16; // the little cut at the tip of a cherry petal
+        if (length(q * vec2(1.35, 1.)) > .46 - notch * step(0., q.y)) discard;
+        gl_FragColor = vec4(mix(vec3(1.05, .5, .62), vec3(1.2, .86, .9), vTint) * (.75 + .35 * sin(vTurn)) * (.55 + .3 * uSun), 13.);
+      }`,
+  }));
+  points.frustumCulled = false;
+  return points;
+}

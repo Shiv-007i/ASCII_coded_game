@@ -85,6 +85,13 @@ export class Effects {
     this.heard.push(event);
     const at = s.position, fwd = V(Math.sin(s.yaw), 0, Math.cos(s.yaw)), side = V(fwd.z, 0, -fwd.x), tip = s.sword.mesh.localToWorld(V(0, 0.8, 0));
     if (event === 'cut') { this.#hold = 0.045; this.shake = Math.max(this.shake, 0.35); this.#burst(tip, 7, 2.2, 0.8); this.pulses.push([tip.x, tip.z, 0.42]); }
+    if (event === 'guard') this.#burst(tip, 3, 0.9, 0.5);
+    if (event === 'parry') { // steel knocks steel aside
+      const mid = s.sword.mesh.localToWorld(V(0, 0.45, 0)), out = V(side.x * 0.8, 0.5, side.z * 0.8);
+      this.#hold = 0.09; this.shake = 0.6; this.#burst(mid, 34, 4.2, 0.8); this.pulses.push([at.x, at.z, 0.85]);
+      this.#slash(mid.clone().sub(out), mid.clone().add(out), 0.06, 0.28); this.#slash(mid.clone().add(V(-side.x * 0.6, 0.6, -side.z * 0.6)), mid.clone().add(V(side.x * 0.6, -0.6, side.z * 0.6)), 0.045, 0.24, 0.02);
+    }
+    if (event === 'chop') { const hit = at.clone().addScaledVector(fwd, 1.2); hit.y += 0.1; this.shake = 0.7; this.#burst(hit, 26, 3.4, 0.7); U.uShock.value.set(hit.x, hit.z, 0, 0.7); this.pulses.push([hit.x, hit.z, 0.7]); this.#slash(hit.clone(), hit.clone().addScaledVector(fwd, 2.4), 0.08, 0.3); }
     if (event === 'leap') { this.shake = 0.4; this.#burst(at.clone().add(V(0, 0.1, 0)), 22, 2.6, 0.4); U.uShock.value.set(at.x, at.z, 0, 0.6); this.pulses.push([at.x, at.z, 0.6]); }
     if (event === 'pierce') { const a = at.clone().add(V(0, 1.35, 0)); this.rush = Math.max(this.rush, 0.45); this.#slash(a.clone().addScaledVector(fwd, 0.4), a.clone().addScaledVector(fwd, 5.5), 0.07, 0.3); }
     if (event === 'ring') { U.uShock.value.set(at.x, at.z, 0, 0.9); this.pulses.push([at.x, at.z, 0.9]); this.#burst(at.clone().add(V(0, 0.4, 0)), 30, 4, 0.6); this.shake = 0.7; }

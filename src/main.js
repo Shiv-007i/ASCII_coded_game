@@ -4,18 +4,20 @@ import '@fontsource/m-plus-1-code/700.css';
 import './style.css';
 import { Curtain, FONT } from './curtain.js';
 import { Effects } from './fx.js';
+import { Input } from './input.js';
 import { clamp, lerp } from './kit.js';
 import { Player, Solid } from './player.js';
 import { Samurai } from './samurai.js';
 import { Sound } from './sound.js';
 import { surface, U } from './surface.js';
 import { createUI } from './ui.js';
+import { createArena } from './world/arena.js';
 import { createGrass } from './world/grass.js';
 import { createGround } from './world/ground.js';
 import { renderShadow } from './world/shadow.js';
 import { createPond } from './world/pond.js';
 import { createShrines } from './world/shrines.js';
-import { createMotes, createSky } from './world/sky.js';
+import { createMotes, createPetals, createSky } from './world/sky.js';
 import { height, PLACES, POND, pondDistance, road, START } from './world/terrain.js';
 import { gust } from './wind.js';
 import { createTrees } from './world/trees.js';
@@ -41,21 +43,27 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 900);
 const curtain = new Curtain(renderer);
 const samurai = new Samurai(START.x, START.z);
-const shrines = createShrines(), village = createVillage(), pond = createPond(), trees = createTrees(), grass = createGrass();
-scene.add(createSky(), createGround(), grass.group, trees.group, pond.group, samurai.group, createMotes());
+const arena = createArena(), shrines = createShrines(), village = createVillage(), pond = createPond(), trees = createTrees(), grass = createGrass();
+scene.add(createSky(), createGround(), grass.group, trees.group, pond.group, samurai.group, createMotes(), createPetals(trees.sakura));
 const fx = new Effects();
 curtain.overlay.add(samurai.arc, fx.group);
-for (const { geometry } of [shrines, village]) {
+for (const { geometry } of [arena, shrines, village]) {
   const mesh = new THREE.Mesh(geometry, surface);
   mesh.layers.enable(1);
   scene.add(mesh);
 }
-const solid = new Solid([shrines.solid, village.solid, pond.solid, trees.solid]);
-const player = new Player(canvas, camera, samurai, solid, trees.trunks);
+const solid = new Solid([arena.solid, shrines.solid, village.solid, pond.solid, trees.solid]);
+const input = new Input(canvas);
+const player = new Player(canvas, camera, samurai, solid, trees.trunks, input);
+input.connectPhone().then((links) => {
+  if (!links) return;
+  ui.phone(links, false);
+  input.addEventListener('phone', (e) => ui.phone(null, e.detail));
+});
 const floorAt = (x, z, from) => solid.floor(x, z, from);
 
 // Many lanterns, but only the eight nearest light the scene. They fade with distance, so none pops.
-const lamps = [...shrines.lights, ...village.lights].map((l) => ({ ...l, d: 0 }));
+const lamps = [...arena.lights.map((l) => ({ ...l, strength: 0.6 })), ...shrines.lights, ...village.lights].map((l) => ({ ...l, d: 0 }));
 function lightLamps() {
   for (const l of lamps) l.d = Math.hypot(l.x - samurai.position.x, l.z - samurai.position.z);
   lamps.sort((p, q) => p.d - q.d);
@@ -79,14 +87,20 @@ function wake() {
 }
 addEventListener('pointerdown', wake); addEventListener('keydown', wake);
 addEventListener('visibilitychange', () => { if (document.hidden) sound?.ctx.suspend(); else sound?.ctx.resume(); });
-let foot = 0, flying = false;
+let foot = 0, flying = false, tumbling = false;
 function listen(dt) {
   const s = samurai, p = s.position, wet = pondDistance(p.x, p.z) < 1.05 && p.y < POND.level - 0.05;
   const half = Math.floor(s.phase * 2);
   if (half !== foot && s.grounded && s.speed > 0.5) sound?.step(wet ? 'water' : s.floor > height(p.x, p.z) + 0.06 ? 'wood' : road(p.x, p.z) > 0.5 ? 'dirt' : 'grass', 0.55 + s.speed * 0.09);
   foot = half;
   if (flying !== !s.grounded) { flying = !s.grounded; if (flying && s.vy > 2) sound?.on('jump'); else if (!flying) sound?.step(wet ? 'water' : 'dirt', 1.3); }
-  for (const e of fx.heard.splice(0)) { sound?.on(e, s.sword.move); if (e === 'start') ui.perform(s.sword.move); }
+  for (const e of fx.heard.splice(0)) {
+    sound?.on(e, s.sword.move);
+    if (e === 'parry' || e === 'quake' || e === 'slam') input.phone?.buzz(0, e === 'parry' ? [20, 30, 50] : 90); // felt in the hand
+  }
+  if (s.rolling !== tumbling && (tumbling = s.rolling)) sound?.on('roll');
+  for (const bits of player.log.splice(0)) ui.press(bits);
+  if (player.combo) { const { name, kanji } = player.combo; ui.perform(player.combo); input.phone?.tell(0, { name, kanji }); player.combo = null; }
   for (const [x, z, power] of fx.pulses.splice(0)) curtain.pulse(x, z, power);
   sound?.update(dt, { wind: gust(p.x, p.z), fight: s.sword.busy, spirit: 1 - curtain.wipe, indoor: player.indoor,
     water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, bell: Math.hypot(p.x - PLACES.bell.x, p.z - PLACES.bell.z) });
@@ -154,7 +168,7 @@ function step(real) {
   curtain.lens.r = lens < 1 && curtain.lens.r < 2 ? 0 : lerp(curtain.lens.r, lens, 1 - Math.exp(-real * 11));
   curtain.lens.x = canvas.width / 2; curtain.lens.y = canvas.height * 0.5;
   Object.assign(curtain, { rush: fx.rush, dim: fx.dim, ink: fx.ink });
-  fx.spirit = 1 - curtain.wipe; curtain.tick(dt);
+  fx.spirit = U.uSpirit.value = 1 - curtain.wipe; curtain.tick(dt);
   // The main shrine calls: every few seconds a slow ring of light crosses the land.
   if ((call += dt) > 9) { call = 0; curtain.pulse(PLACES.hall.x, PLACES.hall.z, 0.95); }
   listen(real);
@@ -180,4 +194,4 @@ function frame(now) {
 ui.set(state); ui.hint(true);
 fit();
 renderer.setAnimationLoop(frame);
-if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, get sound() { return sound; } };
+if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, input, get sound() { return sound; } };

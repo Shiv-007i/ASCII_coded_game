@@ -1,19 +1,16 @@
 import * as THREE from 'three';
 import { Capsule } from 'three/addons/math/Capsule.js';
 import { Octree } from 'three/addons/math/Octree.js';
+import { B } from './buttons.js';
+import { Combos } from './combos.js';
 import { clamp, lerp, smooth } from './kit.js';
 import { EDGE, height, POND, pondDistance } from './world/terrain.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 
-// Which move a click means: [direction held, single click, double click].
-const CALLS = { up: ['thrust', 'skyfall'], left: ['gustLeft', 'stormLeft'], right: ['gustRight', 'stormRight'], down: ['retreat', 'moonflip'] };
-const KEYS = {
-  KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  ShiftLeft: 'run', ShiftRight: 'run', Space: 'jump', KeyV: 'lens', KeyQ: 'coil',
-};
-const WALK = 2.2, RUN = 6, JUMP = 6.1, RISE = 15, FALL = 25; // falls faster than he rises, so jumps feel firm
+const KEYS = { ShiftLeft: 'run', ShiftRight: 'run', Space: 'jump', KeyV: 'lens', KeyQ: 'coil' };
+const WALK = 2.2, RUN = 6, TUMBLE = 6.4, STALK = 1.5, JUMP = 6.1, RISE = 15, FALL = 25; // falls faster than he rises, so jumps feel firm
 const STEP = 0.36, GRACE = 0.12;                             // climbs steps this high; forgives late or early jumps
 
 // Every wall, floor, step and stone as real triangles.
@@ -41,18 +38,18 @@ export class Player {
   yaw = Math.PI; pitch = 0.1; zoom = 4.3; indoor = 0;
   #idleLook = 9; #dist = 13; #pivot = new THREE.Vector3(); #lastYaw = Math.PI; #fov = 40; #shake = 0; #kick = 0;
   #vy = 0; #grounded = true; #air = 0; #wantJump = 9;
-  #aim = null; #lastCall = ''; #sinceCall = 9;
+  combos = new Combos(); log = [];                         // log: what was pressed, for the display
+  #aim = null; #now = 0; #before = 0; #clock = 0; #taps = {}; #dash = false; #guardAt = -9; #rollTo = 0; #sinceRoll = 9;
   #body = new Capsule(new THREE.Vector3(), new THREE.Vector3(), 0.28);
   #ray = new THREE.Vector3();
 
   // trunks: [{x, z, r}], round and endless upwards, cheaper than triangles.
-  constructor(canvas, camera, samurai, solid, trunks) {
-    Object.assign(this, { canvas, camera, samurai, solid, trunks });
+  constructor(canvas, camera, samurai, solid, trunks, input) {
+    Object.assign(this, { canvas, camera, samurai, solid, trunks, input });
     this.#pivot.copy(samurai.position); this.#pivot.y += 1.4;
     addEventListener('keydown', (e) => {
       // A focused control in the panel keeps its own keys.
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('#ui')) return;
-      if (e.code === 'KeyF' && !e.repeat) this.attack();
       if (e.code === 'KeyR' && !e.repeat) samurai.toggleRest();
       const k = KEYS[e.code];
       if (!k) return;
@@ -66,11 +63,9 @@ export class Player {
       if (KEYS[e.code] === 'jump' && this.#vy > 2.4) this.#vy *= 0.55; // a short tap is a small hop
     });
     addEventListener('blur', () => { this.held.clear(); samurai.release(); });
-    addEventListener('pointerup', (e) => { if (e.button === 2) samurai.release(); });
-    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     let dragging = false;
     canvas.addEventListener('pointerdown', (e) => {
-      if (document.pointerLockElement === canvas) { if (e.button === 0) this.attack(); else if (e.button === 2) samurai.coil(); return; }
+      if (document.pointerLockElement === canvas) return; // a locked mouse is a pad: see input.js
       dragging = true; canvas.setPointerCapture(e.pointerId);
       // Locking can be refused (for example inside a frame); dragging still works then.
       if (e.pointerType === 'mouse') canvas.requestPointerLock?.()?.catch?.(() => {});
@@ -85,23 +80,39 @@ export class Player {
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom = clamp(this.zoom * Math.exp(e.deltaY * 0.0011), 2.4, 9); }, { passive: false });
   }
 
-  // Direction keys at the moment of the click choose the move. Two quick clicks choose its big sister.
-  attack() {
-    const s = this.samurai, held = this.held;
-    if (!this.#grounded) { if (this.#air > 0.1) s.attack('comet'); return; }
-    const way = held.has('left') ? 'left' : held.has('right') ? 'right' : held.has('down') ? 'down' : held.has('up') ? 'up' : '';
-    const twice = way && way === this.#lastCall && this.#sinceCall < 0.32;
-    this.#lastCall = twice ? '' : way; this.#sinceCall = 0;
-    if (!way) { this.#aim = null; return s.attack(); }
-    this.#aim = this.yaw;
-    s.attack(twice ? CALLS[way][1] : way === 'up' && s.speed > 4 ? 'sweep' : CALLS[way][0], twice);
+  // The eight buttons. Cross: roll, or jump when standing still. Circle: guard while held, parry when tapped.
+  #buttons(real) {
+    const s = this.samurai, { bits, look } = this.input.read(), t = (this.#clock += real), fresh = bits & ~this.#now, gone = this.#now & ~bits;
+    this.#before = this.#now; this.#now = bits;
+    if (look[0] || look[1]) this.look(look[0] * real * 3.2, look[1] * real * 2.2);
+    for (const way of [B.up, B.down, B.left, B.right]) if (fresh & way) {
+      this.combos.way(way, t);
+      if (t - (this.#taps[way] ?? -9) < 0.3) this.#dash = true; // twice and hold: run
+      this.#taps[way] = t;
+    }
+    if (!(bits & 15)) this.#dash = false;
+    if (fresh) this.log.push(fresh);
+    for (const button of [B.circle, B.cross, B.square, B.triangle]) if (fresh & button) {
+      const at = { air: !this.#grounded && this.#air > 0.05, roll: s.rolling || this.#sinceRoll < 0.25, guard: s.guarding, busy: s.sword.busy && !s.guarding };
+      const hit = this.combos.press(button, bits, t, at);
+      if (hit) {
+        this.#aim = bits & 15 ? this.yaw : null; // called moves face where the camera looks
+        s.attack(hit.move, hit.urgent); this.combo = hit.combo;
+      } else if (button === B.circle) this.#guardAt = t;
+      else if (button === B.cross) { if (bits & 15) this.#roll(bits); else this.#wantJump = 0; }
+    }
+    if (gone & (B.square | B.triangle) && s.sword.move === 'coil' && !this.held.has('coil')) s.release();
+    if (bits & B.circle) s.guard(true, !!(bits & B.down));
+    else if (gone & B.circle) { if (t - this.#guardAt < 0.18) s.parry(); else s.guard(false); }
   }
+  #roll(bits) { if (this.samurai.roll()) { this.#rollTo = this.yaw + Math.atan2(!!(bits & B.left) - !!(bits & B.right), !!(bits & B.up) - !!(bits & B.down)); this.combos.reset(); } }
 
   look(dx, dy) { this.yaw = wrap(this.yaw - dx); this.pitch = clamp(this.pitch + dy, -0.42, 1.25); this.#idleLook = 0; }
 
   // real: seconds on the clock. dt: seconds in the world, which effects may slow down.
   update(dt, real, fx) {
-    this.#sinceCall += real;
+    this.#buttons(real);
+    this.#sinceRoll = this.samurai.rolling ? 0 : this.#sinceRoll + dt;
     this.#move(dt);
     this.#film(real, fx);
   }
@@ -109,9 +120,9 @@ export class Player {
   #move(dt) {
     const { samurai: s, held } = this, pos = s.position;
     // Where the keys point, seen from the camera.
-    const x = held.has('left') - held.has('right'), z = held.has('up') - held.has('down');
+    const b = this.#now, x = !!(b & B.left) - !!(b & B.right), z = !!(b & B.up) - !!(b & B.down);
     let want = 0, dir = s.yaw;
-    if (x || z) { want = held.has('run') ? RUN : WALK; dir = this.yaw + Math.atan2(x, z); s.resting = false; }
+    if (x || z) { want = held.has('run') || this.#dash ? RUN : WALK; dir = this.yaw + Math.atan2(x, z); s.resting = false; }
     // Past the last grass the path quietly turns him home. No wall.
     const r = Math.hypot(pos.x, pos.z), out = smooth(EDGE - 26, EDGE - 6, r);
     if (want && out > 0) {
@@ -121,25 +132,29 @@ export class Player {
     const wade = pondDistance(pos.x, pos.z) < 1.1 ? clamp(POND.level - pos.y, 0, 1) : 0;
     want *= 1 - 0.55 * smooth(0.1, 0.7, wade);
     if (s.attacking) want = s.sword.move === 'coil' ? 0 : Math.min(want, 1.4);
-    if (s.attacking && this.#aim !== null) { want = 0; dir = this.#aim; } // called moves face where the camera looks
+    const stalk = s.guarding && (x || z); // on guard he keeps facing the same way and steps in any direction
+    if (s.guarding) { want = 0; dir = s.yaw; }
+    else if (s.attacking && this.#aim !== null) { want = 0; dir = this.#aim; } // called moves face where the camera looks
     else if (!s.attacking) this.#aim = null;
     if (s.resting) want = 0;
+    if (s.rolling) { dir = this.#rollTo; want = TUMBLE; s.speed = Math.max(s.speed, TUMBLE * 0.8); }
     // Weight: he turns along an arc, slows into sharp turns and steers less in the air.
     const diff = wrap(dir - s.yaw), running = smooth(2.6, 5.5, s.speed), hold = this.#grounded ? 1 : 0.35;
-    want *= Math.max(0.22, Math.cos(clamp(Math.abs(diff), 0, 2.4) / 1.75));
+    if (!s.rolling) want *= Math.max(0.22, Math.cos(clamp(Math.abs(diff), 0, 2.4) / 1.75));
     s.speed += clamp(want - s.speed, -13 * hold * dt, (want > 3 ? 8 : 6.5) * hold * dt);
-    const turn = s.attacking && this.#aim !== null ? clamp(diff * 16, -14, 14) : want ? clamp(diff * lerp(9.5, 6.8, running), -8, 8) * hold : 0;
+    const turn = s.rolling || (s.attacking && !s.guarding && this.#aim !== null) ? clamp(diff * 16, -14, 14) : want ? clamp(diff * lerp(9.5, 6.8, running), -8, 8) * hold : 0;
     s.turn = lerp(s.turn, turn, ease(14, dt));
     s.yaw = wrap(s.yaw + s.turn * dt);
 
     this.#air = this.#grounded ? 0 : this.#air + dt; this.#wantJump += dt;
-    if (this.#wantJump < 0.14 && this.#air < GRACE && !s.attacking) {
+    if (this.#wantJump < 0.14 && this.#air < GRACE && (!s.attacking || s.guarding) && !s.rolling) {
       this.#vy = JUMP * (1 - 0.4 * smooth(0.2, 0.8, wade)); this.#grounded = false; this.#air = this.#wantJump = 1; s.resting = false;
     }
     const steps = Math.max(1, Math.ceil(dt * Math.max(s.sword.move === 'comet' ? 24 : 0, s.speed + Math.abs(s.lunge) + Math.abs(s.slide), Math.abs(this.#vy)) / 0.12)), h = dt / steps, body = this.#body;
     for (let i = 0; i < steps; i++) {
       const go = (s.speed + s.lunge) * h, side = s.slide * h, sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
       pos.x += sn * go + cs * side; pos.z += cs * go - sn * side;
+      if (stalk) { const a = this.yaw + Math.atan2(x, z); pos.x += Math.sin(a) * STALK * h; pos.z += Math.cos(a) * STALK * h; }
       if (s.sword.move === 'comet' && !this.#grounded) this.#vy = s.sword.t < 0.2 ? 1.2 : -24;
       if (!this.#grounded) { this.#vy = Math.max(this.#vy - (this.#vy > 0 ? RISE : FALL) * h, -22); pos.y += this.#vy * h; }
       // The body floats above step height; feet are placed by looking down. So stairs feel like slopes.

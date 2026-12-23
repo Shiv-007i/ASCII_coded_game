@@ -120,7 +120,7 @@ uniform float uWipe, uLensR, uText, uRush, uDim, uInk, uDusk;
 uniform mat4 uUnproject;
 uniform vec4 uLights[8], uTrail[10], uPulse[6];
 // How strongly each material turns to text, in ID order. Light, steel, petals, sun and fish are real.
-const float WEAVE[20] = float[20](.45, .85, .8, .9, 1., .95, 1., 1.05, .95, 0., .5, .4, 0., 0., 0., .6, .7, 0., 0., 0.);
+const float WEAVE[20] = float[20](.45, .85, .8, .9, 1., .95, 1., 1.05, .95, 0., .26, .34, 0., 0., 0., .6, .7, 0., 0., 0.);
 void main(){
   ivec2 px = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / uSize, o = .36 / uSize;
@@ -158,7 +158,7 @@ void main(){
     }
     if (id == 3 || id == 4) { float wave = gust(P.xz); fire += vec3(.55, .9, .95) * wave * wave * .55 * (.5 + .5 * seed); }
   }
-  float flare = dot(fire, vec3(.35, .45, .2));
+  fire /= 1. + dot(fire, vec3(.35, .45, .2)) * .8; // many fires together stay golden instead of flooding everything
   // The picture sinks into blue dusk. The letters keep its colour, and carry the light.
   vec3 night = real * mix(vec3(1.), vec3(.1, .125, .27), uDusk * on * (his ? .35 : 1.));
   if (id == 14) night = mix(night, real * vec3(1., .36, .13), uDusk * on); // the sun burns down to an ember

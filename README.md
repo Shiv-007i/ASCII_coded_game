@@ -8,41 +8,34 @@ Everything is made in code: no models, no textures.
 
 ```
 npm install
-npm run dev
+npm start
 ```
 
-Then open the address it prints. `npm test` checks the world, `npm run build` makes a version to host.
+You need [Node](https://nodejs.org) 22 or newer. Open http://localhost:3220. `npm run dev` is for working on it, `npm test` runs the checks.
 
-| Key | Action |
-|---|---|
-| WASD or arrows | Walk, relative to the camera |
-| Shift | Run |
-| Space | Jump. A short tap is a small hop |
-| Click the view, then mouse (or drag) | Look around. Esc frees the mouse |
-| Click again, or F | Sword. Keep pressing for six cuts, ending in the dragon spiral |
-| Hold Q or right mouse, then let go | Flash draw. He dashes through; the cuts appear when the blade clicks home |
-| R | Kneel and rest |
-| Wheel | Camera distance |
-| V (hold) | Look through a clean circle in the lens |
-| C | Wipe the curtain away, or bring it back |
-| M | Mute |
-| H | Hide the panels |
+## Your phone as the controller
 
-### Moves
+1. Put the phone on the same Wi-Fi and scan the code in the panel on the right.
+2. If Windows asks about the firewall, choose **Allow**. The phone warns about a home-made certificate: tap **Advanced**, then **Proceed**.
+3. Turn the phone sideways and tap **Tap to begin**.
 
-| Keys | Move |
-|---|---|
-| W + double click | Skyfall 天落 |
-| A or D + double click | Storm wheel 嵐車 |
-| S + double click | Moon flip 月返 |
-| Jump, then click | Comet 彗星 |
-| W + click | Thrust 突き |
-| A or D + click | Gust step 疾風 |
-| S + click | Swallow retreat 燕 |
-| Run + click | Low sweep 草薙 |
-| Hold Q, let go | Flash draw 居合 |
+PS and Xbox pads work too: plug one in and press a button. The phone needs the little server from `npm start`, so it does not work when the game is hosted as a plain website.
 
-Places to find: the main shrine, the pagoda, the lone gate, a tea house by the koi pond, a farmhouse, a storehouse and a bell tower. The shrine, pagoda and houses can be entered.
+## Controls
+
+| Phone, PS pad | Xbox pad | Keyboard | Action |
+|---|---|---|---|
+| ▲ ▼ ◀ ▶ | D-pad or left stick | WASD or arrows | Move. Twice and hold: run |
+| □ | X | J, F, left click | Quick cut |
+| △ | Y | I, right click | Heavy cut |
+| ✕ | A | K | Roll. Standing still: jump |
+| ○ | B | L | Hold: guard, with ▼ low guard. Tap: parry |
+
+Keyboard only: Shift run, Space jump, Q (hold) flash draw, R rest, mouse look, wheel distance, V clean lens, C curtain, M mute, H panels.
+
+All combos are listed in the game, on the left. They live in one table, `src/combos.js`: strings such as □ □ △, directions, motions such as ▼ ▶ △, button pairs, and moves out of a roll, a guard or the air.
+
+Places to find: the duelling arena, the main shrine, the pagoda, the lone gate, a tea house by the koi pond, a farmhouse, a storehouse and a bell tower. The shrine, pagoda and houses can be entered.
 
 ## How it works
 
@@ -73,8 +66,13 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 | `src/fx.js` | Hit stop, slow motion, slashes, sparks, fox fires, ink frame |
 | `src/sound.js` | All music and sound, made in code |
 | `src/sword.js` | Sword motions, blade, scabbard and light trail |
+| `src/combos.js` | Every combo, and how button presses become moves |
+| `src/input.js` | Phone, gamepads, keyboard and mouse as the same eight buttons |
+| `src/fabric.js` | Dragon, waves and blossoms painted onto cloak, trousers and hat |
+| `play.html`, `src/play.js` | The phone screen |
+| `kit/`, `server/` | The phone connection, from [Car_And_Controller](https://github.com/Shiv-007i/Car_And_Controller) |
 | `src/player.js` | Movement, collisions, jumping and camera |
-| `src/world/` | Land, grass, trees, shrines, village, pond, sky, shadow |
+| `src/world/` | Land, grass, trees and sakura, arena, shrines, village, pond, sky, shadow |
 | `src/kit.js` | Merges small shapes and labels them for the curtain |
 
 ## Credits

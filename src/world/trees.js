@@ -460,7 +460,26 @@ function createTreeGeometries() {
   const cedar1 = buildCedarVariant(505, 11.8, 9, 230);
   const cedar2 = buildCedarVariant(606, 14.2, 10, 205);
 
-  return [pine1, pine2, maple1, maple2, cedar1, cedar2];
+  // Sakura: wide, low crowns, almost white where the light falls.
+  const blossom = { base: '#f08fb0', alt: '#f9bfd0', warm: '#fff0f2' };
+  const sakura1 = buildMapleVariant(707, 6.2, blossom, [
+    { x: -1.9, y: 3.3, z: 0.9, rx: 1.6, ry: 0.85, rz: 1.45, cards: 300, branch: true },
+    { x: 1.95, y: 3.5, z: 0.7, rx: 1.65, ry: 0.85, rz: 1.5, cards: 300, branch: true },
+    { x: -0.9, y: 3.7, z: -1.8, rx: 1.55, ry: 0.85, rz: 1.45, cards: 280, branch: true },
+    { x: 1.3, y: 4.0, z: -1.5, rx: 1.45, ry: 0.8, rz: 1.35, cards: 260, branch: true },
+    { x: 0.1, y: 4.1, z: 1.7, rx: 1.45, ry: 0.8, rz: 1.35, cards: 260, branch: false },
+    { x: -0.9, y: 4.8, z: 0.1, rx: 1.55, ry: 0.85, rz: 1.45, cards: 280, branch: false },
+    { x: 0.9, y: 5.1, z: 0.1, rx: 1.5, ry: 0.85, rz: 1.4, cards: 280, branch: false },
+  ]);
+  const sakura2 = buildMapleVariant(808, 5.6, blossom, [
+    { x: -2.3, y: 2.9, z: -0.4, rx: 1.55, ry: 0.75, rz: 1.4, cards: 280, branch: true },
+    { x: 1.7, y: 3.2, z: 1.3, rx: 1.6, ry: 0.8, rz: 1.45, cards: 290, branch: true },
+    { x: 1.5, y: 3.4, z: -1.6, rx: 1.5, ry: 0.8, rz: 1.4, cards: 270, branch: true },
+    { x: -0.7, y: 3.7, z: 1.6, rx: 1.45, ry: 0.78, rz: 1.35, cards: 260, branch: false },
+    { x: -0.8, y: 4.2, z: -0.9, rx: 1.55, ry: 0.82, rz: 1.45, cards: 280, branch: false },
+    { x: 0.7, y: 4.5, z: 0.2, rx: 1.5, ry: 0.82, rz: 1.4, cards: 280, branch: false },
+  ]);
+  return [pine1, pine2, maple1, maple2, cedar1, cedar2, sakura1, sakura2];
 }
 
 function createRockGeometry() {
@@ -562,6 +581,17 @@ export function createTrees() {
     placed.push({ x, z });
     colliders.push({ x, z, r: 0.45 });
   };
+
+  // Sakura first, so everything else makes room: a ring around the arena, some along the southern road, the pond and the shrines.
+  const sakura = [], bloom = (x, z) => {
+    if (roadDistance(x, z) < 3.3 || pondDistance(x, z) < 1.25 || Math.hypot(x - START.x, z - START.z) < 6) return;
+    if (Object.values(PLACES).some((p) => Math.hypot(x - p.x, z - p.z) < p.flat + 1.5) || placed.some((q) => Math.hypot(x - q.x, z - q.z) < 4.6)) return;
+    const scale = 0.95 + rand() * 0.35;
+    addTree(6 + (sakura.length % 2), x, z, rand() * Math.PI * 2, scale); sakura.push({ x, y: height(x, z), z, scale });
+  };
+  const { arena } = PLACES;
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 + 0.2; if (Math.abs(Math.sin(a)) > 0.42) bloom(arena.x + Math.sin(a) * (14 + rand() * 2), arena.z + Math.cos(a) * (14 + rand() * 2)); }
+  for (const [x, z] of [[-6, 27], [8, 30], [-9, 38], [5, 44], [-6, 52], [-13, 21], [-11.5, -2], [-34, 22], [-36, -3], [-16, 25], [12, -40], [-13, -42], [15, -52], [44, -14], [58, -12], [-54, -10], [-40, -30], [16, 22], [33, 24], [36, -22]]) bloom(x, z);
 
   // Frame the road near the start with two big pines, one on each side
   addTree(0, -6.5, 14.8, rand() * Math.PI * 2, 1.16);
@@ -727,5 +757,5 @@ export function createTrees() {
       for (const mesh of [near, far, shade]) { mesh.instanceMatrix.needsUpdate = true; mesh.visible = mesh.count > 0; }
     }
   }
-  return { group, update, trunks: colliders, solid: mergeGeometries(rocks) };
+  return { group, update, sakura, trunks: colliders, solid: mergeGeometries(rocks) };
 }

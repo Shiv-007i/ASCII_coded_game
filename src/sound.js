@@ -206,7 +206,10 @@ export class Sound {
     if (event === 'pierce') whoosh(1, 1400, 5200, 0.16);
     if (event === 'leap') { whoosh(0.3, 240, 1100, 0.45); this.#play(this.do, t, 0.5, this.sounds, 0.8); }
     if (event === 'float') { this.#hiss(t, 0.5, 0.07, [700, 240], 2); }
-    if (event === 'slam') boom(0.8);
+    if (event === 'slam') boom(0.8); if (event === 'chop') boom(0.42);
+    if (event === 'guard') { this.#ring(t, 2600 * r, 0.4, 0.05, steel); this.#hiss(t, 0.09, 0.2, [3000, 1400], 1.5); }
+    if (event === 'parry') { this.#ring(t, 2350 * r, 1.5, 0.17, steel); this.#ring(t, 3170 * r, 0.8, 0.08, steel, this.far); this.#play(this.rim, t, 1.2, this.sounds, 1.2); this.#hiss(t, 0.1, 0.5, [8000, 3500], 1.2); }
+    if (event === 'roll') { whoosh(0.5, 260, 900, 0.4); this.#hiss(t + 0.12, 0.3, 0.3, [1100, 420], 0.7); this.#play(this.do, t + 0.16, 0.28, this.sounds, 0.9); }
     if (event === 'quake') { boom(1); this.#play(this.don, t + 0.09, 0.7, this.far, 0.42); this.#ring(t, 1400, 1.6, 0.05, steel, this.far); for (let i = 0; i < 5; i++) this.#hiss(t + 0.12 + i * 0.07, 0.16, 0.08, [2200 * r, 600], 1.2); }
     if (event === 'ring') { boom(0.5); whoosh(0.3, 300, 3000, 0.5); }
     if (event === 'moon') { whoosh(0.8, 500, 4200, 0.8); this.#ring(t, tone(5, 2), 1.4, 0.09, [[1, 1], [1.5, 0.6], [2, 0.5], [3, 0.3]], this.far); }

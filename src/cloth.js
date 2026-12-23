@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { clamp, lerp } from './kit.js';
-import { surface } from './surface.js';
+import { makeSurface, surface } from './surface.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const H = 1 / 90; // fixed step, so cloth behaves the same at any frame rate
 const t0 = V(), t1 = V(), t2 = V();
 
-function sheetMesh(geometry, count, color, id) {
+function sheetMesh(geometry, count, color, id, pattern) {
   const colors = new Float32Array(count * 3), mats = new Float32Array(count * 3), c = new THREE.Color();
   for (let i = 0; i < count; i++) { c.set(color).toArray(colors, i * 3); mats[i * 3] = id; }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.setAttribute('aMat', new THREE.BufferAttribute(mats, 3));
-  const mesh = new THREE.Mesh(geometry, surface);
+  const mesh = new THREE.Mesh(geometry, pattern ? makeSurface(pattern) : surface);
   mesh.frustumCulled = false; mesh.layers.enable(1);
   return mesh;
 }
@@ -33,7 +33,7 @@ function keepOut(p, bodies, brim, pad) {
 
 // A hanging sheet: cloak and scarf tails.
 export class Sheet {
-  constructor({ cols, rows, width, flare = 1, length, color, id, pin, drag = 0.985, lift = 1, gravity = 9, flutter = 0.45, pad = 0.015, stiff = 5 }) {
+  constructor({ cols, rows, width, flare = 1, length, color, id, pin, drag = 0.985, lift = 1, gravity = 9, flutter = 0.45, pad = 0.015, stiff = 5, pattern }) {
     Object.assign(this, { cols, rows, pin, drag, lift, gravity, flutter, pad, stiff });
     const n = cols * rows, w = (r) => (width * lerp(1, flare, r / (rows - 1))) / (cols - 1), dy = length / (rows - 1);
     this.p = Array.from({ length: n }, () => V()); this.o = Array.from({ length: n }, () => V());
@@ -48,15 +48,15 @@ export class Sheet {
       if (c + 2 < cols) tie(i, i + 2, w(r) * 1.94, 0.25);
     }
     const g = new THREE.PlaneGeometry(1, 1, cols - 1, rows - 1);
-    g.deleteAttribute('uv');
-    this.mesh = sheetMesh(g, n, color, id);
+    this.mesh = sheetMesh(g, n, color, id, pattern);
     this.fresh = true; this.spare = 0; this.age = Math.abs(length * 7.3);
   }
 
   // Sudden moves (a dash) carry the cloth along, so it streams instead of tearing.
   carry(d) { for (let i = this.cols; i < this.p.length; i++) { this.p[i].add(d); this.o[i].add(d); } }
 
-  update(dt, wind, bodies, brim, floor) {
+  // front: { c, n }, an optional wall across his chest. Cloth that swings round in a spin may not stay there.
+  update(dt, wind, bodies, brim, floor, front) {
     const { p, o, cols, rows } = this, force = wind.length();
     if (this.fresh) {
       for (let i = 0; i < p.length; i++) { this.pin(i % cols, t0); p[i].copy(t0).y -= Math.floor(i / cols) * 0.08; o[i].copy(p[i]); }
@@ -86,6 +86,7 @@ export class Sheet {
         }
         if (n % 2 === 0 || n === this.stiff - 1) for (let i = cols; i < p.length; i++) {
           keepOut(p[i], bodies, brim, this.pad);
+          if (front) { const past = t0.subVectors(p[i], front.c).dot(front.n); if (past > 0) p[i].addScaledVector(front.n, -past); }
           if (p[i].y < floor + 0.03) { p[i].y = floor + 0.03; o[i].lerp(p[i], 0.3); }
         }
       }
@@ -100,7 +101,7 @@ export class Sheet {
 // A wide soft tube around a bending limb: trouser legs and kimono sleeves.
 // Every ring hangs on its own spring, looser towards the hem, so the cloth arrives late and swings past.
 export class Tube {
-  constructor({ rings = 11, sides = 18, radius, sag = 0, pleats = 0, loose = 0.1, color, inside = '#0f1118', id }) {
+  constructor({ rings = 11, sides = 18, radius, sag = 0, pleats = 0, loose = 0.1, color, inside = '#0f1118', id, pattern }) {
     Object.assign(this, { rings, sides, radius, sag, loose, pleats });
     const n = (rings + 1) * sides, index = [];
     for (let r = 0; r < rings; r++) for (let s = 0; s < sides; s++) {
@@ -110,7 +111,11 @@ export class Tube {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     g.setIndex(index);
-    this.mesh = sheetMesh(g, n, color, id);
+    // Wraps twice around the limb, and there and back, so the seam never shows.
+    const uv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { const r = Math.floor(i / sides), u = (i % sides) / sides; uv[i * 2] = 1 - Math.abs(u * 2 - 1); uv[i * 2 + 1] = 1 - Math.min(1, r / (rings - 1)); }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    this.mesh = sheetMesh(g, n, color, id, pattern);
     const col = g.attributes.color, dark = new THREE.Color(inside), base = new THREE.Color(color), c = new THREE.Color();
     for (let i = 0; i < n; i++) {
       const r = Math.floor(i / sides), u = r / (rings - 1), fold = pleats ? 0.5 + 0.5 * Math.cos(((i % sides) / sides) * Math.PI * 2 * pleats) : 1;

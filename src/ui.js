@@ -1,40 +1,29 @@
+import { B } from './buttons.js';
+import { COMBOS } from './combos.js';
+
 const HINTS = [
-  [['WASD'], 'move'],
-  [['Shift'], 'run'],
+  [['WASD'], 'move, twice to run'],
+  [['J'], '□'],
+  [['I'], '△'],
+  [['K'], '✕ roll, jump'],
+  [['L'], '○ guard'],
   [['Mouse'], 'look'],
-  [['Esc'], 'free mouse'],
-  [['Space'], 'jump'],
-  [['Click', 'F'], 'sword'],
-  [['R'], 'rest'],
-  [['V'], 'clean lens'],
   [['C'], 'curtain'],
+  [['V'], 'lens'],
+  [['R'], 'rest'],
   [['M'], 'mute'],
   [['H'], 'panels'],
 ];
 
-export const MOVES_LIST = [
-  [['draw', 'slant', 'whirl', 'heaven', 'cross'], 'Click ×6', 'Six cuts', '六連'],
-  [['dragon'], '… 6th click', 'Dragon spiral', '昇龍'],
-  [['skyfall'], 'W + double click', 'Skyfall', '天落'],
-  [['stormLeft', 'stormRight'], 'A / D + double click', 'Storm wheel', '嵐車'],
-  [['moonflip'], 'S + double click', 'Moon flip', '月返'],
-  [['comet', 'impact'], 'Jump, then click', 'Comet', '彗星'],
-  [['thrust'], 'W + click', 'Thrust', '突き'],
-  [['gustLeft', 'gustRight'], 'A / D + click', 'Gust step', '疾風'],
-  [['retreat'], 'S + click', 'Swallow retreat', '燕'],
-  [['sweep'], 'Run + click', 'Low sweep', '草薙'],
-  [['coil', 'flash'], 'Hold Q, let go', 'Flash draw', '居合'],
-];
-
-const CAPTION_IDS = new Set([
-  'skyfall',
-  'dragon',
-  'stormLeft',
-  'stormRight',
-  'moonflip',
-  'comet',
-  'flash',
-]);
+const SIGN = { S: '□', T: '△', X: '✕', O: '○' };
+const WHERE = { u: '▲', d: '▼', h: '◀▶', q: '▼▶', uu: '▲▲', r: '✕ then', g: 'hold ○', a: 'jump' };
+const COLOR = { '□': 'square', '△': 'triangle', '✕': 'cross', '○': 'circle' };
+// 'u+S S' becomes ▲ □ □, with every button in its own colour.
+const signs = (steps) => steps.flatMap((step) => {
+  const [where, button] = step.includes('+') ? step.split('+') : ['', step];
+  return [WHERE[where], ...[...button].flatMap((b, i) => (i ? ['+', SIGN[b]] : [SIGN[b]]))].filter(Boolean);
+});
+const signEls = (list) => list.map((s) => el('span', { className: `sign ${COLOR[s] ?? ''}` }, s));
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -185,35 +174,23 @@ export function createUI({ onCurtain, onChange } = {}) {
     el('span', { 'aria-hidden': 'true' }, movesOpen ? '−' : '+')
   );
 
-  const moveRows = [];
-  const movesById = new Map();
-  const moveListEl = el(
-    'ul',
-    { className: 'moves-list' },
-    ...MOVES_LIST.map((entry) => {
-      const [ids, keys, name, kanji] = entry;
-      const li = el(
-        'li',
-        { className: 'move-item' },
-        el(
-          'span',
-          { className: 'move-main' },
-          el('kbd', { className: 'move-keys' }, keys),
-          el('span', { className: 'move-name' }, name)
-        ),
-        el('span', { className: 'move-kanji', lang: 'ja' }, kanji)
-      );
-      const record = { li, name, kanji, timer: null };
-      moveRows.push(record);
-      for (const id of ids) movesById.set(id, record);
+  const moveRows = new Map(); // combo -> its row
+  const groups = [...new Set(COMBOS.map((c) => c.group))];
+  const moveListEl = el('div', { className: 'moves-list' }, ...groups.flatMap((group) => [
+    el('h3', { className: 'group-title' }, group),
+    el('ul', {}, ...COMBOS.filter((c) => c.group === group && !c.hidden).map((combo) => {
+      const li = el('li', { className: 'move-item' },
+        el('span', { className: 'move-main' }, el('span', { className: 'move-keys' }, ...signEls(signs(combo.steps))), el('span', { className: 'move-name' }, combo.name)),
+        el('span', { className: 'move-kanji', lang: 'ja' }, combo.kanji));
+      moveRows.set(combo, { li, timer: null });
       return li;
-    })
-  );
+    })),
+  ]));
 
   const movesPanel = el(
     'section',
     { id: 'moves-panel', className: 'panel panel-moves', 'aria-label': 'Moves', hidden: !movesOpen },
-    el('h2', { className: 'panel-title' }, 'Moves ', el('span', { lang: 'ja' }, '技')),
+    el('h2', { className: 'panel-title' }, 'Combos ', el('span', { lang: 'ja' }, '技')),
     moveListEl
   );
 
@@ -317,31 +294,47 @@ export function createUI({ onCurtain, onChange } = {}) {
     }
   }
 
-  function perform(id) {
-    const record = movesById.get(id);
-    if (!record) return;
-
-    if (record.timer) clearTimeout(record.timer);
-    record.li.classList.add('is-active');
-    record.timer = setTimeout(() => {
-      record.li.classList.remove('is-active');
-      record.timer = null;
-    }, 900);
-
-    if (CAPTION_IDS.has(id)) {
-      if (captionTimer) clearTimeout(captionTimer);
-      captionKanji.textContent = record.kanji;
-      captionName.textContent = record.name;
-      caption.hidden = false;
-      caption.classList.remove('is-showing');
-      void caption.offsetWidth;
-      caption.classList.add('is-showing');
-      captionTimer = setTimeout(() => {
-        caption.classList.remove('is-showing');
-        caption.hidden = true;
-        captionTimer = null;
-      }, 1400);
+  // combo: a row of the table in combos.js that has just been completed.
+  function perform(combo) {
+    const record = moveRows.get(combo);
+    if (record) {
+      clearTimeout(record.timer);
+      record.li.classList.add('is-active');
+      record.li.scrollIntoView({ block: 'nearest' });
+      record.timer = setTimeout(() => record.li.classList.remove('is-active'), 900);
     }
+    clearTimeout(captionTimer);
+    captionKanji.textContent = combo.kanji;
+    captionName.textContent = combo.name;
+    caption.hidden = false;
+    caption.classList.remove('is-showing');
+    void caption.offsetWidth;
+    caption.classList.add('is-showing');
+    captionTimer = setTimeout(() => { caption.classList.remove('is-showing'); caption.hidden = true; }, 1400);
+  }
+
+  // The last buttons pressed, like the practice mode of a fighting game.
+  const pressed = el('div', { className: 'pressed', 'aria-hidden': 'true' });
+  root.append(pressed);
+  const NAMES = [[B.up, '▲'], [B.down, '▼'], [B.left, '◀'], [B.right, '▶'], [B.square, '□'], [B.triangle, '△'], [B.cross, '✕'], [B.circle, '○']];
+  let pressedTimer = null;
+  function press(bits) {
+    pressed.append(...signEls(NAMES.filter(([b]) => bits & b).map(([, s]) => s)));
+    while (pressed.children.length > 14) pressed.firstChild.remove();
+    pressed.classList.add('is-showing');
+    clearTimeout(pressedTimer);
+    pressedTimer = setTimeout(() => { pressed.classList.remove('is-showing'); pressed.replaceChildren(); }, 2500);
+  }
+
+  // Phone as a controller. links: what the little server offers, best address first.
+  const phoneText = el('p', { className: 'phone-text' }), phoneCode = el('div', { className: 'phone-code' });
+  const phoneBox = el('div', { className: 'phone', hidden: true }, el('h2', { className: 'group-title' }, 'Phone controller'), phoneCode, phoneText);
+  panel.append(phoneBox);
+  function phone(links, connected) {
+    phoneBox.hidden = false;
+    phoneCode.hidden = connected;
+    if (links) { phoneCode.innerHTML = links[0].qr; phoneCode.title = links[0].link; } // drawn by our own server
+    phoneText.textContent = connected ? 'Phone connected' : 'Same Wi-Fi: scan this, accept the warning, turn the phone sideways.';
   }
 
   function setFps(value) {
@@ -368,5 +361,5 @@ export function createUI({ onCurtain, onChange } = {}) {
     failBox.firstChild.textContent = message || 'WebGL2 is required.';
   }
 
-  return { set, setFps, toggle, hint, fail, perform };
+  return { set, setFps, toggle, hint, fail, perform, press, phone };
 }

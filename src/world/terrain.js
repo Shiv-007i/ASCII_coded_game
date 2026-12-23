@@ -15,6 +15,7 @@ export const PLACES = {
   farm:   { x: 25,  z: 13,  y: 1.3, flat: 8,  rot: -Math.PI / 2 },
   store:  { x: 28,  z: -29, y: 2.0, flat: 6,  rot: 0 },
   bell:   { x: -24, z: -44, y: 4.2, flat: 5,  rot: 0.7 },
+  arena:  { x: 0,   z: 1,   y: 0.1, flat: 10, rot: 0 }, // last, so no neighbouring hill reaches into it
 };
 
 // An oval pond. The bridge crosses it along x at z = POND.bridgeZ.
@@ -85,6 +86,6 @@ export const emptiness = (x, z) => smooth(62, 142, Math.hypot(x, z));
 
 export function grassDensity(x, z) {
   let d = smooth(1.02, 1.12, pondDistance(x, z)) * clamp(1.05 + n2(x / 11, z / 11, 3) * 1.1) * (1 - road(x, z));
-  for (const p of Object.values(PLACES)) d *= smooth(p.flat - 4, p.flat + 1, Math.hypot(x - p.x, z - p.z));
+  for (const p of Object.values(PLACES)) d *= smooth(p.flat - 1.5, p.flat + 1, Math.hypot(x - p.x, z - p.z));
   return d * (1 - emptiness(x, z)) ** 1.6;
 }

@@ -24,6 +24,13 @@ test('no tree stands on a road or in the pond', () => {
   for (const line of roadLines) for (const [x, z] of line) assert.ok(trees.trunks.every((c) => Math.hypot(c.x - x, c.z - z) > c.r + 0.32), `${x}, ${z}`);
   assert.ok(trees.trunks.every((c) => Math.hypot((c.x - POND.x) / POND.rx, (c.z - POND.z) / POND.rz) > 1));
 });
+test('the arena lies flat, with no ground or grass coming through', () => {
+  const { arena } = PLACES;
+  for (let a = 0; a < 6.28; a += 0.2) for (const r of [0, 4, 8, 8.4]) {
+    const x = arena.x + Math.sin(a) * r, z = arena.z + Math.cos(a) * r;
+    assert.ok(Math.abs(height(x, z) - arena.y) < 0.02 && grassDensity(x, z) === 0, `${x}, ${z}`);
+  }
+});
 test('building geometry is valid', () => {
   for (const b of [shrines, village]) assert.ok(b.geometry.attributes.position.array.every(Number.isFinite));
 });

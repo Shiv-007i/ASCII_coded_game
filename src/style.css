@@ -413,3 +413,57 @@ body {
     animation-name: move-caption-reduced;
   }
 }
+
+.moves-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sign {
+  display: inline-block;
+  margin-right: 5px;
+}
+
+.sign.square { color: #f2a3dd; }
+.sign.triangle { color: #6fe0b4; }
+.sign.cross { color: #9dbbff; }
+.sign.circle { color: #ff7d69; }
+
+.pressed {
+  position: fixed;
+  left: 50%;
+  bottom: 74px;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  font-size: 24px;
+  white-space: nowrap;
+  background: var(--paper);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.pressed.is-showing {
+  opacity: 1;
+}
+
+.phone-code svg {
+  display: block;
+  width: 100%;
+  background: #fff;
+}
+
+.phone-text {
+  margin: 8px 0 0;
+  line-height: 1.4;
+}
+
+.panel {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink) transparent;
+}
+
+.move-keys {
+  font-size: 15px;
+  line-height: 1.3;
+}

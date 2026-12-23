@@ -12,6 +12,7 @@ export const U = {
   uShadow: { value: null }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowPass: { value: 0 },
   uHero: { value: V3() }, uEye: { value: V3() },
   uTrail: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, -999, 0, 0)) },
+  uSpirit: { value: 1 }, // 1 behind the curtain, 0 without it
   uMap: { value: null }, uDepth: { value: null }, uScreen: { value: new THREE.Vector2() },
   uShock: { value: new THREE.Vector4() }, // x, z, radius, strength of a blow against the ground
 };
@@ -85,14 +86,22 @@ bool hides(vec3 P){
   return r < mix(.75, 1.5, hash(floor(gl_FragCoord.xy * .5)));
 }`;
 
-export const surface = new THREE.ShaderMaterial({
-  uniforms: U,
+// pattern: a texture painted onto the colour (see fabric.js). Its gold glows behind the curtain.
+export const makeSurface = (pattern) => new THREE.ShaderMaterial({
+  uniforms: pattern ? { ...U, uPattern: { value: pattern } } : U,
+  defines: pattern ? { PATTERN: 1 } : {},
   vertexColors: true,
   side: THREE.DoubleSide,
   vertexShader: COMMON + /* glsl */ `
     attribute vec3 aMat;
     varying vec3 vCol, vN, vP; varying vec2 vMat;
+    #ifdef PATTERN
+      varying vec2 vUv;
+    #endif
     void main(){
+      #ifdef PATTERN
+        vUv = uv;
+      #endif
       vec4 p = vec4(position, 1.); vec3 n = normal;
       #ifdef USE_INSTANCING
         p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
@@ -108,16 +117,26 @@ export const surface = new THREE.ShaderMaterial({
   fragmentShader: COMMON + LIGHTING + /* glsl */ `
     uniform vec3 uZenith;
     varying vec3 vCol, vN, vP; varying vec2 vMat;
+    #ifdef PATTERN
+      uniform sampler2D uPattern; uniform float uSpirit; varying vec2 vUv;
+    #endif
     void main(){
+      vec3 dye = vCol;
+      #ifdef PATTERN
+        vec4 art = texture2D(uPattern, vUv); dye = mix(vCol, art.rgb, art.a);
+      #endif
       float id = floor(vMat.x + .5);
       bool hero = vMat.x > 9.5 && vMat.x < 11.5, leaf = id == 4.;
       if (!hero && hides(vP)) discard;
       // Normals can cancel out to nothing on thin parts; normalising zero would give NaN.
       vec3 N = normalize(vN + vec3(0., 1e-4, 0.));
       if (!gl_FrontFacing && !leaf) N = -N;
-      vec3 c = shade(vCol, N, vP, leaf ? .5 : .15, leaf ? .9 : hero ? .25 : 0., id == 11. ? .12 : hero ? .5 : id == 7. ? .45 : .1);
+      vec3 c = shade(dye, N, vP, leaf ? .5 : .15, leaf ? .9 : hero ? .25 : 0., id == 11. ? .12 : hero ? .5 : id == 7. ? .45 : .1);
       // The samurai carries his own soft light, so he never sinks into the dark.
-      if (hero) c += vCol * (uRim * .62 + uSky * 1.4) * (.3 + .7 * max(dot(N, normalize(uEye - vP)), 0.)) * (id == 11. ? 1.5 : 1.);
+      if (hero) c += dye * (uRim * .62 + uSky * 1.4) * (.3 + .7 * max(dot(N, normalize(uEye - vP)), 0.)) * (id == 11. ? 1.5 : 1.);
+      #ifdef PATTERN
+        c += art.rgb * art.a * smoothstep(.35, .8, art.r) * uSpirit * .55;
+      #endif
       c += vCol * vMat.y * mix(.5, 2.6, clamp(uLantern, 0., 1.));
       if (id == 12.) { // polished metal: mirrors sky, ground and sun
         vec3 R = reflect(normalize(vP - uEye), N);
@@ -128,6 +147,7 @@ export const surface = new THREE.ShaderMaterial({
       gl_FragColor = vec4(c, id);
     }`,
 });
+export const surface = makeSurface();
 
 // Golden hour: the sun is low but not gone. Warm light from behind, cool blue left in the sky above.
 const c = (hex, k = 1) => { const q = new THREE.Color(hex); return new THREE.Vector3(q.r * k, q.g * k, q.b * k); };

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0c0a09" />
+    <title>KAGE — Controller</title>
+    <link rel="stylesheet" href="./src/play.css" />
+    <script type="module" src="./src/play.js"></script>
+  </head>
+  <body>
+    <main class="pad" aria-label="KAGE game controller">
+      <div
+        id="dpad-zone"
+        class="zone zone-left"
+        role="group"
+        aria-label="Directional pad"
+      >
+        <svg
+          id="dpad"
+          class="dpad"
+          viewBox="0 0 100 100"
+          aria-hidden="true"
+        >
+          <path
+            class="dpad-arm"
+            data-bit="1"
+            d="M37 36 L37 12 Q37 6 43 6 L57 6 Q63 6 63 12 L63 36 L50 47 Z"
+          />
+          <path
+            class="dpad-arm"
+            data-bit="8"
+            d="M64 37 L88 37 Q94 37 94 43 L94 57 Q94 63 88 63 L64 63 L53 50 Z"
+          />
+          <path
+            class="dpad-arm"
+            data-bit="2"
+            d="M63 64 L63 88 Q63 94 57 94 L43 94 Q37 94 37 88 L37 64 L50 53 Z"
+          />
+          <path
+            class="dpad-arm"
+            data-bit="4"
+            d="M36 63 L12 63 Q6 63 6 57 L6 43 Q6 37 12 37 L36 37 L47 50 Z"
+          />
+          <circle class="dpad-core" cx="50" cy="50" r="8" />
+          <path class="dpad-notch" d="M45 19 L50 13 L55 19" />
+          <path class="dpad-notch" d="M81 45 L87 50 L81 55" />
+          <path class="dpad-notch" d="M45 81 L50 87 L55 81" />
+          <path class="dpad-notch" d="M19 45 L13 50 L19 55" />
+        </svg>
+      </div>
+
+      <div
+        id="buttons-zone"
+        class="zone zone-right"
+        role="group"
+        aria-label="Action buttons"
+      >
+        <div class="diamond">
+          <div
+            class="btn btn-triangle"
+            data-bit="32"
+            role="button"
+            aria-label="Triangle"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+              <polygon points="50,23 77,70 23,70" />
+            </svg>
+          </div>
+          <div
+            class="btn btn-circle"
+            data-bit="128"
+            role="button"
+            aria-label="Circle"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+              <circle cx="50" cy="50" r="25" />
+            </svg>
+          </div>
+          <div
+            class="btn btn-cross"
+            data-bit="64"
+            role="button"
+            aria-label="Cross"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+              <path d="M30 30 L70 70 M70 30 L30 70" />
+            </svg>
+          </div>
+          <div
+            class="btn btn-square"
+            data-bit="16"
+            role="button"
+            aria-label="Square"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+              <rect x="27" y="27" width="46" height="46" rx="4" />
+            </svg>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <header class="middle" aria-label="Controller status">
+      <div class="brand">
+        <span class="brand-kanji" aria-hidden="true">影</span>
+        <span class="brand-title">KAGE</span>
+      </div>
+      <p id="status" class="status" aria-live="polite">Tap to begin</p>
+      <div id="tell" class="tell" aria-live="polite">
+        <span id="tell-kanji" class="tell-kanji"></span>
+        <span id="tell-name" class="tell-name"></span>
+      </div>
+    </header>
+
+    <button id="start" class="start-btn" type="button">
+      <span class="start-kanji" aria-hidden="true">影</span>
+      <span class="start-title">KAGE</span>
+      <span class="start-label">Tap to begin</span>
+    </button>
+
+    <div class="portrait-lock" role="status" aria-live="polite">
+      <span class="portrait-kanji" aria-hidden="true">影</span>
+      <p class="portrait-text">Turn your phone sideways</p>
+    </div>
+  </body>
+</html>

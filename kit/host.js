@@ -1,0 +1,82 @@
+// The game's side of the phone kit. Games only hear: joined, left, and the current input of a seat.
+export const BUTTON = { A: 1, B: 2, C: 4, D: 8, E: 16 }; // right thumb, left thumb, then small ones
+
+const SILENT_MS = 250; // no news for this long means let go of everything
+
+export class PhoneHost extends EventTarget {
+  constructor({ players = 1 } = {}) {
+    super();
+    this.players = players;
+    this.seats = new Map();
+    this.connected = false;
+    this.#open();
+    setInterval(() => this.#ping(), 500);
+  }
+
+  #open() {
+    const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onopen = () => { this.connected = true; this.#send({ t: 'host', players: this.players }); };
+    ws.onmessage = (e) => this.#read(JSON.parse(e.data));
+    ws.onclose = (e) => {
+      this.connected = false;
+      for (const seat of [...this.seats.keys()]) this.#leave(seat);
+      if (e.code === 4002) this.#emit('replaced');
+      else setTimeout(() => this.#open(), 800);
+    };
+  }
+
+  #send(msg) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(msg)); }
+  #emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
+  #leave(seat) { if (this.seats.delete(seat)) this.#emit('leave', { seat }); }
+
+  #read(msg) {
+    if (msg.t === 'join') {
+      this.seats.set(msg.seat, { n: -1, x: 0, buttons: 0, shakes: null, at: -1e9, rtts: [], sent: new Map(), rate: 0, count: 0 });
+      this.#emit('join', { seat: msg.seat, back: msg.back });
+    } else if (msg.t === 'gone') this.#leave(msg.seat);
+    const s = this.seats.get(msg.seat);
+    if (!s) return;
+    if (msg.t === 'in' && msg.n > s.n) {
+      const shaken = s.shakes !== null && msg.k > s.shakes;
+      Object.assign(s, { n: msg.n, x: Math.max(-1, Math.min(1, +msg.x || 0)), buttons: msg.b | 0, shakes: msg.k | 0, at: performance.now() });
+      s.count++;
+      if (shaken) this.#emit('shake', { seat: msg.seat });
+    } else if (msg.t === 'pong' && s.sent.has(msg.id)) {
+      s.rtts.push(performance.now() - s.sent.get(msg.id));
+      s.sent.delete(msg.id);
+      if (s.rtts.length > 40) s.rtts.shift();
+    }
+  }
+
+  // Each seat is timed on its own, so one slow phone cannot hide behind a fast one.
+  #ping() {
+    const now = performance.now();
+    for (const [seat, s] of this.seats) {
+      s.rate = s.count * 2;
+      s.count = 0;
+      const id = Math.random().toString(36).slice(2, 8);
+      s.sent.set(id, now);
+      if (s.sent.size > 10) s.sent.delete(s.sent.keys().next().value);
+      this.#send({ t: 'ping', to: seat, id });
+    }
+  }
+
+  /** { x: -1..1, buttons } for a seat, or null. Buttons release by themselves when the phone goes quiet. */
+  input(seat) {
+    const s = this.seats.get(seat);
+    if (!s) return null;
+    const live = performance.now() - s.at < SILENT_MS;
+    return { x: live ? s.x : 0, buttons: live ? s.buttons : 0, live };
+  }
+
+  stats(seat) {
+    const s = this.seats.get(seat);
+    if (!s) return null;
+    const sorted = [...s.rtts].sort((a, b) => a - b);
+    return { rate: s.rate, rtt: sorted[sorted.length >> 1] ?? null, worst: sorted.at(-1) ?? null };
+  }
+
+  buzz(seat, pattern) { this.#send({ t: 'buzz', to: seat, p: pattern }); }
+  /** Anything the phone page wants to show. The kit passes it along unread. */
+  tell(seat, data) { this.#send({ t: 'tell', to: seat, data }); }
+}
