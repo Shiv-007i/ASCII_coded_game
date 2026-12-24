@@ -198,9 +198,9 @@ export function createImpostors(geometries, max = 2400) {
           float lum = dot(dye, vec3(.2126, .7152, .0722));
           dye = mix(dye, vTint.rgb * lum * 2.4, vTint.a);
         }
-        dye = mix(dye, vec3(.74, .79, .92), uWinter * smoothstep(.3, .75, N.y + (vnoise(vP.xz * 3.) - .5) * .5));
+        dye = mix(dye, vec3(.74, .79, .92), uWinter * (leaf ? .45 : .15) * smoothstep(.3, .75, N.y + (vnoise(vP.xz * 3.) - .5) * .5));
         vec3 c = shade(dye, N, vP, leaf ? .5 : .15, leaf ? .9 : 0., .1);
-        if (leaf) c += dye * vTint.a * dot(vTint.rgb, vec3(.3, .59, .11)) * .3 * mix(.5, 2.6, clamp(uLantern, 0., 1.)); // as in surface.js
+        if (leaf) c += dye * vTint.a * dot(vTint.rgb, vec3(.3, .59, .11)) * .1 * mix(.5, 2.6, clamp(uLantern, 0., 1.)); // as in surface.js
         c = atmosphere(c, vP);
         gl_FragColor = vec4(c, leaf ? ${ID.LEAF}. : ${ID.TRUNK}.);
       }`,

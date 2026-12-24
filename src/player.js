@@ -236,7 +236,7 @@ export class Player {
     const pace_ = !stalk ? 0 : s.guarding ? STALK : this.#dash ? 5 : z < 0 ? 2.7 : 3.3, size = Math.hypot(x, z) || 1; s.drift.set(pace_ * x / size, 0, pace_ * z / size);
     const steps = Math.max(1, Math.ceil(dt * Math.max(s.sword.move === 'comet' ? 24 : 0, s.speed + Math.abs(s.lunge) + Math.abs(s.slide), Math.abs(this.#vy)) / 0.12)), h = dt / steps, body = this.#body;
     for (let i = 0; i < steps; i++) {
-      const go = (s.speed + s.lunge) * h, side = s.slide * h, sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
+      const [bx, by, bz] = [pos.x, pos.y, pos.z], go = (s.speed + s.lunge) * h, side = s.slide * h, sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
       pos.x += sn * go + cs * side; pos.z += cs * go - sn * side;
       if (stalk) { const a = this.yaw + Math.atan2(x, z); pos.x += Math.sin(a) * pace_ * h; pos.z += Math.cos(a) * pace_ * h; }
       if (s.sword.move === 'comet' && !this.#grounded) this.#vy = s.sword.t < 0.2 ? 1.2 : -24;
@@ -264,6 +264,8 @@ export class Player {
         pos.y = floor; this.#grounded = true;
         const force = clamp((-this.#vy - 2) / 9); s.land(force); this.#kick = force; this.#vy = 0;
       }
+      // The ground rises and something hangs low: he stays down, and where even that is too tight he does not go on. The way back is always free.
+      if (this.#grounded && pos.y > by && !this.#fits(pos.x, pos.y, pos.z)) { if (floor - by < 0.12 && this.#fits(pos.x, by, pos.z)) pos.y = by; else if (this.#fits(bx, by, bz)) pos.set(bx, by, bz); this.#safe.copy(pos); }
       s.floor = floor;
     }
     const far = Math.hypot(pos.x, pos.z);

@@ -103,12 +103,26 @@ curtain.overlay.add(duel.group);
 const PAGE = /^\/(story|multiplayer|demo)$/.exec(location.pathname)?.[1];
 function leave() { location.href = '/'; }
 addEventListener('popstate', () => location.reload()); // the browser's own back button
+let choosing = false, held = 0;
+// Keyboard or phone? With a phone the game begins only when it has joined.
+async function controls() {
+  document.body.classList.add('intro-on'); player.frozen = true; const links = await phone; if (!links) return; // without our server there are no phones
+  choosing = true;
+  while (await new Promise((pick) => screens.control({ onPick: pick, onBack: leave })) === 'phone' && !input.phone.seats.size) {
+    let on; const joined = await new Promise((done) => {
+      const { qr, link, room } = links[0], ready = screens.connect({ qr, link, online: !!room, onBack: () => done(false) });
+      input.addEventListener('phone', on = ({ detail }) => { if (detail.on) { sound?.on('pick'); ready(); setTimeout(() => done(true), 1200); } });
+    });
+    input.removeEventListener('phone', on); if (joined) break;
+  }
+  choosing = false; screens.hide();
+}
 async function enter(what) {
+  if (what !== 'multiplayer') await controls(); // the duel has a lobby of its own
   if (what === 'story') { document.body.classList.add('intro-on'); const { Story } = await import('./story/story.js'); story = new Story({ scene, camera, curtain, fx, input, player, samurai, rival, solid, grass, lamps, sound: () => sound, leave }); story.play(); }
   else if (what === 'multiplayer') { document.body.classList.add('intro-on'); duel.open(await phone); }
   else { player.frozen = false; document.body.classList.remove('intro-on'); ui.hint(true); }
 }
-let choosing = false, held = 0;
 function menu() {
   choosing = true; player.frozen = true; document.body.classList.add('intro-on'); // the panels belong to the demo
   screens.menu((what) => {

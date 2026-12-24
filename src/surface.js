@@ -155,7 +155,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
       #endif
       vCol = paint * (1. + g * .25); vN = mat3(modelMatrix) * n; vN /= max(length(vN), 1e-4); vP = w.xyz; vMat = aMat;
       #ifdef USE_INSTANCING_COLOR
-        if (aMat.x == 4.) vMat.y = max(vMat.y, dot(instanceColor, vec3(.3, .59, .11)) * .3); // pale trees keep the last light
+        if (aMat.x == 4.) vMat.y = max(vMat.y, dot(instanceColor, vec3(.3, .59, .11)) * .1); // pale leaves keep a little of the last light
       #endif
       gl_Position = projectionMatrix * viewMatrix * w;
     }`,
@@ -181,7 +181,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
       if (!hero && hides(vP)) discard;
       if (uTruth > .5 && (id == 7. || (id == 9. && vMat.y > .05))) discard;
       float gone = 1.; if (uFade > 0.) { gone = vnoise(vP.xz * 11. + vP.y * 5.) * .55 + vnoise(vP.xy * 23. + vP.z * 19.) * .45 - uFade * 1.15 + .08; if (gone < 0.) discard; } // somebody leaves: he comes apart into light
-      if (!hero && id != 9.) dye = mix(dye, vec3(.74, .79, .92), uWinter * smoothstep(.3, .75, normalize(vN).y * (gl_FrontFacing ? 1. : -1.) + (vnoise(vP.xz * 3.) - .5) * .5));
+      if (!hero && id != 9.) dye = mix(dye, vec3(.74, .79, .92), uWinter * (id == 5. ? .15 : leaf ? .45 : 1.) * smoothstep(.3, .75, normalize(vN).y * (gl_FrontFacing ? 1. : -1.) + (vnoise(vP.xz * 3.) - .5) * .5));
       // The second, sharp drawing of a character: whatever the world hides stays hidden.
       if (uCrisp > .5) { float z = textureLod(uDepth, gl_FragCoord.xy / uScreen, 0.).r; if (.1 * 900. / (900. - gl_FragCoord.z * 899.9) > .1 * 900. / (900. - z * 899.9) + .3) discard; }
       #ifdef SOLID

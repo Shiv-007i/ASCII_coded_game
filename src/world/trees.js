@@ -249,7 +249,7 @@ function trunkColor(hex, baseHex = '#241b15', variation = 0.14) {
     const streak = 0.5 + 0.5 * Math.cos(x * 9.0 - z * 11.0 + y * 0.9);
     const hShade = lerp(0.70, 1.12, smooth(0.0, 4.5, y));
     const col = base.clone().lerp(darkBase, smooth(0.95, 0.0, y) * 0.5);
-    const k = hShade * (1 - variation + variation * 1.6 * (grain * 0.65 + streak * 0.35));
+    const k = 2.7 * hShade * (1 - variation + variation * 1.6 * (grain * 0.65 + streak * 0.35));
     return col.multiplyScalar(k);
   };
 }
@@ -588,13 +588,13 @@ export function createTrees() {
     colliders.push({ x, z, r: 0.45 });
   };
 
-  const hue = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }, WHITE = hue('#ece6f4'), LILAC = hue('#b7a2dc'), GOLD = hue('#f2b52c'), CRIMSON = hue('#c22a33'), ASH = hue('#9c9fb0'), JADE = hue('#8fc9bd');
+  const hue = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }, WHITE = hue('#e9e6e2'), YELLOW = hue('#f0b424'), PINK = hue('#ee86a8'); // only leaves are dyed: white, yellow, and pink like sakura
   // Sakura first, so everything else makes room: a ring around the arena, some along the southern road, the pond and the shrines.
   const sakura = [], bloom = (x, z) => {
     if (roadDistance(x, z) < 3.3 || pondDistance(x, z) < 1.25 || Math.hypot(x - START.x, z - START.z) < 6) return;
     if (Object.values(PLACES).some((p) => Math.hypot(x - p.x, z - p.z) < p.flat + 1.5) || placed.some((q) => Math.hypot(x - q.x, z - q.z) < 4.6)) return;
     const scale = 0.95 + rand() * 0.35;
-    const n = sakura.length, tint = z < 18 ? null : n % 4 === 1 ? WHITE : n % 7 === 3 ? GOLD : null; // the street: pink, with a white or a golden one between
+    const n = sakura.length, tint = z < 18 ? null : n % 4 === 1 ? WHITE : n % 7 === 3 ? YELLOW : null; // the street: pink, with a white or a yellow one between
     addTree(6 + (n % 2), x, z, rand() * Math.PI * 2, scale, tint); sakura.push({ x, y: height(x, z), z, scale, tint });
   };
   const { arena } = PLACES;
@@ -677,14 +677,14 @@ export function createTrees() {
   }
 
   // ---- the ghost forest ----
-  // Colours come in groves, as if somebody had walked through with a brush: white, pale violet, gold, crimson, ash.
-  const grove = (x, z) => { const n = n2(x / 27, z / 27, 21) + n2(x / 9, z / 9, 23) * 0.22, m = n2(x / 40, z / 40, 25); return n < -0.3 ? WHITE : n < -0.14 ? LILAC : n < 0.04 ? (m > 0 ? GOLD : null) : n < 0.2 ? (m > 0.05 ? WHITE : CRIMSON) : n < 0.34 ? GOLD : m > 0 ? JADE : ASH; };
+  // Colours come in groves: white, yellow and pink leaves on ordinary brown trees.
+  const grove = (x, z) => { const n = n2(x / 27, z / 27, 21) + n2(x / 9, z / 9, 23) * 0.22; return n < -0.2 ? WHITE : n < 0.02 ? PINK : n < 0.12 ? null : n < 0.3 ? YELLOW : n < 0.38 ? null : PINK; }; // null: pines and cedars, green as they are
   // Single ones with a place of their own.
-  for (const [kind, x, z, scale, tint] of [[9, -13.6, 20.6, 1.1, WHITE], [9, -33.5, 3.2, 1.15, WHITE], [9, -34.5, 16.5, 1, LILAC], [8, 26.5, 52.5, 0.95, GOLD], [8, -21.5, -26.5, 1.05, WHITE], [8, 19.5, -38.5, 0.95, GOLD], [8, -16.5, 71, 0.8, WHITE], [8, 19.5, 77.5, 0.85, CRIMSON], [10, -19.6, 50.6, 1, ASH], [10, -27, 43.6, 1.1, ASH], [10, 34.5, 63, 1, ASH], [10, 27.6, 57.6, 0.9, ASH], [10, -10.5, 93, 1.1, ASH], [10, 11.5, 97, 1.2, ASH], [10, -13, 116, 1.1, ASH], [9, 12.6, 88, 1.05, WHITE], [9, -11.8, 86.5, 1, LILAC], [8, 41, 31, 0.9, GOLD], [9, 50.5, -8.5, 1.1, WHITE], [9, -51, -27, 1.1, WHITE]]) if (roadDistance(x, z) > 2.6 && !placed.some((q) => Math.hypot(q.x - x, q.z - z) < 2.6)) { addTree(kind, x, z, rand() * 6.28, scale, tint); if (kind !== 10) sakura.push({ x, y: height(x, z), z, scale: scale * (kind === 8 ? 1.5 : 1.1), tint }); }
+  for (const [kind, x, z, scale, tint] of [[9, -13.6, 20.6, 1.1, WHITE], [9, -33.5, 3.2, 1.15, WHITE], [9, -34.5, 16.5, 1, PINK], [8, 26.5, 52.5, 0.95, YELLOW], [8, -21.5, -26.5, 1.05, WHITE], [8, 19.5, -38.5, 0.95, YELLOW], [8, -16.5, 71, 0.8, WHITE], [8, 19.5, 77.5, 0.85, PINK], [10, -19.6, 50.6, 1, WHITE], [10, -27, 43.6, 1.1, WHITE], [10, 34.5, 63, 1, WHITE], [10, 27.6, 57.6, 0.9, WHITE], [10, -10.5, 93, 1.1, WHITE], [10, 11.5, 97, 1.2, WHITE], [10, -13, 116, 1.1, WHITE], [9, 12.6, 88, 1.05, WHITE], [9, -11.8, 86.5, 1, PINK], [8, 41, 31, 0.9, YELLOW], [9, 50.5, -8.5, 1.1, WHITE], [9, -51, -27, 1.1, WHITE]]) if (roadDistance(x, z) > 2.6 && !placed.some((q) => Math.hypot(q.x - x, q.z - z) < 2.6)) { addTree(kind, x, z, rand() * 6.28, scale, tint); if (kind !== 10) sakura.push({ x, y: height(x, z), z, scale: scale * (kind === 8 ? 1.5 : 1.1), tint }); }
   const spread = (count, tries, from, to, gap) => { for (let n = 0; tries-- && n < count; ) {
     const a = rand() * Math.PI * 2, far = lerp(from, to, Math.sqrt(rand())), x = Math.cos(a) * far, z = Math.sin(a) * far; if (rand() > smooth(-0.4, 0.15, n2(x / 15, z / 15, 31)) || !isValidTreePos(x, z, placed, gap)) continue;
-    const tint = grove(x, z), r = rand(), kind = !tint ? [0, 1, 4, 5][Math.floor(r * 4)] : tint === ASH ? (r < 0.6 ? 10 : 4 + Math.floor(rand() * 2)) : r < 0.3 ? 2 + Math.floor(rand() * 2) : r < 0.62 ? 6 + Math.floor(rand() * 2) : r < 0.78 ? 9 : r < 0.88 ? 8 : 4 + Math.floor(rand() * 2);
-    addTree(kind, x, z, rand() * 6.28, 0.8 + rand() * 0.5, tint); n++; } };
+    const tint = grove(x, z), r = rand(), kind = !tint || r > 0.86 ? [0, 1, 4, 5][Math.floor(rand() * 4)] : r < 0.24 ? 2 + Math.floor(rand() * 2) : r < 0.6 ? 6 + Math.floor(rand() * 2) : r < 0.74 ? 9 : r < 0.82 ? 8 : 10, dye = [0, 1, 4, 5].includes(kind) ? null : tint;
+    addTree(kind, x, z, rand() * 6.28, 0.8 + rand() * 0.5, dye); n++; } };
   spread(150, 5000, 24, 64, 4.1); spread(620, 9000, 58, 138, 3.7);
 
   const dummy = new THREE.Object3D();

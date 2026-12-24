@@ -352,3 +352,14 @@
 @media (prefers-reduced-motion: reduce) {
   .duel-herald { animation: none; }
 }
+
+/* Before the story and the demo: keyboard or phone, and the code for the phone */
+.duel-control { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 24px; background: rgba(4, 3, 8, 0.42); overflow: auto; pointer-events: auto; }
+.duel-control .duel-choices { max-width: 640px; }
+.duel-question { margin: 0; font-size: clamp(20px, 2.4vw, 28px); font-weight: 600; letter-spacing: 0.06em; }
+.duel-connect { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 26px; align-items: center; width: min(640px, 92vw); padding: 24px; text-align: left; transition: border-color 300ms ease, box-shadow 300ms ease; }
+.duel-connect .duel-qr { width: min(220px, 34vh); grid-row: 1 / span 3; }
+@media (max-width: 620px) { .duel-connect { grid-template-columns: 1fr; justify-items: center; } }
+.duel-steps { margin: 0; padding-left: 22px; text-align: left; line-height: 1.7; }
+.duel-connect-status { margin: 0; width: 100%; padding-top: 12px; border-top: 1px solid var(--line); letter-spacing: 0.06em; }
+.duel-connect.is-ready { border-color: var(--focus); box-shadow: 0 0 28px color-mix(in srgb, var(--focus) 40%, transparent); }
