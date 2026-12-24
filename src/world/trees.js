@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit, ID, rng, clamp, lerp, smooth } from '../kit.js';
 import { surface } from '../surface.js';
+import { createImpostors } from './impostor.js';
 import { height, inStreet, pondDistance, roadDistance, n2, PLACES, START } from './terrain.js';
 
 function makeTaperedTube(points, rStart, rEnd, tubSeg = 6, radSeg = 5, flare = 0, seedPhase = 0) {
@@ -479,7 +480,11 @@ function createTreeGeometries() {
     { x: -0.8, y: 4.2, z: -0.9, rx: 1.55, ry: 0.82, rz: 1.45, cards: 280, branch: false },
     { x: 0.7, y: 4.5, z: 0.2, rx: 1.5, ry: 0.82, rz: 1.4, cards: 280, branch: false },
   ]);
-  return [pine1, pine2, maple1, maple2, cedar1, cedar2, sakura1, sakura2];
+  // Three for the ghosts: an old giant, a weeping cherry, and one that died and still holds a few leaves.
+  const giant = buildMapleVariant(909, 9.6, blossom, [[-3.4, 5.2, 1.2, 2.3], [3.3, 5.6, 0.9, 2.4], [-1.4, 5.9, -3.1, 2.2], [2.2, 6.3, -2.6, 2.2], [0.3, 6.1, 3.1, 2.3], [-2.0, 7.6, -0.3, 2.3], [1.8, 7.9, 0.5, 2.3], [0, 8.8, -0.2, 2.1]].map(([x, y, z, r], i) => ({ x, y, z, rx: r, ry: 1.15, rz: r * 0.92, cards: 250, branch: i < 5 })));
+  const weeping = buildMapleVariant(1010, 6.6, blossom, [[-1.9, 3.7, 0.6], [1.9, 3.9, 0.4], [-0.6, 4.1, -1.9], [0.5, 4.0, 1.9], [0, 5.4, 0]].map(([x, y, z], i) => ({ x, y, z, rx: 1.35, ry: 1.75, rz: 1.3, cards: 330, branch: i < 4 })));
+  const dead = buildMapleVariant(1111, 6.4, blossom, [[-2.1, 4.0, 0.8], [2.2, 4.4, 0.3], [-0.8, 4.7, -2.0], [0.9, 5.0, 1.8], [-1.0, 5.8, 0.2], [0.8, 6.2, -0.5]].map(([x, y, z], i) => ({ x, y, z, rx: 0.8, ry: 0.5, rz: 0.8, cards: 7, branch: i < 4 })));
+  return [pine1, pine2, maple1, maple2, cedar1, cedar2, sakura1, sakura2, giant, weeping, dead];
 }
 
 function createRockGeometry() {
@@ -576,19 +581,21 @@ export function createTrees() {
   const placements = treeGeos.map(() => []);
   const placed = [];
 
-  const addTree = (variant, x, z, rotY, scale) => {
+  const addTree = (variant, x, z, rotY, scale, tint = null) => {
     const y = height(x, z) - 0.15;
-    placements[variant].push({ x, y, z, rotY, scale });
+    placements[variant].push({ x, y, z, rotY, scale, tint });
     placed.push({ x, z });
     colliders.push({ x, z, r: 0.45 });
   };
 
+  const hue = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }, WHITE = hue('#ece6f4'), LILAC = hue('#b7a2dc'), GOLD = hue('#f2b52c'), CRIMSON = hue('#c22a33'), ASH = hue('#9c9fb0'), JADE = hue('#8fc9bd');
   // Sakura first, so everything else makes room: a ring around the arena, some along the southern road, the pond and the shrines.
   const sakura = [], bloom = (x, z) => {
     if (roadDistance(x, z) < 3.3 || pondDistance(x, z) < 1.25 || Math.hypot(x - START.x, z - START.z) < 6) return;
     if (Object.values(PLACES).some((p) => Math.hypot(x - p.x, z - p.z) < p.flat + 1.5) || placed.some((q) => Math.hypot(x - q.x, z - q.z) < 4.6)) return;
     const scale = 0.95 + rand() * 0.35;
-    addTree(6 + (sakura.length % 2), x, z, rand() * Math.PI * 2, scale); sakura.push({ x, y: height(x, z), z, scale });
+    const n = sakura.length, tint = z < 18 ? null : n % 4 === 1 ? WHITE : n % 7 === 3 ? GOLD : null; // the street: pink, with a white or a golden one between
+    addTree(6 + (n % 2), x, z, rand() * Math.PI * 2, scale, tint); sakura.push({ x, y: height(x, z), z, scale, tint });
   };
   const { arena } = PLACES;
   for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2 + 0.1; if (Math.abs(Math.sin(a)) > 0.42) { const far = arena.flat + 3 + rand() * 3; bloom(arena.x + Math.sin(a) * far, arena.z + Math.cos(a) * far); } }
@@ -669,8 +676,19 @@ export function createTrees() {
     lonelyCount++;
   }
 
+  // ---- the ghost forest ----
+  // Colours come in groves, as if somebody had walked through with a brush: white, pale violet, gold, crimson, ash.
+  const grove = (x, z) => { const n = n2(x / 27, z / 27, 21) + n2(x / 9, z / 9, 23) * 0.22, m = n2(x / 40, z / 40, 25); return n < -0.3 ? WHITE : n < -0.14 ? LILAC : n < 0.04 ? (m > 0 ? GOLD : null) : n < 0.2 ? (m > 0.05 ? WHITE : CRIMSON) : n < 0.34 ? GOLD : m > 0 ? JADE : ASH; };
+  // Single ones with a place of their own.
+  for (const [kind, x, z, scale, tint] of [[9, -13.6, 20.6, 1.1, WHITE], [9, -33.5, 3.2, 1.15, WHITE], [9, -34.5, 16.5, 1, LILAC], [8, 26.5, 52.5, 0.95, GOLD], [8, -21.5, -26.5, 1.05, WHITE], [8, 19.5, -38.5, 0.95, GOLD], [8, -16.5, 71, 0.8, WHITE], [8, 19.5, 77.5, 0.85, CRIMSON], [10, -19.6, 50.6, 1, ASH], [10, -27, 43.6, 1.1, ASH], [10, 34.5, 63, 1, ASH], [10, 27.6, 57.6, 0.9, ASH], [10, -10.5, 93, 1.1, ASH], [10, 11.5, 97, 1.2, ASH], [10, -13, 116, 1.1, ASH], [9, 12.6, 88, 1.05, WHITE], [9, -11.8, 86.5, 1, LILAC], [8, 41, 31, 0.9, GOLD], [9, 50.5, -8.5, 1.1, WHITE], [9, -51, -27, 1.1, WHITE]]) if (roadDistance(x, z) > 2.6 && !placed.some((q) => Math.hypot(q.x - x, q.z - z) < 2.6)) { addTree(kind, x, z, rand() * 6.28, scale, tint); if (kind !== 10) sakura.push({ x, y: height(x, z), z, scale: scale * (kind === 8 ? 1.5 : 1.1), tint }); }
+  const spread = (count, tries, from, to, gap) => { for (let n = 0; tries-- && n < count; ) {
+    const a = rand() * Math.PI * 2, far = lerp(from, to, Math.sqrt(rand())), x = Math.cos(a) * far, z = Math.sin(a) * far; if (rand() > smooth(-0.4, 0.15, n2(x / 15, z / 15, 31)) || !isValidTreePos(x, z, placed, gap)) continue;
+    const tint = grove(x, z), r = rand(), kind = !tint ? [0, 1, 4, 5][Math.floor(r * 4)] : tint === ASH ? (r < 0.6 ? 10 : 4 + Math.floor(rand() * 2)) : r < 0.3 ? 2 + Math.floor(rand() * 2) : r < 0.62 ? 6 + Math.floor(rand() * 2) : r < 0.78 ? 9 : r < 0.88 ? 8 : 4 + Math.floor(rand() * 2);
+    addTree(kind, x, z, rand() * 6.28, 0.8 + rand() * 0.5, tint); n++; } };
+  spread(150, 5000, 24, 64, 4.1); spread(620, 9000, 58, 138, 3.7);
+
   const dummy = new THREE.Object3D();
-  const stands = [];
+  const stands = [], pictures = createImpostors(treeGeos, 1600);
   for (let v = 0; v < treeGeos.length; v++) {
     const list = placements[v];
     if (!list.length) continue;
@@ -681,12 +699,13 @@ export function createTrees() {
     const make = (geo, layer) => {
       const mesh = new THREE.InstancedMesh(geo, surface, list.length);
       mesh.frustumCulled = false; mesh.layers.set(layer); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (layer === 0) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3).setUsage(THREE.DynamicDrawUsage);
       group.add(mesh);
       return mesh;
     };
     const simple = simplify(treeGeos[v]);
     treeGeos[v].computeBoundingSphere();
-    stands.push({ trees, radius: treeGeos[v].boundingSphere.radius, middle: treeGeos[v].boundingSphere.center.y, near: make(treeGeos[v], 0), far: make(simple, 0), shade: make(simple, 1) });
+    stands.push({ kind: v, trees, radius: treeGeos[v].boundingSphere.radius, middle: treeGeos[v].boundingSphere.center.y, near: make(treeGeos[v], 0), far: make(simple, 0), shade: make(simple, 1) });
   }
 
   // About 40 rocks in one InstancedMesh, some lonely ones out to 130
@@ -744,19 +763,28 @@ export function createTrees() {
   // Trunks are round posts; rocks are real shapes the player can stand on.
   const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), ball = new THREE.Sphere();
   // Each frame: full trees close by, simple ones further off, nothing outside the view, shadows only around the player.
+  // Sorting 900 trees and sending them to the card costs time, so it happens only when the view has really changed; each tree gets a margin for that.
+  const from = new THREE.Vector3(Infinity, 0, 0), turned = new THREE.Quaternion(), last = { x: Infinity, z: 0, zoom: 0, wide: 0 };
   function update(camera, hero) {
+    const e = camera.projectionMatrix.elements;
+    if (from.distanceTo(camera.position) < 0.7 && turned.angleTo(camera.quaternion) < 0.03 && Math.hypot(hero.x - last.x, hero.z - last.z) < 2 && Math.abs(e[0] / last.wide - 1) < 0.02 && Math.abs(e[5] / last.zoom - 1) < 0.02) return;
+    from.copy(camera.position); turned.copy(camera.quaternion); last.x = hero.x; last.z = hero.z; last.wide = e[0]; last.zoom = e[5];
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const { trees, radius, middle, near, far, shade } of stands) {
+    const eye = camera.position, NEAR = 21 * reach, FAR = 40 * reach; pictures.begin(); // beyond FAR a tree is a picture of itself: two triangles
+    for (const { kind, trees, radius, middle, near, far, shade } of stands) {
       near.count = far.count = shade.count = 0;
       for (const p of trees) {
-        ball.center.set(p.x, p.y + middle * p.scale, p.z); ball.radius = radius * p.scale + 1.5;
-        if (Math.hypot(p.x - hero.x, p.z - hero.z) < 64) shade.setMatrixAt(shade.count++, p.matrix);
+        const away = Math.hypot(p.x - eye.x, p.z - eye.z); ball.center.set(p.x, p.y + middle * p.scale, p.z); ball.radius = radius * p.scale + 1.5 + away * 0.05;
+        if (Math.hypot(p.x - hero.x, p.z - hero.z) < 54) shade.setMatrixAt(shade.count++, p.matrix);
         if (!frustum.intersectsSphere(ball)) continue;
-        const mesh = Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 24 ? near : far;
-        mesh.setMatrixAt(mesh.count++, p.matrix);
+        if (away > FAR) { pictures.push(kind, p, p.tint); continue; }
+        const mesh = away < NEAR ? near : far, n = mesh.count++; mesh.setMatrixAt(n, p.matrix); if (p.tint) mesh.instanceColor.set(p.tint, n * 3); else mesh.instanceColor.array.fill(0, n * 3, n * 3 + 3);
       }
-      for (const mesh of [near, far, shade]) { mesh.instanceMatrix.needsUpdate = true; mesh.visible = mesh.count > 0; }
+      for (const mesh of [near, far, shade]) { for (const a of [mesh.instanceMatrix, mesh.instanceColor]) if (a && mesh.count) { a.clearUpdateRanges(); a.addUpdateRange(0, mesh.count * a.itemSize); a.needsUpdate = true; } mesh.visible = mesh.count > 0; }
     }
+    pictures.end();
   }
-  return { group, update, sakura, trunks: colliders, solid: mergeGeometries(rocks) };
+  group.add(pictures.mesh); let reach = 1;
+  // reach: how far real trees go before pictures take over. bake: takes the pictures, once.
+  return { group, update, setQuality: (q) => { reach = lerp(0.6, 1, clamp(q)); from.x = Infinity; }, bake: (renderer) => pictures.bake(renderer), sakura, trunks: colliders, solid: mergeGeometries(rocks) };
 }

@@ -14,7 +14,9 @@ const PARTS = [1, 2, 3, 4, 5], read = (n) => fs.readFileSync(new URL(`../src/sto
 
 test('every villager has a body whose bones stay in one piece, walking, working and kneeling', () => {
   for (const name of Object.keys(FOLK).filter((n) => FOLK[n].kind)) {
-    const f = new Folk(name, 0, 60, 0); f.walk([[2, 64], [0, 66]], 2); let steps = 0;
+    const f = new Folk(name, 0, 60, 0), w = f.mesh.geometry.attributes.skinWeight;
+    for (let i = 0; i < w.count; i++) assert.ok(Math.abs(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i) - 1) < 1e-4, `${name}: point ${i} is not fully held by its bones`);
+    f.walk([[2, 64], [0, 66]], 2); let steps = 0;
     while (f.walking && steps++ < 900) f.update(1 / 60, steps / 60, () => 1, null);
     assert.ok(!f.walking && Math.hypot(f.position.x, f.position.z - 66) < 0.4, `${name} arrives`);
     for (const pose of ['stand', 'sit', 'write', 'hammer', 'sweep', 'pour', 'guard', 'sad', 'cheer']) {

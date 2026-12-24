@@ -23,6 +23,7 @@ import { createGround } from './world/ground.js';
 import { renderShadow } from './world/shadow.js';
 import { createPond } from './world/pond.js';
 import { createShrines } from './world/shrines.js';
+import { createGhosts } from './world/ghosts.js';
 import { createGrove } from './world/grove.js';
 import { createScenery } from './world/scenery.js';
 import { createStreet } from './world/street.js';
@@ -62,23 +63,25 @@ const samurai = new Samurai(START.x, START.z);
 await loading(0.17, 'Waking the second blade');
 const rival = new Samurai(START.x + 3, START.z, LOOKS[1]); rival.group.visible = false;
 await loading(0.25, 'Raising the shrines');
-const arena = createArena(), shrines = createShrines(), village = createVillage(), pond = createPond(), street = createStreet(), scenery = createScenery();
+const arena = createArena(), shrines = createShrines(), village = createVillage(), pond = createPond(), street = createStreet(), scenery = createScenery(), ghosts = createGhosts();
 // Bamboo behind the houses, on both sides of the street: where the land ends, one can see why.
 const groves = [[[-17, 86], [-17.5, 58], [-17, 33], [-12, 24]], [[27, 30], [28, 50], [20, 62], [18, 86]]].map(createGrove);
 await loading(0.45, 'Waiting for the cherry trees');
 const trees = createTrees();
 await loading(0.65, 'Sowing the grass');
 const grass = createGrass();
-scene.add(createSky(), createGround(), grass.group, trees.group, pond.group, samurai.group, rival.group, scenery.moving, ...groves.map((g) => g.group), createMotes(), createPetals(trees.sakura));
+scene.matrixWorldAutoUpdate = false; // see draw()
+const ground = createGround(); ground.renderOrder = 2; grass.group.traverse((o) => { o.renderOrder = 1; }); // houses and trees first: what they hide is not painted twice
+scene.add(createSky(), ground, grass.group, trees.group, pond.group, samurai.group, rival.group, scenery.moving, ghosts.moving, ...groves.map((g) => g.group), createMotes(), createPetals(trees.sakura));
 const fx = new Effects();
 curtain.overlay.add(samurai.arc, rival.arc, fx.group);
-for (const { geometry } of [arena, shrines, village, ...street.blocks, ...scenery.statics]) {
+for (const { geometry } of [arena, shrines, village, ...street.blocks, ...scenery.statics, ...ghosts.statics]) {
   const mesh = new THREE.Mesh(geometry, surface);
   mesh.layers.enable(1);
   scene.add(mesh);
 }
 await loading(0.8, 'Laying the stones');
-const solid = new Solid([arena.solid, shrines.solid, village.solid, pond.solid, trees.solid, ...street.blocks.map((b) => b.solid), ...scenery.statics.map((b) => b.solid).filter(Boolean)]);
+const solid = new Solid([arena.solid, shrines.solid, village.solid, pond.solid, trees.solid, ...street.blocks.map((b) => b.solid), ...[...scenery.statics, ...ghosts.statics].map((b) => b.solid).filter(Boolean)]);
 const input = new Input(canvas);
 const player = new Player(canvas, camera, samurai, solid, trees.trunks, input);
 const phone = input.connectPhone();
@@ -164,6 +167,8 @@ function listen(dt) {
   for (const [x, z, power] of fx.pulses.splice(0)) curtain.pulse(x, z, power);
   sound?.update(dt, { wind: gust(p.x, p.z), fight: story ? story.brawl.fighting : duel.on ? duel.state === 'ready' || duel.state === 'fight' : s.sword.busy && !choosing, spirit: 1 - curtain.wipe, indoor: player.indoor,
     fire: Math.min(...lamps.slice(0, 8).map((l) => l.d)), water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, bell: Math.hypot(p.x - PLACES.bell.x, p.z - PLACES.bell.z) });
+  if (!duel.on) sound?.place.update(dt, { x: p.x, z: p.z, wind: gust(p.x, p.z), night: clamp(0.75 - U.uSunDir.value.y * 1.6), winter: U.uWinter.value, truth: U.uTruth.value, indoor: player.indoor ? 1 : 0, sad: story ? 0.4 : 0, fight: story?.brawl.fighting, talking: story?.talk.busy,
+    water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, mill: Math.hypot(p.x - PLACES.mill.x, p.z - PLACES.mill.z), street: clamp(1 - Math.abs(p.x) / 26) * clamp((82 - p.z) / 10) * clamp((p.z + 10) / 10) });
 }
 
 
@@ -175,7 +180,7 @@ const LEVELS = [{ pixels: 2.1e6, detail: 0.6, grass: 1 }, { pixels: 1.7e6, detai
 // Graphics built into the processor start in the middle instead of stuttering their way down.
 const chip = (() => { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); })();
 let level = /SwiftShader|Basic Render|llvmpipe/i.test(chip) ? 4 : /Intel(?!.*Arc)|Radeon\(TM\) (Graphics|Vega)|Vega \d|Mali|Adreno/i.test(chip) ? 2 : 0;
-function setLevel(n) { level = n; curtain.sharp = n < 3; curtain.detail = LEVELS[n].detail; grass.setQuality(LEVELS[n].grass); fit(); }
+function setLevel(n) { level = n; curtain.sharp = n < 3; curtain.detail = LEVELS[n].detail; grass.setQuality(LEVELS[n].grass); trees.setQuality(LEVELS[n].grass); fit(); }
 function fit() {
   // A budget of pixels, not a multiple of the window: a huge or very sharp screen must not cost four times as much.
   const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(LEVELS[level].pixels / (innerWidth * innerHeight))), w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio);
@@ -232,7 +237,7 @@ function step(real) {
   samurai.shelter = player.indoor;
   for (const s of cast) s.update(dt, time, floorAt);
   if (duel.on) duel.film(real); else story?.film(real);
-  scenery.update(time);
+  scenery.update(time); ghosts.update(time, samurai.position, camera.position);
   pond.update(dt, time, samurai.position);
   lightLamps();
   trail(dt);
@@ -251,7 +256,7 @@ function step(real) {
 }
 let odd = false, opening = null, landed = false;
 function draw() {
-  camera.updateMatrixWorld();
+  camera.updateMatrixWorld(); scene.updateMatrixWorld(); // once for all passes of this picture
   odd = !odd;
   grass.update(samurai.position); for (const g of groves) g.update(camera); trees.update(camera, samurai.position);
   // Every second frame is enough for a shadow.
@@ -269,6 +274,7 @@ function frame(now) {
 }
 
 ui.set(state);
+trees.bake(renderer); // the pictures of the distant trees
 setLevel(level);
 renderer.setAnimationLoop(frame);
 // Shaders compile on first use: draw once here, while the front page still covers everything.

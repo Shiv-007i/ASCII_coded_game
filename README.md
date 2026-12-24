@@ -40,7 +40,7 @@ Kasumi, a village that lives one evening again and again. A complete story from 
 - In a fight, hold ○ to guard, tap it at the last moment to parry, ✕ with a direction rolls. Every defeat makes the next try a little kinder.
 - On the phone the story has its own controller: a camera stick between the four buttons.
 
-How it is built, all in `src/story/`: the scenes are plain async functions (`part1.js` to `part5.js`), `story.js` runs them (camera flights, light, borders, saving), `folk.js` builds the villagers (thirteen bones, painted faces), `brawl.js` fights one against several, `spectacle.js` makes fire, stars, rain and falling letters, `props.js` the small things, `talk.js` the words. `src/themes.js` holds the music as notes. Everything is original and made in code.
+How it is built, all in `src/story/`: the scenes are plain async functions (`part1.js` to `part5.js`), `story.js` runs them (camera flights, light, borders, saving), `body.js` sews one body with finger, sleeve and hair bones, `folk.js` dresses it as twelve different people and moves them, `src/people.js` paints their faces and woven patterns in the shader, `brawl.js` fights one against several, `spectacle.js` makes fire, stars, rain and falling letters, `props.js` the small things, `talk.js` the words. `src/themes.js` holds the music as notes. Everything is original and made in code.
 
 ## Your phone as the controller
 
@@ -90,7 +90,9 @@ Places to find: the duelling arena (its floor is a drum: listen to your steps), 
 ## How it stays fast
 
 - Grass lies in tiles. Tiles outside the view are never drawn, and only those at his feet use the finest blades.
-- Trees have a full and a simple model. Only visible ones are drawn, and only near ones cast shadows.
+- There are almost 900 trees. Near ones have a full model, farther ones a simple one, and beyond 40 metres a tree is a picture of itself: two triangles, photographed from eight sides at the start (`src/world/impostor.js`). They are sorted again only when the view has really changed.
+- A villager is one single drawing. Patterns, folds and faces are mathematics in the shader, not triangles or images.
+- Sky and ground are painted last, so nothing hidden by a house is painted twice.
 - The world is drawn at 60 % size, because the letters carry the look. The number of screen pixels has a fixed budget too.
 - Soft things (fire in the letters, wet mirrors, mist, glow) are worked out on a picture nine times smaller.
 - The shadow of the land is drawn once and kept until he has walked eight metres. Only his own small shadow is redrawn.
@@ -112,6 +114,7 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 | `src/cloth.js` | Cloak and scarf sheets, soft trousers and sleeves, springs |
 | `src/fx.js` | Hit stop, slow motion, slashes, sparks, fox fires, ink frame |
 | `src/sound.js` | All music and sound, made in code |
+| `src/ambience.js` | The village itself: crickets, wind chimes, mill, owls, shutters, and small sounds of hands and feet |
 | `src/sword.js` | Sword motions, blade, scabbard and light trail |
 | `src/intro.js`, `src/title.worker.js` | The title page and the loading |
 | `src/duel.js`, `src/rules.js` | Two-player fights: rounds, hits, camera, and all damage numbers |

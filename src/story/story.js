@@ -47,7 +47,7 @@ export class Story {
   // world: everything main.js already has.
   constructor(world) {
     Object.assign(this, world); const { player, samurai, scene, curtain, fx, solid, input } = this;
-    this.talk = createTalk(document.getElementById('story'), { onTick: (name) => { this.sound()?.word(name); const f = this.folk.get(name); if (f) f.talking = 0.22; } });
+    this.talk = createTalk(document.getElementById('story'), { onTick: (name) => { this.sound()?.word(name); const f = this.folk.get(name); if (f) f.talking = 0.22; this.voice = [name, 0.22]; } });
     this.trunks = [...player.trunks]; player.trunks = this.trunks;
     this.brawl = new Brawl({ player, camera: this.camera, fx, solid, trunks: this.trunks, overlay: curtain.overlay, scene, talk: this.talk, buzz: (p) => input.phone?.buzz(0, p) });
     // He plays through this, so a press can mean "talk" here and "cut" there.
@@ -78,7 +78,7 @@ export class Story {
     const g = this.show.lanternGlow(list), own = list.map(([x, y, z]) => ({ x, y, z, d: 0, strength, story: true })); this.lamps.push(...own); this.fires.push({ remove: () => { g.remove(); for (const l of own) this.lamps.splice(this.lamps.indexOf(l), 1); } });
     return { mesh: g.mesh, light: (i, on) => { g.light(i, on); own[i].strength = on ? strength : 0; }, move: (i, x, y, z) => { g.move(i, x, y, z); Object.assign(own[i], { x, y, z }); } };
   }
-  burn(list) { const f = this.show.flames(list), own = list.filter((_, i) => i % 3 === 0).map(([x, y, z, k]) => ({ x, y: y + 1, z, d: 0, strength: 0.32 * k, story: true })); this.lamps.push(...own); this.fires.push({ remove: () => { f.remove(); for (const l of own) this.lamps.splice(this.lamps.indexOf(l), 1); } }); return f; }
+  burn(list) { this.sound()?.place.flameUp(); const f = this.show.flames(list), own = list.filter((_, i) => i % 3 === 0).map(([x, y, z, k]) => ({ x, y: y + 1, z, d: 0, strength: 0.32 * k, story: true })); this.lamps.push(...own); this.fires.push({ remove: () => { f.remove(); for (const l of own) this.lamps.splice(this.lamps.indexOf(l), 1); } }); return f; }
   // An enemy from the wardrobe: bodies are kept and dressed again, because sewing new clothes takes a moment.
   enemy(look, opts) {
     const rack = ((this.rack ??= new Map()).get(look.name) ?? this.rack.set(look.name, []).get(look.name)); let body = rack.find((b) => !this.brawl.foes.some((f) => f.body === b));
@@ -125,7 +125,7 @@ export class Story {
     await this.talk.say(opts.as ?? name, text, { color: who.color ?? '#9ec8ff', kanji: who.kanji ?? '' });
   }
   async choose(options) { this.hold(); return this.talk.choose(options); }
-  async note(text) { this.hold(); await this.talk.say('', `(${text})`, { quiet: true }); }
+  async note(text) { this.hold(); this.sound()?.place.page(); await this.talk.say('', `(${text})`, { quiet: true }); }
 
   // ---- camera ----
   // A flight: eyes and looks are lists of points, the camera glides along both. Ends when it has arrived.
@@ -168,7 +168,7 @@ export class Story {
   // 0: where the sun stands in the endless evening. Below 0 it sinks. 'east': it rises there, k from 0 to 1.
   sun(k, east = false) { const d = U.uSunDir.value; if (east) d.set(1, lerp(-0.12, 0.3, k), lerp(-0.36, -0.28, k)).normalize(); else d.copy(SUNSET).setY(SUNSET.y + k * 0.42).normalize(); this.show?.rayFrom.copy(d); }
   // The Clear Eye: the curtain lifts, and one sees what is really there.
-  see(on) { if (on === !!this.truth) return; this.truth = on ? 1 : 0; U.uTruth.value = this.truth; U.uLantern.value = on ? 0 : 0.62; this.sound()?.on(on ? 'uncurtain' : 'curtain'); for (const f of this.folk.values()) f.unseen = on; this.kept ??= this.curtain.text; this.curtain.text = on ? 0.02 : this.kept; if (!on) this.kept = undefined; this.weather(this.winter, this.night); this.curtain.pulse(this.samurai.position.x, this.samurai.position.z, 1); }
+  see(on) { if (on === !!this.truth) return; this.truth = on ? 1 : 0; U.uTruth.value = this.truth; U.uLantern.value = on ? 0 : 0.62; this.sound()?.on(on ? 'uncurtain' : 'curtain'); if (on) this.sound()?.place.heart(); for (const f of this.folk.values()) f.unseen = on; this.kept ??= this.curtain.text; this.curtain.text = on ? 0.02 : this.kept; if (!on) this.kept = undefined; this.weather(this.winter, this.night); this.curtain.pulse(this.samurai.position.x, this.samurai.position.z, 1); }
   // Small signs in the air where something waits: [x, y, z].
   #signs() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24), 3)); this.sign = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: 'uniform float uTime; varying float vFar; void main(){ vec4 e = viewMatrix * vec4(position + vec3(0., sin(uTime * 1.7 + position.x) * .08, 0.), 1.); vFar = -e.z; gl_Position = projectionMatrix * e; gl_PointSize = clamp(260. / max(vFar, 1.), 13., 34.); }',
@@ -206,8 +206,16 @@ export class Story {
     if (l) { const far = l.f.position.distanceTo(hero); if (!l.f.walking) { if (!l.points.length) { this.#lead = null; l.done(); } else if (far < 6.5) l.f.walk([l.points.shift()], l.speed); else l.f.gaze = hero; } }
     if (this.tail) { const f = this.folk.get(this.tail); if (!f) this.tail = null; else if (!f.walking && f.position.distanceTo(hero) > 2.8) f.walk([[hero.x - Math.sin(this.samurai.yaw) * 1.3, hero.z - Math.cos(this.samurai.yaw) * 1.3]], 4.4); }
     if (this.ghost) { const g = this.folk.get(this.ghost), h = this.samurai; h.group.visible = false; g.puppet(h.position, h.yaw, h.speed); } // the player is somebody else for a while
+    if (this.voice) this.voice[1] -= dt; for (const b of this.cast) b.face?.live?.(dt, this.clock, this.voice?.[0] === b.face.who ? Math.max(0, this.voice[1]) : 0);
     const eye = this.#shot ? this.lens ?? this.camera.position : this.camera.position, floor = (x, z, from) => this.solid.floor(x, z, from);
-    for (const f of this.folk.values()) { f.update(dt, this.clock, floor, eye); f.block.x = f.position.x; f.block.z = f.position.z; if (f.struck && f.position.distanceTo(hero) < 22) this.sound()?.anvil(f.position.distanceTo(hero)); if (this.free && !f.walking && f !== l?.f && f.position.distanceTo(hero) < 4) f.gaze = hero; }
+    for (const f of this.folk.values()) { f.update(dt, this.clock, floor, eye); f.block.x = f.position.x; f.block.z = f.position.z; if (f.struck && f.position.distanceTo(hero) < 22) this.sound()?.anvil(f.position.distanceTo(hero)); this.#hear(f, f.position.distanceTo(eye)); if (this.free && !f.walking && f !== l?.f && f.position.distanceTo(hero) < 4) f.gaze = hero; }
+  }
+  // Feet, cloth, tea, broom and paper of people nearby.
+  #hear(f, far) {
+    const s = this.sound()?.place; if (!s || far > 16 || !f.group.visible) return; const near = 1 - far / 16;
+    if (f.trod) { s.geta(f.trod === 1, near * 0.8); f.trod = 0; }
+    if (f.pose !== f.heard) { const first = f.heard === undefined; f.heard = f.pose; if (first) return; if (f.pose === 'pour') { s.pour(); this.wait(1.8).then(() => s.cup()); } else if (f.pose === 'write' || f.pose === 'hold') s.paper(); else s.cloth(near); }
+    if (f.pose === 'sweep') { const n = Math.floor(this.clock * 1.3 / Math.PI); if (n !== f.stroke) { f.stroke = n; if (near > 0.3) s.broom(); } }
   }
   // How far he may go: inside any of these capsules. Before he touches the edge he says why himself.
   #fence() {

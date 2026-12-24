@@ -17,6 +17,7 @@ const HAT = ['..h...h...h...h.', '..h...h...h.hhh.', '..h...h...h...h.', '..h.hh
 const RIFF = [[0, null, 0, 1, null, 0, 3, null, 0, null, 4, 3, 1, null, 0, null], [0, null, 0, 1, null, 0, 5, null, 4, 3, null, 1, 3, 1, 0, null], [4, null, 4, 5, null, 4, 6, null, 5, null, 4, 3, 1, null, 3, null], [1, null, 1, 3, null, 1, 5, 4, 3, null, 1, 0, 1, 3, 4, 5]];
 const LEAD = [[[0, 5, 6], [6, 6, 4], [10, 8, 6]], [[0, 7, 12]], [[0, 9, 6], [6, 8, 4], [10, 7, 6]], [[0, 6, 8], [8, 5, 8]]];
 
+import { Ambience } from './ambience.js';
 import { THEMES } from './themes.js';
 const hz = (n) => 440 * 2 ** ((n - 69) / 12), BEAT = 8; // steps in one beat of the story's music
 
@@ -49,7 +50,7 @@ export class Sound {
     this.snap = this.#make(0.34, (t, i, r) => (r() * Math.exp(-t * 19) * 0.75 + Math.sin(t * 2 * Math.PI * (185 + 90 * Math.exp(-t * 60))) * Math.exp(-t * 22) * 0.8) * Math.min(1, t * 2500));
     this.tick = this.#make(0.07, (t, i, r) => r() * Math.exp(-t * 95)); this.rim = this.#make(0.16, (t, i, r) => (Math.sin(t * 4900) + Math.sin(t * 7750) * 0.7 + r() * 0.7) * 0.45 * Math.exp(-t * 48));
     this.glass = this.#make(1.6, (t, i, r) => { let v = r() * Math.exp(-t * 16) * 0.8; for (let k = 0; k < 14; k++) { const at = (k * 0.071) ** 1.25, q = t - at; if (q > 0) v += Math.sin(q * 2 * Math.PI * (2100 + ((k * 1733) % 5200))) * Math.exp(-q * (16 + k)) * 0.16; } return Math.tanh(v); });
-    this.#air(gain, filter);
+    this.#air(gain, filter); this.place = new Ambience(ctx, this.sounds, this.room, this.noise); // what the village itself does, and small things people do with their hands
     this.#next = ctx.currentTime + 0.3;
   }
 
@@ -219,7 +220,7 @@ export class Sound {
   laugh() { const t = this.ctx.currentTime + 0.05; [0, 0.17, 0.33, 0.48, 0.66].forEach((d, i) => { const { ctx } = this, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(430 - i * 24, t + d); o.frequency.linearRampToValueAtTime(330 - i * 20, t + d + 0.12); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 2.5; g.gain.setValueAtTime(0.0001, t + d); g.gain.linearRampToValueAtTime(0.42, t + d + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.14); o.connect(f).connect(g).connect(this.room); o.start(t + d); o.stop(t + d + 0.16); }); }
 
   level(name, v) { this.#levels[name] = v; if (!this.muted) this[name].gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
-  mute() { this.muted = !this.muted; for (const n of ['music', 'sounds']) this[n].gain.setTargetAtTime(this.muted ? 0 : this.#levels[n], this.ctx.currentTime, 0.05); return this.muted; }
+  mute() { this.muted = !this.muted; this.master.gain.setTargetAtTime(this.muted ? 0 : 0.95, this.ctx.currentTime, 0.05); for (const n of ['music', 'sounds']) this[n].gain.setTargetAtTime(this.muted ? 0 : this.#levels[n], this.ctx.currentTime, 0.05); return this.muted; }
 
   // ---- footsteps ----
   // drum: the arena floor is one giant drum. Left and right foot strike different notes; running strikes harder.

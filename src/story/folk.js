@@ -1,75 +1,87 @@
 import * as THREE from 'three';
 import { clamp, ID, Kit, lerp, smooth } from '../kit.js';
-import { aim, Rig } from '../rig.js';
+import { aim } from '../rig.js';
 import { joint } from '../samurai.js';
 import { makeSurface } from '../surface.js';
+import { ARM, band, bones, FORE, HIP, LEG, sew, Sewing, sheet, UPPER, V } from './body.js';
 
-// The people of Kasumi. The same thirteen bones as the fighters, but no cloth simulation: their clothes are part of the skin.
-// Every face is painted on a small canvas, three times: looking, blinking, talking.
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), B = ID.BODY, PI = Math.PI, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// The people of Kasumi. One body (body.js), one shader (people.js); here is only what makes each of them somebody.
+const B = ID.BODY, PI = Math.PI, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), hex = (c, k = 1) => { const q = new THREE.Color(c); return V(q.r * k, q.g * k, q.b * k); };
 const sph = (r, w = 14, h = 10) => new THREE.SphereGeometry(r, w, h), box = (x, y, z) => new THREE.BoxGeometry(x, y, z), cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
+// Patterns, by their names (people.js draws them).
+const WAVES = 1, HEMP = 2, TREASURE = 3, CHECK = 4, STRIPE = 5, ARROW = 6, SHELL = 7, BLOSSOM = 8, WATER = 9, KASURI = 10, DOTS = 11, PLAIN = 19;
 
-// ---- faces ----
-// eye: colour of the iris. brow: thick, soft, angry, kind. old: lines. lash: long ones. beard: colour.
-function paintFace(f, state) {
-  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.lineCap = g.lineJoin = 'round';
-  const ink = '#1d1418', closed = state === 'blink' || f.smile;
-  const line = (w, color, ...p) => { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(p[0], p[1]); if (p.length === 6) g.quadraticCurveTo(...p.slice(2)); else g.lineTo(p[2], p[3]); g.stroke(); };
-  for (const s of [-1, 1]) {
-    const x = 128 + s * (f.wide ?? 40), y = f.old ? 128 : 134, w = f.old ? 17 : f.child ? 23 : 20, h = f.h ?? (f.old ? 10 : f.child ? 27 : f.lash ? 23 : 19);
-    g.fillStyle = `rgba(214,72,60,${f.child ? 0.3 : 0.2})`; g.beginPath(); g.ellipse(x + s * 8, y + 36, 19, 9, 0, 0, 7); g.fill();
-    if (closed) line(6, ink, x - w, y + 6, x, y + (f.smile && state !== 'blink' ? -12 : 16), x + w, y + 6);
-    else {
-      g.save(); g.beginPath(); g.ellipse(x, y, w, h, 0, 0, 7); g.clip();
-      g.fillStyle = '#f7f1ec'; g.fillRect(x - 40, y - 40, 80, 80);
-      const iris = g.createLinearGradient(0, y - h, 0, y + h); iris.addColorStop(0, '#140d12'); iris.addColorStop(0.5, f.eye); iris.addColorStop(1, f.glow ?? f.eye);
-      g.fillStyle = iris; g.beginPath(); g.ellipse(x - s * 1.5, y + 2, w * 0.68, h * 0.92, 0, 0, 7); g.fill();
-      g.fillStyle = '#0c0709'; g.beginPath(); g.ellipse(x - s * 1.5, y + 2, w * 0.28, h * 0.42, 0, 0, 7); g.fill();
-      g.fillStyle = 'rgba(20,10,16,.4)'; g.fillRect(x - 40, y - h, 80, h * 0.5);
-      g.fillStyle = '#fff'; g.beginPath(); g.arc(x - 6, y - h * 0.36, f.old ? 3 : 5.6, 0, 7); g.arc(x + 6, y + h * 0.4, 2.6, 0, 7); g.fill(); g.restore();
-      line(f.lash ? 8 : 6.5, ink, x - w - 1, y - h * 0.3, x, y - h * 1.42, x + w + 1, y - h * 0.3); // the upper lid carries the whole look
-      if (f.lash) { line(5, ink, x + s * w, y - h * 0.35, x + s * (w + 9), y - h * 0.72); }
-      line(2, 'rgba(60,30,30,.6)', x - w * 0.6, y + h, x, y + h * 1.14, x + w * 0.6, y + h);
-    }
-    const by = y - h - (f.old ? 17 : 14), tilt = { angry: 8, kind: -7, soft: -2 }[f.brow] ?? 0;
-    line(f.thick ?? 6, f.hair, x - s * 19, by + tilt, x, by - 8, x + s * 21, by + 4 - tilt * 0.4);
-    if (f.old) { line(2.4, 'rgba(92,44,34,.55)', x + s * 22, y + 2, x + s * 33, y - 6); line(2.4, 'rgba(92,44,34,.55)', x + s * 22, y + 8, x + s * 34, y + 9); line(3, 'rgba(92,44,34,.4)', 128 + s * 17, 166, 128 + s * 30, 178, 128 + s * 29, 198); }
-  }
-  line(2.6, 'rgba(120,58,44,.6)', 125, 168, 128, 172, 132, 168);
-  const my = 194;
-  if (state === 'talk') { g.fillStyle = '#7c211f'; g.beginPath(); g.ellipse(128, my + 1, 10, 8, 0, 0, 7); g.fill(); g.fillStyle = '#e88a84'; g.beginPath(); g.ellipse(128, my + 5, 6, 3, 0, 0, 7); g.fill(); }
-  else line(3.6, f.lash ? '#b03a3a' : '#7a3a30', 118, my, 128, my + (f.stern ? -4 : 6), 138, my);
-  if (f.beard) { g.fillStyle = f.beard; g.beginPath(); g.moveTo(98, 186); g.quadraticCurveTo(128, 172, 158, 186); g.quadraticCurveTo(128, 194, 98, 186); g.fill(); if (f.goatee) { g.beginPath(); g.moveTo(112, 212); g.quadraticCurveTo(128, 262, 144, 212); g.fill(); } }
-  if (f.soot) { g.fillStyle = 'rgba(30,24,28,.55)'; g.beginPath(); g.ellipse(180, 172, 16, 6, -0.4, 0, 7); g.ellipse(88, 92, 12, 5, 0.3, 0, 7); g.fill(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
-}
-// The front of the head: a soft egg with a small chin. The picture is projected onto it from the front.
-function faceShape(skin) {
-  const g = sph(0.112, 44, 34), p = g.attributes.position, uv = [], c = new THREE.Color(skin), col = [], mat = [];
+// ---- heads ----
+// A soft egg with cheeks, chin and nose. Its front is the drawing board for the face.
+function skull(L) {
+  const g = sph(0.112, 40, 30), p = g.attributes.position, young = L.kind === 'child' ? 1 : 0, man = L.kind === 'man' ? 1 : 0;
   for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const down = smooth(0.02, -0.11, y);
-    x *= 1 - down * 0.34; z = z * (1 - down * 0.1) + down * 0.012; y *= 1.16; if (z > 0.09) z = 0.09 + (z - 0.09) * 0.72;
-    z += Math.exp(-((x / 0.011) ** 2) - ((y + 0.03) / 0.016) ** 2) * 0.014 * (z > 0 ? 1 : 0); // the nose
-    p.setXYZ(i, x, y, z); uv.push(z > 0 ? 0.5 + x / 0.2 : 0, z > 0 ? 0.5 + y / 0.236 : 0); col.push(c.r, c.g, c.b); mat.push(B, 0, 0);
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const down = smooth(0.012, -0.118, y), cheek = Math.exp(-(((y + 0.03) / 0.032) ** 2));
+    x *= 1 - down * (0.27 - man * 0.09 - young * 0.05) + cheek * 0.03 * (1 + young); z = z * (1 - down * 0.08) + down * 0.013; y *= 1.16 - young * 0.05; if (z > 0.09) z = 0.09 + (z - 0.09) * 0.7;
+    if (z > 0) { z += Math.exp(-((x / 0.0105) ** 2) - ((y + 0.031) / 0.015) ** 2) * (0.0145 + man * 0.004) + Math.exp(-((x / 0.012) ** 2) - ((y + 0.005) / 0.03) ** 2) * 0.004 - Math.exp(-(((Math.abs(x) - 0.033) / 0.02) ** 2) - ((y + 0.004) / 0.018) ** 2) * 0.0042 + Math.exp(-((x / 0.017) ** 2) - ((y + 0.066) / 0.009) ** 2) * 0.0035; }
+    p.setXYZ(i, x, y, z);
   }
-  for (const [n, d, k] of [['uv', uv, 2], ['color', col, 3], ['aMat', mat, 3]]) g.setAttribute(n, new THREE.Float32BufferAttribute(d, k));
   g.computeVertexNormals(); return g;
 }
+// A strand of hair along points, thick in the middle, pointed at its end.
+function strand(points, w, t = 0.35, from = 0.55) {
+  const c = new THREE.CatmullRomCurve3(points.map((p) => V(...p))), mid = V(0, 0.13, -0.01), T = V(), O = V(), Q = V();
+  return sheet(8, 12, (u, v) => { const p = c.getPoint(v); c.getTangent(v, T); O.copy(p).sub(mid); O.addScaledVector(T, -O.dot(T)).normalize(); Q.crossVectors(T, O); const k = v < 0.35 ? lerp(from, 1, smooth(0, 0.35, v)) : (1 - ((v - 0.35) / 0.65) ** 2.2), a = u * PI * 2; return p.addScaledVector(Q, Math.cos(a) * w * k / 2).addScaledVector(O, Math.sin(a) * w * k * t / 2); });
+}
+// Hair in the space of the head. put(geometry, options, bone).
+function hairdo(L, put) {
+  const c = L.hairC, own = (q, [u, v]) => [u * 0.35 + q.x, v, 21, 0], H = { color: c, wear: own }, style = L.hair, S = (points, w, t, from) => put(strand(points, w, t, from), H);
+  // The hair on the skull: its edge runs over the forehead, before the ears, and down to the neck.
+  const line = (a) => { const f = Math.cos(a); return f > 0 ? lerp(1.72, style === 'topknot' ? 0.82 : 1.0, smooth(0.05, 0.75, f)) : lerp(1.72, style === 'bun' || style === 'topknot' || style === 'tied' ? 1.95 : 2.3, smooth(0, 0.8, -f)); };
+  put(sheet(72, 22, (u, v) => { const a = u * PI * 2, m = v * line(a), r = 0.1215 * (1 + 0.012 * Math.sin(a * 26 + v * 3) * smooth(0.1, 0.5, v) + (style === 'short' ? 0.05 * smooth(0.8, 0.2, v) : 0)) * (1 - 0.05 * smooth(0.86, 1, v)); return V(Math.sin(m) * Math.sin(a) * r * 1.0, 0.139 + Math.cos(m) * r * 1.13, Math.sin(m) * Math.cos(a) * r - 0.0135); }, true), H);
+  const pin = L.pin ?? '#d8653a';
+  if (style === 'short') { // a boy who has never met a comb
+    for (let i = 0; i < 11; i++) { const a = lerp(-1.1, 1.1, i / 10), e = 0.062 + 0.02 * Math.sin(i * 2.7); S([[Math.sin(a) * 0.045, 0.268, Math.cos(a) * 0.05 - 0.012], [Math.sin(a) * 0.092, 0.25, Math.cos(a) * 0.09 - 0.006], [Math.sin(a) * 0.122 + 0.008, 0.215 - e * 0.35, Math.cos(a) * 0.108], [Math.sin(a) * 0.118 + 0.016, 0.205 - e, Math.cos(a) * 0.108]], 0.042); }
+    for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 0.045 + (i % 4) * 0.02; S([[Math.sin(a) * r * 0.5, 0.255, Math.cos(a) * r * 0.5 - 0.02], [Math.sin(a) * r * 1.25, 0.276 - r * 0.32, Math.cos(a) * r * 1.25 - 0.022], [Math.sin(a + 0.4) * r * 1.62, 0.262 - r * 1.05, Math.cos(a + 0.4) * r * 1.62 - 0.026]], 0.045); }
+    for (const s of [-1, 1]) S([[s * 0.1, 0.19, 0.03], [s * 0.115, 0.14, 0.03], [s * 0.106, 0.075, 0.03]], 0.035); for (let i = -3; i <= 3; i++) S([[i * 0.022, 0.1, -0.118], [i * 0.026, 0.05, -0.12], [i * 0.024, 0.005, -0.1]], 0.036);
+  } else if (style === 'long') { // cut straight over the eyes, two long locks, the rest down her back
+    for (let i = 0; i < 13; i++) { const q = i / 12 - 0.5, a = q * 1.9; S([[Math.sin(a) * 0.04, 0.27, Math.cos(a) * 0.045 - 0.012], [Math.sin(a) * 0.1, 0.235, Math.cos(a) * 0.1 - 0.002], [Math.sin(a) * 0.115, 0.195, Math.cos(a) * 0.111], [Math.sin(a) * 0.113, 0.15 - 0.012 * Math.cos(i * 2.1) - Math.abs(q) * 0.02, Math.cos(a) * 0.112]], 0.031, 0.3, 0.8); }
+    for (const s of [-1, 1]) { S([[s * 0.098, 0.2, 0.045], [s * 0.114, 0.13, 0.052], [s * 0.112, 0.03, 0.056], [s * 0.1, -0.09, 0.075], [s * 0.095, -0.2, 0.088]], 0.034, 0.5, 0.8); S([[s * 0.104, 0.19, 0.02], [s * 0.12, 0.1, 0.018], [s * 0.112, -0.02, 0.01]], 0.044, 0.4, 0.8); }
+    put(sheet(22, 18, (u, v) => { const a = (u - 0.5) * 3.0, y = lerp(0.2, -0.44, v), r = lerp(0.119, 0.1, smooth(0, 0.5, v)) * (1 - 0.35 * smooth(0.5, 1, v)); return V(Math.sin(a) * r * 1.05 + 0.004 * Math.sin(u * 40), y - 0.02 * Math.cos(a * 3) * v, -Math.cos(a) * r * lerp(1, 0.55, smooth(0.1, 0.5, v)) - 0.013 - 0.02 * smooth(0.3, 0.7, v)); }), H, 'flow');
+    if (L.ribbon) { put(new THREE.TorusGeometry(0.047, 0.008, 8, 20), { color: L.ribbon, pos: [0, -0.1, -0.078], rot: [PI / 2, 0, 0], scale: [1.7, 0.75, 1] }, 'tail'); for (const s of [-1, 1]) { put(sheet(4, 8, (u, v) => V(s * (0.01 + v * 0.085), -0.1 + 0.03 * Math.sin(v * PI) + (u - 0.5) * 0.045 * Math.sin(0.4 + v * 2.4), -0.125 - 0.02 * Math.sin(v * PI))), { color: L.ribbon, wear: [0, 0, 19, 0] }, 'tail'); put(sheet(4, 8, (u, v) => V(s * (0.014 + v * 0.03) + (u - 0.5) * 0.03, -0.1 - v * 0.2, -0.125)), { color: L.ribbon, wear: [0, 0, 19, 0] }, 'tail'); } }
+    for (let i = 0; i < 5; i++) put(sph(0.0125, 10, 8), { color: '#ffc9d8', pos: [0.105 + Math.sin(i * 1.257) * 0.019, 0.212 + Math.cos(i * 1.257) * 0.019, 0.043], scale: [1, 1, 0.5] }); put(sph(0.009, 8, 6), { color: '#f2c14a', pos: [0.107, 0.212, 0.05] }); for (const [x, l] of [[0.1, 0.05], [0.112, 0.075]]) { put(cyl(0.0014, 0.0014, l, 5), { color: '#e2b04a', pos: [x, 0.19 - l / 2, 0.05] }); put(sph(0.0065, 8, 6), { color: pin, pos: [x, 0.188 - l, 0.05] }); }
+  } else if (style === 'bun') { // combed back and rolled up
+    for (let i = 0; i < 9; i++) { const q = i / 8 - 0.5, a = q * 2.1; S([[Math.sin(a) * 0.09, 0.222 - Math.abs(q) * 0.05, Math.cos(a) * 0.1 - 0.004], [Math.sin(a) * 0.105, 0.258 - Math.abs(q) * 0.06, Math.cos(a) * 0.07], [Math.sin(a) * 0.07, 0.275 - Math.abs(q) * 0.04, -0.03], [q * 0.05, 0.268, -0.075]], 0.046, 0.55, 0.7); }
+    put(sph(0.056, 24, 16), { ...H, pos: [0, 0.275, -0.075], scale: [1.15, 0.8, 1] }); put(new THREE.TorusGeometry(0.045, 0.016, 10, 26), { ...H, pos: [0, 0.27, -0.074], rot: [PI / 2 - 0.35, 0, 0] }); for (const s of [-1, 1]) S([[s * 0.1, 0.17, 0.035], [s * 0.112, 0.12, 0.03], [s * 0.104, 0.07, 0.022]], 0.018);
+    put(cyl(0.0032, 0.0032, 0.2, 6), { color: '#c98f3a', pos: [0, 0.285, -0.075], rot: [0, 0.5, 1.35] }); put(sph(0.0115, 10, 8), { color: pin, pos: [-0.087, 0.306, -0.123] }); put(sheet(10, 2, (u, v) => V((u - 0.5) * 0.075, 0.292 + v * 0.018 + 0.008 * Math.cos((u - 0.5) * 3), -0.022 - v * 0.004)), { color: '#8a4a2a' });
+  } else if (style === 'topknot') { // oiled, combed back, folded forward again
+    for (let i = 0; i < 9; i++) { const q = i / 8 - 0.5, a = q * 2.5; S([[Math.sin(a) * 0.1, 0.2 - Math.abs(q) * 0.07, Math.cos(a) * 0.1 - 0.012], [Math.sin(a) * 0.104, 0.25 - Math.abs(q) * 0.08, Math.cos(a) * 0.06 - 0.01], [q * 0.06, 0.262, -0.07]], 0.05, 0.45, 0.8); }
+    S([[0, 0.255, -0.085], [0, 0.292, -0.095], [0, 0.302, -0.05], [0, 0.292, 0.005]], 0.034, 0.75, 0.9); put(cyl(0.0165, 0.0165, 0.022, 14), { color: '#e6dcc4', pos: [0, 0.282, -0.094], rot: [0.25, 0, 0] }); for (const s of [-1, 1]) S([[s * 0.102, 0.17, 0.03], [s * 0.112, 0.11, 0.028], [s * 0.104, 0.06, 0.022]], 0.03);
+  } else { // tied: a tail behind, loose hair in front, a band around the head
+    for (let i = 0; i < 9; i++) { const a = lerp(-1.1, 1.1, i / 8) + 0.05, e = 0.055 + 0.022 * Math.sin(i * 3.1); S([[Math.sin(a) * 0.045, 0.268, Math.cos(a) * 0.05 - 0.012], [Math.sin(a) * 0.092, 0.248, Math.cos(a) * 0.09 - 0.006], [Math.sin(a) * 0.12 + 0.01, 0.2 - e * 0.3, Math.cos(a) * 0.109], [Math.sin(a) * 0.122 + 0.022, 0.2 - e, Math.cos(a) * 0.106]], 0.037); }
+    for (const s of [-1, 1]) S([[s * 0.1, 0.18, 0.035], [s * 0.117, 0.12, 0.036], [s * 0.106, 0.045, 0.04]], 0.026); for (let i = 0; i < 7; i++) { const a = i * 0.9; put(strand([[Math.sin(a) * 0.012, 0.175, -0.125], [Math.sin(a) * 0.03, 0.17, -0.18], [Math.sin(a) * 0.036, 0.06 + Math.cos(a) * 0.02, -0.215], [Math.sin(a) * 0.02, -0.05 - (i % 3) * 0.03, -0.19]], 0.036, 0.6, 0.8), H, 'tail'); } put(new THREE.TorusGeometry(0.018, 0.007, 8, 16), { color: pin, pos: [0, 0.173, -0.135], rot: [0.2, 0, 0] }, 'tail');
+    if (L.bandana !== false) { put(sheet(48, 3, (u, v) => { const a = u * PI * 2; return V(Math.sin(a) * 0.1255, 0.186 + v * 0.028 - 0.016 * Math.cos(a) * -1, Math.cos(a) * 0.1255 - 0.012); }, true), { color: pin, wear: (q) => [q.x + q.z, q.y, ...(L.bandPattern ?? [19, 0])] }); for (const s of [-1, 1]) put(sheet(4, 8, (u, v) => V(s * (0.012 + v * 0.045), 0.17 - v * 0.09 + (u - 0.5) * 0.026, -0.142 - v * 0.03)), { color: pin }, 'tail'); }
+  }
+  for (const s of [-1, 1]) { put(sph(0.021, 14, 10), { color: L.skin, wear: [0, 0, 0, 0], pos: [s * 0.107, 0.112, -0.006], rot: [0, s * 0.35, s * -0.1], scale: [0.45, 1.35, 0.95] }); put(sph(0.011, 8, 6), { color: L.skin, wear: [0, 0, 0, 0], shade: () => 0.62, pos: [s * 0.113, 0.114, -0.002], scale: [0.5, 1.4, 0.9] }); }
+}
+function crown(S, L) { // head and hair together, sewn to the bones
+  const big = L.head ?? 1, up = (o) => ({ ...o, pos: (o.pos ?? [0, 0, 0]).map((v) => v * big), scale: (Array.isArray(o.scale) ? o.scale : [o.scale ?? 1, o.scale ?? 1, o.scale ?? 1]).map((v) => v * big) }), board = (q) => { const x = q.x / big, y = (q.y - HIP - 0.603) / big - 0.12, z = (q.z - 0.01) / big; return z > 0 ? [128 + x * 1280, 128 - y * 1085, 20, 0] : [-900, -900, 20, 0]; };
+  S.pin(skull(L), 'head', { color: L.skin, wear: board, pos: [0, 0.12 * big, 0], scale: big });
+  hairdo(L, (g, o, bone) => { if (bone === 'flow') { const m = new THREE.Matrix4().makeScale(big, big, big).premultiply(new THREE.Matrix4().makeTranslation(0, HIP + 0.603, 0.01)); S.add(g, (q) => { const w = smooth(HIP + 0.603 + 0.08 * big, HIP + 0.603 - 0.14 * big, q.y); return [['head', 1 - w], ['tail', w]]; }, { ...o, at: m }); } else if (bone === 'tail') { const m = new THREE.Matrix4().compose(V(...up(o).pos).add(V(0, HIP + 0.603, 0.01)), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(o.rot ?? [0, 0, 0]))), V(...up(o).scale)); S.add(g, 'tail', { ...o, at: m }); } else S.pin(g, 'head', up(o)); });
+}
+// Everything the shader has to know about one person.
+function nature(L) {
+  const f = L.face, old = f.old ? 1 : 0, child = f.child ? 1 : 0, lash = f.lash ? 1 : 0; return { uAura: { value: new THREE.Vector4() }, uHit: { value: 0 }, uFade: { value: 0 }, uMotif: { value: (L.dyes ?? ['#e8dcc0', '#8a94b0', '#d8a646', '#8a6a44']).map((c) => hex(c)) }, uIris: { value: hex(f.eye, 1.05) }, uIrisLow: { value: hex(f.glow ?? f.eye, 1.15) }, uHair: { value: hex(L.hairC) }, uLip: { value: lash ? V(1.05, 0.5, 0.5) : V(0.95, 0.72, 0.68) },
+    uLook: { value: new THREE.Vector4(0, 0, 0, f.smile ?? 0) }, uMouth: { value: new THREE.Vector4(0, f.wideMouth ?? (child ? 9.5 : 11.5), 0, lash ? 1 : 0.35) }, uBrows: { value: new THREE.Vector4(0, { angry: 1.1, kind: -0.8, soft: -0.3 }[f.brow] ?? 0, f.thick ?? 6, child ? 0.62 : lash ? 0.5 : 0.28) }, uEyes: { value: new THREE.Vector4(f.wide ?? (child ? 41 : 39), old ? 131 : 135, old ? 17.5 : child ? 23 : lash ? 21 : 19, f.h ?? (old ? 11 : child ? 25 : lash ? 21 : 16)) }, uAge: { value: new THREE.Vector4(old, lash, f.beard ? 1 : 0, f.goatee ? 1 : 0) } };
+}
+// Keeps a face alive: eyes that wander, blink and follow, a mouth that moves with the words.
+class Face {
+  blink = 2; dart = [0, 0]; wait = 1; mood = 0; shut = 0;
+  constructor(u, L) { this.u = u; this.base = L.face.smile ?? 0; this.squint = L.face.squint ?? 0; }
+  update(dt, time, talking, gaze, mood) { // gaze: how far the eyes have to go beyond the head
+    const { uLook: { value: e }, uMouth: { value: m }, uBrows: { value: b } } = this.u, soft = (r) => 1 - Math.exp(-dt * r); if ((this.blink -= dt) < -0.16) this.blink = Math.random() < 0.18 ? 0.12 : 1.4 + Math.random() * 3.8; if ((this.wait -= dt) < 0) { this.wait = 0.5 + Math.random() * 2.2; this.dart = [(Math.random() - 0.5) * 0.45, (Math.random() - 0.5) * 0.25]; }
+    this.mood = lerp(this.mood, mood ?? this.base, soft(4)); const lid = this.blink < 0 ? Math.sin(clamp(-this.blink / 0.16) * PI) : 0, sad = Math.max(-this.mood, 0);
+    e.x = lerp(e.x, clamp(gaze[0] + this.dart[0] * (gaze[2] ? 0.35 : 1), -1, 1), soft(16)); e.y = lerp(e.y, clamp(gaze[1] + this.dart[1] + sad * 0.35, -1, 1), soft(14)); e.z = Math.max(lid, this.shut, this.squint + sad * 0.22 + Math.max(this.mood, 0) * 0.12); e.w = this.mood;
+    const say = talking > 0 ? 0.18 + 0.62 * Math.abs(Math.sin(time * 9.3) * Math.sin(time * 5.1 + 1.3)) : 0; m.x = lerp(m.x, say, soft(22)); m.z = lerp(m.z, talking > 0 ? 0.5 + 0.5 * Math.sin(time * 4.3) : 0, soft(12)); b.x = lerp(b.x, talking > 0 ? 0.35 * Math.sin(time * 1.9) : sad * 0.5, soft(5));
+  }
+}
 
-// One lock of hair: thin at both ends, so nothing sticks out where it grows.
-const lock = (r, l) => new THREE.LatheGeometry([[0, 0], [r * 0.55, l * 0.18], [r, l * 0.5], [r * 0.8, l * 0.78], [0, l]].map(([a, b]) => new THREE.Vector2(a, b - l / 2)), 7);
-// ---- hair, in head space: the face is centred at y 0.12 ----
-const HAIR = {
-  cap(k, c, back = 0.02) { k.add(sph(0.122, 40, 28), { color: c, id: B, pos: [0, 0.142, -0.016], scale: [1, 1.1, 1] }); k.add(sph(0.1, 16, 10), { color: c, id: B, pos: [0, 0.07, -0.05], scale: [1.02, 1, 0.8] }); for (const s of [-1, 1]) k.add(sph(0.03), { color: c, id: B, pos: [s * 0.103, 0.1, 0.012 + back], scale: [0.5, 2, 1] }); },
-  fringe(k, c, n = 7, len = 0.062, part = 0) { for (let i = 0; i < n; i++) { const a = lerp(-1.15, 1.15, i / (n - 1)), l = len * (1 + 0.35 * Math.sin(i * 2.7)) * (Math.abs(a - part) < 0.2 ? 0.55 : 1); const h = 0.243 - l * 0.8; k.add(lock(0.026, l * 2.1), { color: c, id: B, pos: [Math.sin(a) * 0.107, h, Math.cos(a) * 0.112 - 0.012], rot: [-0.32 * Math.cos(a), 0, Math.sin(a) * 0.34 + (a > part ? 0.2 : -0.2)], scale: [1.15, 1, 0.55] }); } },
-  bun(k, c, pin) { HAIR.cap(k, c); HAIR.fringe(k, c, 7, 0.045, 0.2); k.add(sph(0.062), { color: c, id: B, pos: [0, 0.262, -0.062] }); k.add(new THREE.TorusGeometry(0.04, 0.012, 6, 14), { color: pin, id: B, pos: [0, 0.232, -0.05], rot: [PI / 2 - 0.5, 0, 0] }); k.add(cyl(0.004, 0.004, 0.2), { color: '#e6b85a', id: B, pos: [0, 0.264, -0.066], rot: [0, 0.3, 1.2] }); },
-  long(k, c, pin) { HAIR.cap(k, c); HAIR.fringe(k, c, 9, 0.066, 0.1); k.add(cyl(0.1, 0.07, 0.3, 14), { color: c, id: B, pos: [0, -0.03, -0.07], scale: [1.05, 1, 0.5] }); for (const s of [-1, 1]) k.add(new THREE.CapsuleGeometry(0.017, 0.17, 4, 8), { color: c, id: B, pos: [s * 0.108, 0.03, 0.045], rot: [0, 0, s * 0.05] }); k.add(sph(0.024, 8, 6), { color: pin, id: B, pos: [0.1, 0.215, 0.03] }); for (let i = 0; i < 5; i++) k.add(sph(0.015, 8, 6), { color: '#ffd9e2', id: B, pos: [0.108 + Math.sin(i * 1.257) * 0.022, 0.215 + Math.cos(i * 1.257) * 0.022, 0.04] }); },
-  topknot(k, c) { HAIR.cap(k, c, -0.02); k.add(new THREE.CapsuleGeometry(0.02, 0.07, 4, 8), { color: c, id: B, pos: [0, 0.283, -0.03], rot: [1.2, 0, 0] }); k.add(cyl(0.02, 0.02, 0.022), { color: '#d8cdb8', id: B, pos: [0, 0.274, -0.062], rot: [1.2, 0, 0] }); },
-  short(k, c) { HAIR.cap(k, c); HAIR.fringe(k, c, 8, 0.056, -0.3); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.05 + (i % 3) * 0.025; k.add(lock(0.026, 0.13), { color: c, id: B, pos: [Math.sin(a) * r * 1.1, 0.266 - r * 0.5, Math.cos(a) * r - 0.035], rot: [Math.cos(a) * 1.15 + 0.2, 0, -Math.sin(a) * 1.15] }); } },
-  tied(k, c, pin) { HAIR.cap(k, c); HAIR.fringe(k, c, 6, 0.05, 0.3); k.add(new THREE.CapsuleGeometry(0.032, 0.17, 4, 8), { color: c, id: B, pos: [0, 0.13, -0.17], rot: [0.5, 0, 0], scale: [1, 1, 0.7] }); k.add(new THREE.TorusGeometry(0.114, 0.013, 6, 26), { color: pin, id: B, pos: [0, 0.19, -0.008], rot: [PI / 2 - 0.12, 0, 0], scale: [1, 1.02, 1.6] }); },
-  bald(k, c) { k.add(sph(0.114, 20, 14), { color: c, id: B, pos: [0, 0.137, -0.012], scale: [1, 1.08, 1] }); },
-};
-// ---- what they hold, in the space of the right hand: y runs along the lower arm, the fist is at 0.31 ----
+// ---- what they hold: made for a lower arm, hung into the fist ----
 const HOLD = {
   brush(k) { k.add(cyl(0.008, 0.008, 0.22, 6), { color: '#5a3a24', id: B, pos: [0, 0.33, 0.05], rot: [1.1, 0, 0] }); k.add(new THREE.ConeGeometry(0.014, 0.06, 7), { color: '#0d0b10', id: B, pos: [0, 0.39, 0.165], rot: [1.1, 0, 0] }); },
   hammer(k) { k.add(cyl(0.013, 0.013, 0.36, 6), { color: '#6b4a2c', id: B, pos: [0, 0.31, 0.1], rot: [PI / 2, 0, 0] }); k.add(box(0.07, 0.13, 0.07), { color: '#4d525c', id: B, pos: [0, 0.31, 0.28] }); },
@@ -78,74 +90,82 @@ const HOLD = {
   broom(k) { k.add(cyl(0.012, 0.012, 1.3, 6), { color: '#8a6a3e', id: B, pos: [0, 0.31, 0.28], rot: [PI / 2, 0, 0] }); k.add(new THREE.ConeGeometry(0.11, 0.36, 8), { color: '#a98a4c', id: B, pos: [0, 0.31, 1.02], rot: [-PI / 2, 0, 0], scale: [1, 1, 0.5] }); },
 };
 
-const HEM = { woman: 0.1, child: 0.42, man: 0.5 };
-// name -> look. kind: woman, man, child. size: height against a grown man.
+const FIST = new THREE.Matrix4().makeTranslation(0, -0.228, 0.026);
+
+const HEM = { woman: 0.09, child: 0.4, man: 0.46 };
+// name -> look. kind: woman, man, child. size: height against a grown man. dyes: the four colours patterns may use.
+// pattern: [which, which dye]. coat: a haori over the robe. wings: the stiff shoulders of a samurai in office.
 export const FOLK = {
-  Ren: { kanji: '蓮', color: '#8fd0ff', kind: 'child', size: 0.72, head: 1.3, skin: '#f0c8a6', hair: 'short', hairC: '#2a1c22', robe: '#2f6f8f', skirt: '#2f6f8f', belt: '#b8934a', under: '#f4ead6', bell: true, face: { eye: '#3f86c9', glow: '#9fdcff', child: true, brow: 'kind', thick: 5 } },
-  'O-Kiku': { kanji: '菊', color: '#ffc46b', kind: 'woman', size: 0.88, head: 1.1, skin: '#e3b795', hair: 'bun', hairC: '#b9b4b6', pin: '#d8653a', robe: '#8a4a3c', skirt: '#7a4034', belt: '#e2c07a', under: '#f1e4cc', stoop: 0.16, hold: 'kettle', apron: '#e6dcc6', face: { eye: '#6b4a34', old: true, brow: 'kind', smile: true } },
-  Daigo: { kanji: '大', color: '#b6d56a', kind: 'man', size: 1.06, head: 1.08, skin: '#c98e63', hair: 'tied', hairC: '#2b1d17', pin: '#e9e2d0', robe: '#5d7a44', skirt: '#5d7a44', belt: '#3a4a2e', under: '#e6dcc4', wide: 1.12, hold: 'broom', face: { eye: '#6a4b2a', brow: 'kind', thick: 9, smile: true } },
-  Tetsu: { kanji: '鉄', color: '#ff8f5a', kind: 'man', size: 0.97, head: 1.08, skin: '#d9a07a', hair: 'tied', hairC: '#7a2a1c', pin: '#1f2a44', robe: '#39405a', skirt: '#39405a', belt: '#8a4a2a', under: '#c9b79a', bare: true, apron: '#5a3a28', hold: 'hammer', face: { eye: '#c06a2c', glow: '#ffb25a', brow: 'angry', lash: true, soot: true, stern: true } },
-  Nami: { kanji: '波', color: '#7fe0d0', kind: 'woman', size: 0.93, head: 1.1, skin: '#efcbb0', hair: 'long', hairC: '#1d3a48', pin: '#7fe0d0', robe: '#5fa6a8', skirt: '#4c8d94', belt: '#f0e2c0', under: '#f7f0e2', face: { eye: '#2f8f8a', glow: '#a4fff0', lash: true, brow: 'soft', thick: 4, stern: true } },
-  Iwao: { kanji: '岩', color: '#b9c2d6', kind: 'man', size: 1.02, head: 1.06, skin: '#cf9d78', hair: 'topknot', hairC: '#d3d3d8', robe: '#3b4256', skirt: '#30364a', belt: '#7c2a20', under: '#d8d2c2', armour: true, hold: 'spear', stoop: 0.05, face: { eye: '#59606e', old: true, brow: 'angry', thick: 9, beard: '#dcdce2', goatee: true, stern: true } },
-  Setsu: { kanji: '雪', color: '#9ec8ff', kind: 'woman', size: 0.95, head: 1.1, skin: '#f7d9c6', hair: 'long', hairC: '#26243c', pin: '#ff6a4a', robe: '#a59aa8', skirt: '#a82a26', belt: '#a82a26', under: '#e8dccb', ink: true, hold: 'brush', face: { eye: '#3f63b8', glow: '#a9c8ff', lash: true, brow: 'kind', thick: 4 } },
-  Hachi: { kanji: '鴉', color: '#ffb52e', kind: 'man', size: 1.12, head: 1.06, skin: '#c58a62', hair: 'short', hairC: '#17131c', robe: '#241a26', skirt: '#1d1a2c', belt: '#a3421f', under: '#e6dcc4', wide: 1.18, face: { eye: '#7a4a1c', glow: '#ffb25a', h: 14, brow: 'soft', thick: 11, beard: '#17131c', goatee: true } },
+  Ren: { kanji: '蓮', color: '#8fd0ff', kind: 'child', size: 0.72, head: 1.28, skin: '#eebf9c', hair: 'short', hairC: '#1c1318', robe: '#23587a', pattern: [KASURI, 0], belt: '#c99a3c', under: '#a59c8a', collar: '#17394f', dyes: ['#bfe0ee', '#f0d9a0', '#d8a646', '#8a6a44'], legs: '#2b3348', bell: true, bow: true, face: { eye: '#3f86c9', glow: '#9fdcff', child: true, brow: 'kind', thick: 6.5, smile: 0.35 } },
+  'O-Kiku': { kanji: '菊', color: '#ffc46b', kind: 'woman', size: 0.88, head: 1.08, skin: '#dcae8c', hair: 'bun', hairC: '#86828a', pin: '#d8453a', robe: '#6b2f35', pattern: [BLOSSOM, 0], belt: '#b98a3a', beltPattern: [SHELL, 1], under: '#b0a48e', collar: '#2c1a22', dyes: ['#e9b7a0', '#6a4415', '#d8a646', '#8a6a44'], lining: '#c9772e', stoop: 0.13, hold: 'kettle', apron: '#a89a80', apronMark: '菊', shawl: '#8d7f8f', face: { eye: '#7a5236', glow: '#c48f5a', old: true, brow: 'kind', thick: 5, smile: 0.75, squint: 0.3 } },
+  Daigo: { kanji: '大', color: '#b6d56a', kind: 'man', size: 1.06, head: 1.06, skin: '#bd7f55', hair: 'tied', hairC: '#1d130f', pin: '#b9b2a2', bandPattern: [DOTS, 3], robe: '#46662f', pattern: [STRIPE, 1], sleeve: 0.5, belt: '#28361f', under: '#9c9480', collar: '#22301a', dyes: ['#dfe8b0', '#2c431d', '#d8a646', '#2d4a78'], legs: '#2a3440', wide: 1.12, hold: 'broom', towel: '#a9a596', strawHat: true, tie: '#a33a24', face: { eye: '#7a5630', glow: '#c89a58', brow: 'kind', thick: 10, smile: 0.8, squint: 0.16, wideMouth: 14 } },
+  Tetsu: { kanji: '鉄', color: '#ff8f5a', kind: 'woman', size: 0.98, head: 1.06, skin: '#cf946b', hair: 'tied', hairC: '#6b1f14', pin: '#202c4c', bandPattern: [CHECK, 0], robe: '#222b48', pattern: [HEMP, 0], sleeve: 0, hem: 0.44, belt: '#7a3a1e', under: '#8f8674', collar: '#11172a', dyes: ['#8f9cc4', '#d8c9a0', '#d8a646', '#8a6a44'], plainKnot: true, legs: '#2a2430', tie: '#b8432a', apron: '#4a2c1e', hold: 'hammer', face: { eye: '#c8702c', glow: '#ffc06a', brow: 'angry', lash: true, thick: 7, smile: 0.05 } },
+  Nami: { kanji: '波', color: '#7fe0d0', kind: 'woman', size: 0.93, head: 1.08, skin: '#ecc5a8', hair: 'long', hairC: '#10242f', pin: '#7fe0d0', ribbon: '#3fa89c', robe: '#2f7f86', pattern: [WATER, 0], skirt: '#1f5f6c', skirtPattern: [WAVES, 0], belt: '#cdbb8e', beltPattern: [TREASURE, 1], under: '#b9b6ac', collar: '#174650', dyes: ['#a8e2dc', '#7c5a2c', '#d8a646', '#8a6a44'], lining: '#e0a08a', sleeve: 1.15, face: { eye: '#2f8f8a', glow: '#a4fff0', lash: true, brow: 'soft', thick: 4.6, smile: -0.12 } },
+  Iwao: { kanji: '岩', color: '#b9c2d6', kind: 'man', size: 1.03, head: 1.04, skin: '#c18c66', hair: 'topknot', hairC: '#8f8f98', robe: '#2b3348', pattern: [DOTS, 0], hakama: '#262c40', hakamaPattern: [STRIPE, 1], belt: '#6d231a', under: '#a09a8c', collar: '#141a2a', dyes: ['#8390b4', '#56617f', '#d8a646', '#8a6a44'], wings: '#3a445e', wingsMark: '岩', hold: 'spear', stoop: 0.04, face: { eye: '#6a7484', glow: '#b4c4d8', old: true, brow: 'angry', thick: 10, beard: true, goatee: true, smile: -0.25 } },
+  Setsu: { kanji: '雪', color: '#9ec8ff', kind: 'woman', size: 0.95, head: 1.08, skin: '#f2d0ba', hair: 'long', hairC: '#15131f', pin: '#ff6a4a', ribbon: '#c8261c', robe: '#a79fb0', pattern: [BLOSSOM, 0], hakama: '#9c1f1c', hakamaPattern: [PLAIN, 0], belt: '#8c1a18', under: '#c04a3c', collar: '#b9b2c0', dyes: ['#d8d0e2', '#c8261c', '#d8a646', '#8a6a44'], lining: '#b8302a', sleeve: 1.4, plainKnot: true, ink: true, hold: 'brush', face: { eye: '#3f63b8', glow: '#a9c8ff', lash: true, brow: 'kind', thick: 4.4, smile: 0.45 } },
+  Genzo: { kanji: '玄', color: '#e2b04a', kind: 'man', size: 1.08, head: 1.03, skin: '#c89069', hair: 'topknot', hairC: '#2a2228', robe: '#4a3a52', pattern: [SHELL, 0], hakama: '#33293c', hakamaPattern: [STRIPE, 1], belt: '#b98a34', under: '#a89c86', collar: '#1b1320', dyes: ['#7a6688', '#6d5f78', '#d8a646', '#8a6a44'], wide: 1.1, coat: '#241630', coatLining: '#b5842e', coatPattern: [TREASURE, 1], face: { eye: '#8a5a34', glow: '#d8a060', h: 13.5, brow: 'soft', thick: 10, beard: true, smile: 0.1 } },
+  Hachi: { kanji: '鴉', color: '#ffb52e', kind: 'man', size: 1.12, head: 1.04, skin: '#b57c55', hair: 'short', hairC: '#0f0c12', robe: '#1c1626', pattern: [ARROW, 0], sleeve: 0.8, belt: '#9c3a18', under: '#8f8674', collar: '#0d0a12', dyes: ['#3d3450', '#d8a646', '#d8a646', '#8a6a44'], legs: '#15121c', wide: 1.2, coat: '#120e18', coatLining: '#8a2f16', feathers: true, face: { eye: '#8a561c', glow: '#ffc05a', h: 14, brow: 'soft', thick: 12, beard: true, goatee: true, smile: 0.4, wideMouth: 14 } },
   // The one under the oni mask, and a traveller who comes much later.
-  Haru: { kanji: '春', color: '#ff9db8', kind: 'man', size: 1, head: 1.06, skin: '#d9a684', hair: 'short', hairC: '#3b2a26', robe: '#46548a', skirt: '#46548a', belt: '#e0170f', under: '#e6dcc4', face: { eye: '#7a4a2c', glow: '#e0a060', brow: 'kind', h: 15, thick: 7 } },
-  Girl: { kanji: '旅', color: '#c8e6a0', kind: 'child', size: 0.8, head: 1.25, skin: '#e9bd98', hair: 'tied', hairC: '#4a2c1e', pin: '#6fa04a', robe: '#8a6a3a', skirt: '#8a6a3a', belt: '#4a6a3a', under: '#efe4cc', face: { eye: '#5a8a3a', glow: '#c4f08a', child: true, lash: true, brow: 'kind', thick: 5 } },
-  Sahei: { kanji: '平', color: '#ffc46b', kind: 'man', size: 0.94, head: 1.08, skin: '#d9a884', hair: 'topknot', hairC: '#dcdce0', robe: '#5a5146', skirt: '#4a4238', belt: '#8a7a5a', under: '#e6dcc4', stoop: 0.18, face: { eye: '#6b5a4a', old: true, brow: 'kind', smile: true, beard: '#e6e6ea' } },
-  Genzo: { kanji: '玄', color: '#e2b04a', kind: 'man', size: 1.08, head: 1.05, skin: '#d3a07c', hair: 'topknot', hairC: '#3a3238', robe: '#3c2246', skirt: '#2e1a38', belt: '#d8a646', under: '#f0e4cc', wide: 1.1, coat: '#5a2f5e', face: { eye: '#7a5230', h: 13, brow: 'soft', thick: 9, beard: '#3a3238', stern: true } },
+  Haru: { kanji: '春', color: '#ff9db8', kind: 'man', size: 1, head: 1.05, skin: '#d29a76', hair: 'tied', bandana: false, hairC: '#2a1c18', pin: '#c8261c', robe: '#2f3f74', pattern: [WAVES, 0], hakama: '#2a2c42', hakamaPattern: [PLAIN, 0], belt: '#a8180f', under: '#a59c8a', collar: '#1a2346', dyes: ['#6f8cc8', '#56617f', '#d8a646', '#8a6a44'], towel: '#b01a10', face: { eye: '#8a522e', glow: '#eab070', brow: 'kind', h: 17, thick: 7.5, smile: 0.2 } },
+  Girl: { kanji: '旅', color: '#c8e6a0', kind: 'child', size: 0.8, head: 1.22, skin: '#e4b48e', hair: 'tied', hairC: '#3a2016', pin: '#5f8f3e', bandana: false, robe: '#96702c', pattern: [ARROW, 0], belt: '#4a6a3a', under: '#b3a88e', collar: '#4a3212', dyes: ['#e6cf8e', '#d8a646', '#d8a646', '#8a6a44'], legs: '#4a3a2c', pack: '#4f7a4a', bow: true, face: { eye: '#5a8a3a', glow: '#c4f08a', child: true, lash: true, brow: 'kind', thick: 5.5, smile: 0.4 } },
+  Sahei: { kanji: '平', color: '#ffc46b', kind: 'man', size: 0.94, head: 1.06, skin: '#cf9c76', hair: 'topknot', hairC: '#96969e', robe: '#5b4a36', pattern: [KASURI, 0], sleeve: 0.7, belt: '#6a5a3a', under: '#a59c8a', collar: '#2c2318', dyes: ['#b8a47e', '#d8a646', '#d8a646', '#8a6a44'], legs: '#3a342c', stoop: 0.15, towel: '#8f98a8', bucket: true, face: { eye: '#7a6448', glow: '#c8a870', old: true, brow: 'kind', thick: 7, smile: 0.7, squint: 0.24, beard: true } },
 };
 
-const plain = (outfit) => { // clothes and hands as stiff pieces on their bones
-  const L = outfit, plates = { hips: new Kit(), chest: new Kit(), head: new Kit() }; for (const n of ['upper', 'fore', 'thigh', 'shin', 'foot']) plates[n] = [new Kit(), new Kit()];
-  const add = (kit, g, color, pos = [0, 0, 0], rot = [0, 0, 0], scale = 1) => kit.add(g, { color, id: B, pos, rot, scale });
-  // The collar, crossed left over right, and the bow of the belt.
-  const w = L.slim ?? 1, band = (s, r, color, out) => add(plates.chest, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(s * 0.01, 0.455, -0.072), V(s * 0.068, 0.44, -0.02), V(s * 0.07, 0.4, 0.062 * w + out), V(s * 0.052, 0.345, 0.128 * w + out), V(s * 0.012, 0.25, 0.158 * w + out), V(s * -0.05, 0.12, 0.139 * w + out)]), 22, r, 7), color);
-  for (const s of [-1, 1]) { band(s, 0.021, L.under, s > 0 ? 0.008 : 0.002); band(s * 1.32, 0.015, new THREE.Color(L.robe).multiplyScalar(0.7), s > 0 ? 0.004 : -0.002); }
-  add(plates.chest, new THREE.SphereGeometry(0.06, 12, 8), L.skin, [0, 0.385, 0.05 * w], [0, 0, 0], [0.9, 1.1, 0.95]);
-  add(plates.hips, cyl(0.168, 0.176, 0.13, 24), L.belt, [0, 0.13, 0], [0, 0, 0], [1.04, 1, 0.84]);
-  if (L.kind === 'woman') { add(plates.hips, box(0.2, 0.17, 0.07), L.belt, [0, 0.17, -0.165], [0.12, 0, 0]); add(plates.hips, cyl(0.172, 0.172, 0.02, 24), L.under, [0, 0.135, 0], [0, 0, 0], [1.05, 1, 0.86]); }
-  else { add(plates.hips, new THREE.CapsuleGeometry(0.014, 0.16, 3, 6), L.belt, [0.07, 0.0, 0.16], [0.05, 0, 0.15]); add(plates.hips, new THREE.CapsuleGeometry(0.014, 0.12, 3, 6), L.belt, [0.1, 0.02, 0.155], [0.05, 0, 0.4]); }
-  if (L.apron) add(plates.hips, box(0.24, 0.42, 0.012), L.apron, [0, -0.13, 0.178], [-0.06, 0, 0]);
-  if (L.coat) for (const s of [-1, 1]) { add(plates.chest, box(0.13, 0.5, 0.03), L.coat, [s * 0.135, 0.12, 0.125], [-0.02, s * 0.35, s * -0.06]); add(plates.chest, sph(0.1), L.coat, [s * 0.19, 0.34, 0], [0, 0, s * -0.4], [1.1, 0.7, 1.15]); add(plates.chest, box(0.2, 0.62, 0.03), L.coat, [s * 0.1, 0.08, -0.165], [0.05, s * -0.2, 0]); }
-  if (L.armour) { add(plates.chest, cyl(0.19, 0.175, 0.3, 20), '#2a3040', [0, 0.17, 0.004], [0, 0, 0], [1.04, 1, 0.86]); for (let i = 0; i < 4; i++) add(plates.chest, new THREE.TorusGeometry(0.188, 0.006, 5, 26), '#8c2f24', [0, 0.06 + i * 0.075, 0.004], [PI / 2, 0, 0], [1.04, 0.86, 1]); for (const i of [0, 1]) for (let r = 0; r < 3; r++) add(plates.upper[i], box(0.15, 0.075, 0.03), r % 2 ? '#333a4e' : '#2a3040', [0, 0.03 + r * 0.068, 0.07 + r * 0.006], [0.12, 0, 0]); }
-  if (L.bell) { add(plates.hips, new THREE.CylinderGeometry(0.02, 0.034, 0.05, 12), '#eef2ff', [0.15, 0.02, 0.12]); add(plates.hips, sph(0.02, 10, 8), '#eef2ff', [0.15, 0.045, 0.12]); add(plates.hips, cyl(0.005, 0.005, 0.07, 5), '#d8432c', [0.15, 0.085, 0.12]); }
-  for (const i of [0, 1]) {
-    const s = i ? -1 : 1, fore = plates.fore[i], skin = L.skin;
-    if (!L.bare) add(fore, box(0.075, 0.21, L.kind === 'woman' ? 0.27 : 0.16), L.robe, [0, 0.14, L.kind === 'woman' ? 0.12 : 0.055], [0.08, 0, 0]); // the sleeve hangs from the arm
-    if (!L.bare) add(fore, box(0.079, 0.02, L.kind === 'woman' ? 0.275 : 0.165), L.under, [0, 0.247, L.kind === 'woman' ? 0.125 : 0.058], [0.08, 0, 0]);
-    add(fore, cyl(0.027, 0.032, 0.12, 9), skin, [0, 0.24, 0]); add(fore, sph(0.036), skin, [0, 0.318, 0], [0, 0, 0], [0.8, 1.15, 1]);
-    add(fore, new THREE.CapsuleGeometry(0.011, 0.04, 3, 6), skin, [s * -0.02, 0.325, 0.03], [0.6, 0, 0]);
-    for (let q = 0; q < 4; q++) add(fore, new THREE.CapsuleGeometry(0.0095, 0.035, 3, 6), L.ink && q < 2 ? '#14121c' : skin, [0, 0.358 - Math.abs(q - 1.5) * 0.004, -0.024 + q * 0.0165], [0.05 * (q - 1.5), 0, 0]);
-    add(plates.foot[i], new THREE.CapsuleGeometry(0.038, 0.12, 4, 8), '#efe8da', [0, -0.035, 0.045], [PI / 2, 0, 0], [1, 1, 0.8]); add(plates.foot[i], box(0.085, 0.024, 0.23), '#6b4a2c', [0, -0.073, 0.045]); add(plates.foot[i], new THREE.TorusGeometry(0.036, 0.007, 5, 10, PI), L.belt, [0, -0.045, 0.075], [0.3, 0, 0], [1, 0.9, 1]);
+// What makes one body somebody: coats, aprons, wings, packs.
+function dress(S, L, { at, outward, waist, wrap: legs }) {
+  const wide = L.wide ?? 1, cloth = (what) => (q) => [q.x, q.y, ...(what ?? [PLAIN, 0])];
+  if (L.coat) { // haori: open in front, a straight collar down both sides, a cord that holds them together
+    const y0 = 1.5, y1 = L.feathers ? 0.66 : 0.5, round = (out) => (u, v) => { const y = lerp(y0, y1, v), gap = lerp(0.36, 0.62, smooth(0, 0.8, v)), a = lerp(gap, PI * 2 - gap, u), p = at(Math.max(y, 0.9), a, out + 0.05 * smooth(1.0, 0.5, y) + 0.007 * Math.sin(a * 9) * smooth(1.1, 0.6, y)); p.y = y; return p; };
+    const hang = (q) => { const h = smooth(1.0, 0.6, q.y) * 0.5, l = smooth(-0.15, 0.15, q.x); return [...waist(q).map(([n, w]) => [n, w * (1 - h)]), ['thigh0', h * l], ['thigh1', h * (1 - l)]]; };
+    S.add(sheet(48, 22, round(0.026), true), hang, { color: L.coat, wear: (q, [u, v]) => [u * 1.3, q.y, ...(v > 0.62 ? L.coatPattern ?? [PLAIN, 0] : [PLAIN, 0])], shade: (q) => 1 - 0.15 * smooth(1.35, 1.5, q.y) }); S.add(sheet(48, 12, round(0.02)), hang, { color: L.coatLining, wear: cloth([PLAIN, 0]), shade: () => 0.7 });
+    for (const s of [-1, 1]) { S.add(band([V(s * 0.055, 1.555, -0.05), V(s * 0.086, 1.52, 0.02), ...[1.44, 1.3, 1.1, 0.9, 0.7, y1].map((y) => { const p = at(Math.max(y, 0.9), s * lerp(0.36, 0.62, smooth(0, 0.8, (y0 - y) / (y0 - y1))), 0.034 + 0.05 * smooth(1.0, 0.5, y)); p.y = y; return p; })], 0.05, 0.01, outward, 34), hang, { color: L.coatLining, wear: cloth([PLAIN, 0]), shade: () => 0.8 }); const c = at(1.24, s * 0.44, 0.05); S.add(band([c, V(c.x * 0.45, 1.205, c.z + 0.022), V(s * 0.004, 1.2, c.z + 0.028)], 0.01, 0.008, () => V(0, 0, 1), 12), 'chest', { color: '#a89c86', wear: [0, 0, 19, 0] }); }
+    S.pin(sph(0.014, 12, 8), 'chest', { color: '#c9bfa8', pos: [0, 0.085, 0.215 * wide] }); S.pin(cyl(0.004, 0.012, 0.05, 8), 'chest', { color: '#c9bfa8', pos: [0, 0.05, 0.215 * wide] });
+    if (L.feathers) for (let i = 0; i < 26; i++) { const a = lerp(0.55, PI * 2 - 0.55, i / 25), p = at(1.46, a, 0.05); S.add(strand([[p.x * 0.72, 1.51, p.z * 0.72], [p.x * 1.02, 1.5, p.z * 1.02], [p.x * 1.2, 1.43 - (i % 3) * 0.012, p.z * 1.22]], 0.05, 0.25), 'chest', { color: i % 2 ? '#17131f' : '#0c0a10', wear: (q, [u, v]) => [u, v, 21, 0] }); }
   }
-  if (L.hold) HOLD[L.hold](plates.fore[1]);
-  const big = L.head ?? 1, hair = new Kit(); HAIR[L.hair](hair, L.hair === 'bald' ? L.skin : L.hairC, L.pin); for (const s of [-1, 1]) add(hair, sph(0.022, 8, 6), L.skin, [s * 0.108, 0.108, -0.004], [0, 0, 0], [0.5, 1.3, 0.9]);
-  plates.head.add(hair.build(), { id: B, scale: big, color: '#fff' }); plates.head.parts[0].setAttribute('color', hair.build().getAttribute('color'));
-  return plates;
-};
-
+  if (L.wings) for (const s of [-1, 1]) { // kataginu: starched, wider than he is
+    S.add(sheet(14, 10, (u, v) => V(s * lerp(0.055, 0.335, u), lerp(1.525, 1.41, u) - 0.012 * Math.sin(u * PI) + (v - 0.5) * 0 - v * 0.025 * u, lerp(0.095, -0.135, v) * lerp(0.95, 0.72, u))), 'chest', { color: L.wings, wear: (q) => [q.x, q.z, ...[DOTS, 1]] });
+    for (const z of [1, -1]) S.add(band([V(s * 0.17, 1.47, 0.09 * z), at(1.38, z > 0 ? s * 0.62 : PI - s * 0.62, 0.012), at(1.25, z > 0 ? s * 0.5 : PI - s * 0.5, 0.012), at(1.06, z > 0 ? s * 0.34 : PI - s * 0.34, 0.012)], 0.125, 0.007, outward, 18), waist, { color: L.wings, wear: (q) => [q.x, q.y, DOTS, 1] });
+    S.pin(cyl(0.016, 0.016, 0.004, 20), 'chest', { color: '#b9b4a4', pos: [s * 0.095, 0.24, 0.145 * wide], rot: [PI / 2, 0, 0] });
+  }
+  if (L.hakama) S.add(sheet(14, 6, (u, v) => { const p = at(lerp(1.17, 1.02, v), PI + (u - 0.5) * lerp(0.9, 1.3, v), 0.02); return p; }, true), waist, { color: L.hakama, wear: cloth(L.hakamaPattern), shade: () => 0.9 }); // the stiff board in the small of the back
+  if (L.apron) { S.add(sheet(18, 14, (u, v) => { const y = lerp(1.04, L.kind === 'woman' && !L.plainKnot ? 0.36 : 0.5, v), p = at(Math.max(y, 0.9), (u - 0.5) * lerp(1.5, 1.75, v), 0.02 + 0.03 * smooth(0.95, 0.4, y) + 0.003 * Math.sin(u * 22)); p.y = y; return p; }, true), (q) => legs(q), { color: L.apron, wear: cloth([PLAIN, 0]), shade: (q) => 1 - 0.2 * smooth(0.95, 1.04, q.y) }); S.add(sheet(40, 3, (u, v) => at(lerp(1.055, 1.03, v), u * PI * 2, 0.024), true), waist, { color: L.apron, wear: [0, 0, 19, 0], shade: () => 0.85 }); }
+  if (L.tie) { const c = [V(0.13, 1.47, 0.085), V(0.215, 1.4, 0.04), V(0.2, 1.31, -0.06), V(0.05, 1.33, -0.135), V(-0.12, 1.46, -0.105), V(-0.13, 1.47, 0.085), V(-0.215, 1.4, 0.04), V(-0.2, 1.31, -0.06), V(-0.05, 1.33, -0.135), V(0.12, 1.46, -0.105), V(0.13, 1.47, 0.085)].map((p) => p.multiply(V(wide, 1, wide))); S.add(band(c, 0.022, 0.009, outward, 70), 'chest', { color: L.tie, wear: [0, 0, 19, 0] }); } // tasuki: the cord that holds sleeves out of the way
+  if (L.towel) { S.pin(new THREE.TorusGeometry(0.079, 0.02, 10, 30), 'chest', { color: L.towel, pos: [0, 0.41, -0.012], rot: [PI / 2 + 0.3, 0, 0], scale: [1.08, 1.05, 1.1], wear: (q) => [q.x + q.z, q.y, DOTS, 3] }); for (const s of [-1, 1]) S.add(band([V(s * 0.058, 1.5, 0.07), at(1.42, s * 0.36, 0.024), at(1.3, s * 0.26, 0.022)], 0.05, 0.012, outward, 14), 'chest', { color: L.towel, wear: (q) => [q.x, q.y, DOTS, 3] }); }
+  if (L.shawl) S.add(sheet(44, 8, (u, v) => { const a = u * PI * 2, y = lerp(1.5, 1.33 - 0.09 * Math.max(Math.cos(a), 0) - 0.05 * Math.max(-Math.cos(a), 0), v); return at(y, a, 0.03 + 0.004 * Math.sin(a * 10)); }, true), waist, { color: L.shawl, wear: (q, [u]) => [u, q.y, CHECK, 3], shade: (q) => 0.92 });
+  if (L.strawHat) S.pin(new THREE.ConeGeometry(0.25, 0.12, 32, 3, true), 'chest', { color: '#a5803f', pos: [0, 0.3, -0.2], rot: [-1.35, 0, 0], wear: (q) => [Math.atan2(q.x, q.y - 1.41) * 0.6, q.y, STRIPE, 3] });
+  if (L.pack) { S.pin(sph(0.13, 24, 16), 'chest', { color: L.pack, pos: [0, 0.14, -0.23], scale: [1.15, 0.95, 0.8], wear: (q) => [q.x, q.y, HEMP, 0] }); for (const s of [-1, 1]) S.add(strand([[s * 0.1, 1.33, -0.27], [s * 0.16, 1.42, -0.12], [s * 0.1, 1.46, 0.07], [0, 1.31, 0.145]], 0.045, 0.5, 1), 'chest', { color: L.pack, wear: [0, 0, 19, 0] }); S.pin(sph(0.022, 10, 8), 'chest', { color: L.pack, pos: [0, 0.195, 0.15] }); }
+  if (L.bow) for (const s of [-1, 1]) { S.pin(sheet(8, 12, (u, v) => { const a = v * PI * 2; return V(s * (0.012 + 0.055 * (1 - Math.cos(a)) * 0.9), (u - 0.5) * 0.055 + 0.026 * Math.sin(a) , -0.02 - 0.02 * Math.sin(a * 0.5)); }), 'sash', { color: L.belt, wear: [0, 0, 19, 0], pos: [0, -0.1, 0] }); S.pin(sheet(4, 8, (u, v) => V(s * (0.01 + v * 0.04) + (u - 0.5) * 0.04, -v * 0.2, -0.012)), 'sash', { color: L.belt, wear: [0, 0, 19, 0], pos: [0, -0.1, 0] }); }
+  if (L.bell) { S.pin(new THREE.CylinderGeometry(0.016, 0.031, 0.045, 18), 'hips', { color: '#e6ecff', pos: [0.13, -0.02, 0.13] }); S.pin(sph(0.0165, 14, 10), 'hips', { color: '#e6ecff', pos: [0.13, 0.003, 0.13] }); S.pin(cyl(0.004, 0.004, 0.08, 6), 'hips', { color: '#d8432c', pos: [0.13, 0.045, 0.13] }); }
+  if (L.ink) for (const [n, y] of [['indexTip1', 0.018], ['tips1', 0.02], ['thumb1', 0.056]]) S.pin(sph(0.0104, 10, 8), n, { color: '#0b0a12', pos: [0, y, 0.002], scale: [1, 1.5, 1.02] });
+  if (L.hold) S.kit((() => { const k = new Kit(); HOLD[L.hold](k); return k; })(), 'hand1', FIST);
+  if (L.bucket) S.kit(new Kit().add(cyl(0.12, 0.1, 0.17, 18), { color: '#7a5a34', id: B, pos: [0, 0.31, 0.3], rot: [-PI / 2, 0, 0] }).add(new THREE.TorusGeometry(0.115, 0.006, 6, 22, PI), { color: '#c4ab72', id: B, pos: [0, 0.31, 0.2], rot: [-PI / 2, 0, 0] }), 'hand1', FIST);
+}
+const patterns = new Map(); // the same person is sewn only once
+function tailor(name) {
+  if (!patterns.has(name)) { const L = { ...FOLK[name] }; L.hem ??= HEM[L.kind]; L.sleeveColor ??= L.robe; L.collar = `#${new THREE.Color(L.robe).multiplyScalar(0.62).getHexString()}`; if (L.coat) { L.sleeveColor = L.coat; L.sleevePattern = [PLAIN, 0]; L.lining = L.coatLining; } const { S, ...rest } = sew(L.plainKnot ? { ...L, kind: 'woman', plain: true } : L); dress(S, L, rest); crown(S, L); patterns.set(name, [L, S.geometry()]); }
+  return patterns.get(name);
+}
 // Only the head: face and hair as one group, for a fighter who takes his mask off.
 export function head(name, own) {
-  const L = FOLK[name], g = new THREE.Group(), k = new Kit(), big = L.head ?? 1; HAIR[L.hair](k, L.hairC, L.pin); for (const s of [-1, 1]) k.add(sph(0.022, 8, 6), { color: L.skin, id: B, pos: [s * 0.108, 0.108, -0.004], scale: [0.5, 1.3, 0.9] });
-  k.add(cyl(0.05, 0.058, 0.14, 14), { color: L.skin, id: B, pos: [0, -0.02, -0.012] });
-  const hair = new THREE.Mesh(k.build(), makeSurface(null, own)), face = new THREE.Mesh(faceShape(L.skin), makeSurface(paintFace({ hair: L.hairC, ...L.face }, 'look'), own)); face.position.y = 0.12; g.add(hair, face); g.scale.setScalar(big);
-  for (const m of [hair, face]) { m.frustumCulled = false; m.layers.enable(2); } return g;
+  const L = { ...FOLK[name] }, S = new Sewing(); crown(S, L); S.pin(cyl(0.047, 0.056, 0.13, 18), 'head', { color: L.skin, wear: [0, 0, 0, 0], pos: [0, -0.03, -0.008] }); const g = S.geometry(false); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.translate(0, -(HIP + 0.603), -0.01);
+  const u = nature(L); u.uAura = own.uAura; u.uHit = own.uHit; if (own.uFade) u.uFade = own.uFade; const mesh = new THREE.Mesh(g, makeSurface(null, u, false, true)), group = new THREE.Group(), face = new Face(u, L); mesh.frustumCulled = false; mesh.layers.enable(2); group.add(mesh); group.who = name; group.live = (dt, time, talking) => face.update(dt, time, talking, [0, 0], undefined); return group;
 }
 
+// ---- how they talk with their hands: where each hand goes (from the middle of the chest), which way the palm looks, how the fingers are ----
+const G = (r, l, more) => ({ r, l, ...more });
+const GESTURES = {
+  offer: G([0.2, -0.13, 0.36, 'up', 0.25], null), both: G([0.24, -0.12, 0.31, 'up', 0.2], [0.24, -0.12, 0.31, 'up', 0.2]), heart: G([0.03, 0.1, 0.165, 'in', 0.3], null), count: G([0.16, 0.12, 0.3, 'side', 0.9, 0], null), think: G([0.05, 0.31, 0.2, 'in', 0.7, 0.2], [0.06, 0.0, 0.22, 'in', 0.5]), wave: G([0.3, 0.36, 0.2, 'out', 0.05], null), away: G([0.36, 0.02, 0.27, 'down', 0.15], null), press: G([0.06, -0.02, 0.25, 'in', 0.35], [0.06, -0.03, 0.25, 'in', 0.35]), small: G([0.17, -0.03, 0.3, 'side', 0.55], [0.15, -0.16, 0.26, 'in', 0.5]),
+};
+const LIVELY = ['offer', 'both', 'count', 'away', 'small', 'heart'], QUIET = ['press', 'small', 'heart', 'think'];
+
 export class Folk {
-  yaw = 0; speed = 0; gaze = null; pose = 'stand'; talking = 0; bow = 0; #phase = 0; #look = [0, 0]; #blink = 2; #mix = {}; #goal = null; #turn = null;
+  yaw = 0; speed = 0; gaze = null; pose = 'stand'; talking = 0; bow = 0; #phase = 0; #look = [0, 0]; #mix = {}; #goal = null; #turn = null; #act = null; #rest = 0; #swing = [V(), V()]; #hands = [V(), V()]; #lag = [0, 0]; #beat = 0; #skip = 0; #late = 0; #half = 0;
 
   constructor(name, x, z, yaw = 0) {
-    const L = this.look = { ...FOLK[name], hakama: '#4a4038', sock: '#efe8da', wrap: FOLK[name].skin, closed: true, slim: FOLK[name].wide ?? (FOLK[name].kind === 'woman' ? 0.9 : 1), hem: HEM[FOLK[name].kind] };
-    L.under = `#${new THREE.Color(L.under).multiplyScalar(0.62).getHexString()}`; // white cloth would outshine the lanterns
-    if (L.kind !== 'woman') L.hakama = L.skirt; if (L.bare) L.wrap = L.skin;
-    const own = this.own = { uAura: { value: new THREE.Vector4() }, uHit: { value: 0 }, uFade: { value: 0 } };
-    this.name = name; this.group = new THREE.Group(); this.root = new THREE.Group(); this.position = this.group.position; this.position.set(x, 0, z); this.yaw = this.#look.at = yaw;
-    this.rig = new Rig(plain(L), L, makeSurface(null, own)); this.root.add(this.rig.mesh); this.group.add(this.root); this.root.scale.setScalar(L.size);
-    this.faces = ['look', 'blink', 'talk'].map((s) => paintFace({ hair: L.hairC, ...L.face }, s));
-    this.skin = makeSurface(this.faces[0], own); this.face = new THREE.Mesh(faceShape(L.skin), this.skin); this.face.position.y = 0.12 * (L.head ?? 1); this.face.scale.setScalar(L.head ?? 1); this.face.frustumCulled = false; this.face.layers.enable(2);
-    this.rig.head.add(this.face); this.off = (name.length * 1.7) % 5;
+    const [L, geometry] = tailor(name); this.look = L; this.name = name; this.own = nature(L); this.face = new Face(this.own, L);
+    this.group = new THREE.Group(); this.root = new THREE.Group(); this.position = this.group.position; this.position.set(x, 0, z); this.yaw = yaw; this.rig = bones();
+    this.mesh = new THREE.SkinnedMesh(geometry, makeSurface(null, this.own, false, true)); this.mesh.add(...this.rig.roots); this.mesh.bind(this.rig.skeleton, new THREE.Matrix4()); this.mesh.boundingSphere = new THREE.Sphere(V(0, 0.95, 0), 1.7); this.mesh.layers.enable(2);
+    this.root.add(this.mesh); this.group.add(this.root); this.root.scale.setScalar(L.size); this.off = (name.length * 1.7 + name.charCodeAt(0) * 0.31) % 5; this.lively = ['Daigo', 'Hachi', 'Ren', 'Tetsu', 'O-Kiku', 'Girl'].includes(name) ? 1 : 0;
     this.update(0.016, 0, () => 1, null);
   }
   // Walks there by himself. Returns a promise that ends when he has arrived.
@@ -160,7 +180,7 @@ export class Folk {
   // The middle of the face, for the camera.
   get eyes() { return V(this.position.x, this.position.y + (this.pose === 'sit' ? 1.06 : 1.7) * this.look.size, this.position.z); }
 
-  // floorAt(x, z, from). eye: where the camera is; people far from it are not moved at all.
+  // floorAt(x, z, from). eye: where the camera is; people far from it move less often, and very far ones not at all.
   update(dt, time, floorAt, eye) {
     if (this.going) { const g = this.going; g[2] += dt; this.own.uFade.value = lerp(g[0], g[1], clamp(g[2] / g[3])); if (g[2] > g[3]) this.going = null; }
     if (this.held) this.held = false; else if (this.#goal) {
@@ -170,49 +190,73 @@ export class Folk {
     } else { this.speed *= Math.exp(-dt * 9); if (this.#turn !== null) { const to = wrap(this.#turn - this.yaw); this.yaw += clamp(to, -3.4 * dt, 3.4 * dt); if (Math.abs(to) < 0.03) this.#turn = null; } }
     if (!this.led) { this.position.x += Math.sin(this.yaw) * this.speed * dt; this.position.z += Math.cos(this.yaw) * this.speed * dt; }
     if (this.free !== true && !this.led) this.position.y = lerp(this.position.y || 1, floorAt(this.position.x, this.position.z, (this.position.y || 1) + 1.2), this.position.y ? 1 - Math.exp(-dt * 14) : 1);
-    this.root.rotation.y = this.yaw;
-    if (eye && Math.hypot(eye.x - this.position.x, eye.z - this.position.z) > 45) return (this.group.visible = Math.hypot(eye.x - this.position.x, eye.z - this.position.z) < 75), undefined;
-    this.group.visible = this.own.uFade.value < 0.995 && !this.unseen;
+    this.root.rotation.y = this.yaw; this.talking = Math.max(0, this.talking - dt);
+    if (eye) { const far = Math.hypot(eye.x - this.position.x, eye.z - this.position.z); this.group.visible = far < 75 && this.own.uFade.value < 0.995 && !this.unseen; if (far > 45 || !this.group.visible) return; this.#late += dt; if (far > 14 && ++this.#skip % (far > 26 ? 4 : 2)) return; dt = this.#late; this.#late = 0; }
+    this.#move(dt, time);
+  }
 
-    // Blinking and talking are just another picture.
-    this.talking = Math.max(0, this.talking - dt); this.#blink -= dt; if (this.#blink < -0.12) this.#blink = 1.6 + Math.random() * 3.5;
-    this.skin.uniforms.uPattern.value = this.faces[this.#blink < 0 ? 1 : this.talking > 0 && Math.sin(time * 17) > -0.15 ? 2 : 0];
-
-    const soft = (r) => 1 - Math.exp(-dt * r), mix = (n) => (this.#mix[n] = lerp(this.#mix[n] ?? 0, this.pose === n && this.speed < 0.3 ? 1 : 0, soft(5)));
-    const v = this.speed / this.look.size, move = smooth(0.08, 0.7, v), stride = lerp(0.75, 1.25, smooth(0.5, 2.6, v)) * (this.look.kind === 'woman' ? 0.72 : 1); this.#phase = (this.#phase + v * dt / stride) % 1;
+  #move(dt, time) {
+    const L = this.look, soft = (r) => 1 - Math.exp(-dt * r), mix = (n) => (this.#mix[n] = lerp(this.#mix[n] ?? 0, this.pose === n && this.speed < 0.3 ? 1 : 0, soft(5))), woman = L.kind === 'woman';
+    const v = this.speed / L.size, move = smooth(0.08, 0.7, v), stride = lerp(0.75, 1.25, smooth(0.5, 2.6, v)) * (woman && !L.plainKnot ? 0.72 : 1); this.#phase = (this.#phase + v * dt / stride) % 1;
+    const half = Math.floor(this.#phase * 2); this.trod = half !== this.#half && move > 0.5 ? half + 1 : 0; this.#half = half; // 1, 2: a foot has just come down
     const w = this.#phase * PI * 2, t = time + this.off, breath = Math.sin(t * 1.5) * (1 - move), shift = Math.sin(t * 0.45) * 0.03 * (1 - move);
-    const sit = mix('sit'), write = mix('write'), hammer = mix('hammer'), sweep = mix('sweep'), pour = mix('pour'), guard = mix('guard'), sad = mix('sad'), hold = mix('hold'), point = mix('point'), cheer = mix('cheer'), folded = mix('stand') * (this.look.kind === 'woman' ? 1 : 0);
+    const sit = mix('sit'), write = mix('write'), hammer = mix('hammer'), sweep = mix('sweep'), pour = mix('pour'), guard = mix('guard'), sad = mix('sad'), hold = mix('hold'), point = mix('point'), cheer = mix('cheer'), stand = mix('stand');
     const beat = (t * 0.95) % 1, blow = hammer * (beat < 0.55 ? smooth(0, 0.5, beat) : 1 - smooth(0.55, 0.68, beat)), hit = hammer * Math.exp(-Math.max(0, beat - 0.66) * 14) * (beat > 0.66);
     this.struck = hammer > 0.5 && beat > 0.66 && this.was <= 0.66; this.was = beat; // the hammer has just met the steel
-    const stoop = (this.look.stoop ?? 0) + sad * 0.24 + pour * 0.12 + sweep * 0.2 + hit * 0.1 + this.bow, { hips, chest, head, thigh, shin, foot, upper, fore } = this.rig;
-    const hip = V(Math.sin(w) * 0.018 * move + shift, 0.965 + Math.cos(w * 2) * 0.014 * move - 0.012 - sit * 0.63 + breath * 0.003 - this.bow * 0.02 + cheer * Math.abs(Math.sin(t * 7)) * 0.05, -this.bow * 0.12 - sit * 0.1);
+    const { hips, chest, head: skull_, thigh, shin, foot, upper, fore, hand, sleeve, tail, sash } = this.rig;
+    // Talking: every sentence gets a gesture, every word a small push.
+    const speaks = this.talking > 0; this.#beat = lerp(this.#beat, speaks ? Math.max(0, Math.sin(time * 7.5)) : 0, soft(14)); if (this.gesture) { this.#act = { g: GESTURES[this.gesture], t: 0, long: 2.2 }; this.gesture = null; this.#rest = 1; }
+    if (speaks && !this.#act && (this.#rest -= dt) < 0) { const pool = sad > 0.4 || !this.lively ? QUIET : LIVELY; this.#act = { g: GESTURES[pool[Math.floor(Math.random() * pool.length)]], t: 0, long: 1.1 + Math.random() * 1.3 }; this.#rest = 0.25 + Math.random() * 1.2; }
+    let act = 0; if (this.#act) { const a = this.#act; a.t += dt; act = smooth(0, 0.38, a.t) * (1 - smooth(a.long, a.long + 0.5, a.t)); if (a.t > a.long + 0.5) this.#act = null; } act *= (1 - move) * (1 - hammer) * (1 - sweep) * (1 - guard) * (1 - cheer);
+
+    const stoop = (L.stoop ?? 0) + sad * 0.2 + pour * 0.1 + sweep * 0.2 + hit * 0.1 + this.bow;
+    const hip = V(Math.sin(w) * 0.018 * move + shift, HIP + Math.cos(w * 2) * 0.014 * move - 0.012 - sit * 0.63 + breath * 0.003 - this.bow * 0.02 + cheer * Math.abs(Math.sin(t * 7)) * 0.05, -this.bow * 0.12 - sit * 0.1);
     hips.position.copy(hip); hips.rotation.set(stoop * 0.35, -Math.cos(w) * 0.1 * move, shift * 0.8, 'YXZ');
     for (const i of [0, 1]) {
       const s = i ? -1 : 1, p = (this.#phase + i * 0.5) % 1, A = stride * 0.31 * move, on = p < 0.6, q = on ? p / 0.6 : (p - 0.6) / 0.4;
       const at = V(s * lerp(0.1, 0.07, move), on ? smooth(0.7, 1, q) * 0.05 * move : Math.sin(q * PI) * 0.09 * move, on ? lerp(A, -A, q) : lerp(-A, A, smooth(0, 1, q))); let pitch = (on ? smooth(0.6, 1, q) * 0.5 : lerp(0.5, -0.25, q)) * move;
       if (sit > 0.01) { at.lerp(V(s * 0.09, 0.0, -0.36), sit); pitch = lerp(pitch, 1.35, sit); } // on his knees, as one sits at a low table
-      at.y += 0.085; const top = V(s * 0.085, -0.03, 0).applyEuler(hips.rotation).add(hip), knee = joint(top, at, 0.45, 0.45, V(s * 0.16, 0, 1), V()), toes = V(s * 0.1, 0, 1);
+      at.y += 0.085; const top = V(s * 0.085, -0.03, 0).applyEuler(hips.rotation).add(hip), knee = joint(top, at, LEG, LEG, V(s * 0.16, 0, 1), V()), toes = V(s * 0.1, 0, 1);
       aim(thigh[i], top, knee, toes); aim(shin[i], knee, at, toes); foot[i].position.copy(at); foot[i].rotation.set(pitch, s * 0.12, 0, 'YXZ');
     }
-    const low = V(0, 0.15, 0).applyEuler(hips.rotation).add(hip); chest.position.copy(low); chest.rotation.set(stoop + 0.03 * move + breath * 0.012, Math.cos(w) * 0.08 * move + Math.sin(t * 1.3) * 0.12 * sweep - blow * 0.25, -shift, 'YXZ');
-    const neck = V(0, 0.5, 0.012).applyEuler(chest.rotation).add(low); head.position.copy(neck);
-    let yaw = Math.sin(t * 0.37) * 0.25 * (1 - move) * (1 - write), pitch = Math.sin(t * 0.29) * 0.05;
-    if (this.gaze) { const g = this.gaze, d = Math.hypot(g.x - this.position.x, g.z - this.position.z); if (d < 9) { yaw = clamp(wrap(Math.atan2(g.x - this.position.x, g.z - this.position.z) - this.yaw), -1.1, 1.1); pitch = clamp(-Math.atan2(g.y + 1.6 - this.position.y - 1.6 * this.look.size, Math.max(0.5, d)), -0.5, 0.4); } }
-    this.#look[0] = lerp(this.#look[0], yaw, soft(5)); this.#look[1] = lerp(this.#look[1], pitch + (this.talking > 0 ? Math.sin(time * 6) * 0.025 : 0), soft(6));
-    head.rotation.set(this.#look[1] + stoop * -0.35 + sad * 0.35 + this.bow * 0.5, this.#look[0] - Math.cos(w) * 0.04 * move, Math.sin(t * 0.6) * 0.02, 'YXZ');
-    const follow = new THREE.Euler(0, chest.rotation.y * 0.5, 0);
+    const low = V(0, 0.15, 0).applyEuler(hips.rotation).add(hip); chest.position.copy(low); chest.rotation.set(stoop + 0.03 * move + breath * 0.012 - act * 0.02 + this.#beat * 0.012, Math.cos(w) * 0.08 * move + Math.sin(t * 1.3) * 0.12 * sweep - blow * 0.25 - act * 0.05, -shift, 'YXZ');
+    const neck = V(0, 0.453, 0.01).applyEuler(chest.rotation).add(low); skull_.position.copy(neck);
+    let yaw = Math.sin(t * 0.37) * 0.25 * (1 - move) * (1 - write), pitch = Math.sin(t * 0.29) * 0.05, wantY = yaw, wantP = pitch, sees = false;
+    if (this.gaze) { const g = this.gaze, d = Math.hypot(g.x - this.position.x, g.z - this.position.z); if (d < 9) { sees = true; wantY = wrap(Math.atan2(g.x - this.position.x, g.z - this.position.z) - this.yaw); wantP = -Math.atan2(g.y + 1.55 - this.eyes.y, Math.max(0.5, d)); yaw = clamp(wantY * 0.86, -1.05, 1.05); pitch = clamp(wantP * 0.8, -0.5, 0.4); } }
+    this.#look[0] = lerp(this.#look[0], yaw, soft(5)); this.#look[1] = lerp(this.#look[1], pitch, soft(6)); const nod = this.#beat * 0.05 + (speaks ? Math.sin(time * 2.1) * 0.03 : 0);
+    skull_.rotation.set(this.#look[1] + stoop * -0.35 + sad * 0.35 + this.bow * 0.5 + nod, this.#look[0] - Math.cos(w) * 0.04 * move, Math.sin(t * 0.6) * 0.025 + (speaks ? Math.sin(time * 1.3) * 0.05 : 0) + sad * 0.05, 'YXZ');
+    this.face.update(dt, time, this.talking, [clamp((wantY - this.#look[0]) * 2.2, -1, 1), clamp((wantP - this.#look[1]) * 2.2 + write * 0.2 + (pour + sweep + hammer) * 0.4, -1, 1), sees], sad > 0.3 ? -0.75 : cheer > 0.3 ? 1 : undefined);
+
+    const follow = new THREE.Euler(0, chest.rotation.y * 0.6, 0), under = (s) => V(-s * 0.4, -1, -0.15);
     for (const i of [0, 1]) {
-      const s = i ? -1 : 1, swing = Math.cos(w) * move * (i ? 1 : -1), shoulder = V(s * 0.205, 0.335, 0).applyEuler(chest.rotation).add(low);
-      const hand = V(s * 0.25, 0.86 + Math.abs(swing) * 0.02, 0.05 + swing * 0.17), to = (x, y, z, k) => { if (k > 0.004) hand.lerp(V(x, y, z).applyEuler(follow), k); };
-      to(s * 0.035, 1.0, 0.235, folded * (this.look.hold ? 0 : 1)); // hands together in front
-      if (this.look.hold === 'kettle') to(s > 0 ? 0.12 : -0.17, s > 0 ? 0.98 : 1.06, 0.3, 1 - move * 0.5);
-      if (this.look.hold === 'spear') to(-0.32, 1.12, 0.16, i);
-      to(s * 0.1, 0.8, 0.27, sit); to(s * 0.03, 1.02, 0.2, sad);
-      if (i) { to(-0.12 + Math.sin(t * 2.2) * 0.05, 1.42 + Math.sin(t * 3.1) * 0.045, 0.43, write); to(-0.2 + blow * -0.05, lerp(1.0, 1.72, blow), lerp(0.44, 0.1, blow), hammer); to(-0.2, 1.25, 0.42, point); } else { to(0.16, 1.18, 0.34, write); to(0.14, 0.95, 0.42, hammer); }
-      to(s * 0.06 + Math.sin(t * 1.3) * 0.14, i ? 1.06 : 0.86, 0.36, sweep); to(i ? -0.1 : 0.05, i ? 1.16 : 0.98, 0.42, pour); to(s * 0.07, 1.05, 0.26, hold); to(s * 0.32, 1.75 + Math.sin(t * 9 + i) * 0.05, 0.1, cheer);
-      if (guard && !i) to(0.24, 0.9, 0.05, guard);
-      hand.y += hip.y - 0.965 + sit * 0.38; const elbow = joint(shoulder, hand, 0.29, 0.31, V(s * 0.7, -0.6, -0.7), V());
-      aim(upper[i], shoulder, elbow, V(s, 0.2, 0.55)); aim(fore[i], elbow, hand, V(0, -1, i && (guard || this.look.hold === 'spear') ? 0 : -0.35));
+      const s = i ? -1 : 1, right = i === 1, swing = Math.cos(w) * move * (i ? 1 : -1), shoulder = V(s * ARM[0], ARM[1] - HIP - 0.15, 0).applyEuler(chest.rotation).add(low), busy = L.hold && right;
+      const at = V(s * 0.262, 0.93 + Math.abs(swing) * 0.02, 0.045 + swing * 0.19), to = (x, y, z, k) => { if (k > 0.004) at.lerp(V(x, y, z).applyEuler(follow), k); };
+      let curl = 0.42 + 0.06 * Math.sin(t * 0.8 + i), first = curl * 0.8, thumb = 0.25, palm = null, grip = 0; const palmTo = (d, k) => { palm = palm ? palm.lerp(d, k) : under(s).lerp(d, k); };
+      if (woman && !L.hold) { const k = stand * (1 - move); to(s * 0.028, 1.01, 0.21, k); palmTo(V(0, -0.25, -1), k); curl = lerp(curl, 0.3, k); } // hands laid over each other
+      else if (!L.hold && !L.bucket) { const k = stand * (1 - move) * (L.kind === 'man' ? 0.55 : 0.25); to(s * 0.24, 0.95, 0.09, k); }
+      if (L.hold === 'kettle') { to(s > 0 ? 0.09 : -0.17, s > 0 ? 1.0 : 1.09, 0.27, 1 - move * 0.5); if (!right) { palmTo(V(0, 1, -0.2), 0.8); curl = 0.35; } }
+      if (L.hold === 'spear') to(-0.31, 1.13, 0.15, i); if (L.hold === 'broom') { to(s * 0.05 - 0.05, right ? 1.16 : 0.97, 0.27, 1 - move * 0.35); grip = 1; } if (L.hold === 'hammer' && right) to(-0.27, 0.92, 0.12, 1 - hammer); if (L.hold === 'brush' && right) to(-0.2, 1.08, 0.25, 1 - write);
+      to(s * 0.1, 0.8, 0.22, sit); if (sit > 0.3) { palmTo(V(0, -1, -0.1), sit); curl = lerp(curl, 0.25, sit); } to(s * 0.03, 1.02, 0.19, sad); if (sad > 0.3) palmTo(V(-s * 0.4, -0.2, -1), sad);
+      if (right) { to(-0.1 + Math.sin(t * 2.2) * 0.05, 1.42 + Math.sin(t * 3.1) * 0.045, 0.36, write); to(-0.2 + blow * -0.05, lerp(1.0, 1.66, blow), lerp(0.4, 0.08, blow), hammer); to(-0.17, 1.27, 0.38, point); if (point > 0.3) { first = 0; curl = lerp(curl, 1.45, point); } } else { to(0.16, 1.18, 0.3, write); to(0.12, 0.98, 0.36, hammer); if (write > 0.3) palmTo(V(0, 1, -0.3), write); }
+      to(s * 0.06 + Math.sin(t * 1.3) * 0.14, i ? 1.1 : 0.9, 0.31, sweep); to(i ? -0.1 : 0.05, i ? 1.18 : 1.0, 0.36, pour); to(s * 0.06, 1.05, 0.22, hold); if (hold > 0.3) palmTo(V(-s, 0.3, 0), hold); to(s * 0.3, 1.68 + Math.sin(t * 9 + i) * 0.05, 0.06, cheer); if (cheer > 0.3) { curl = lerp(curl, 1.3, cheer); first = curl; }
+      if (guard && !i) to(0.23, 0.94, 0.03, guard);
+      const act_ = this.#act && (right && !busy ? this.#act.g.r : !right ? this.#act.g.l ?? (busy || L.hold ? this.#act.g.r : null) : null);
+      if (act_ && act > 0.01 && !(L.hold === 'broom' || L.hold === 'kettle' && right)) { const [x, y, z, way, c, f] = act_, bob = this.#beat * 0.028; to(s * x, 1.115 + y - bob + 0.012 * Math.sin(time * 3.1 + i), z + bob * 0.8, act); palmTo({ up: V(-s * 0.25, 0.95, -0.2), in: V(-s * 0.35, 0, -1), side: V(-s, 0.1, 0.1), out: V(0, 0.1, 1), down: V(0, -1, 0.15) }[way], act); curl = lerp(curl, c + this.#beat * 0.14, act); first = lerp(first, f ?? c * 0.7, act); thumb = lerp(thumb, 0.1, act); }
+      if (busy || L.bucket && right || grip) { curl = first = 1.42; thumb = 0.95; }
+      at.y += hip.y - HIP + sit * 0.38; const soul = this.#hands[i]; if (!soul.lengthSq()) soul.copy(at); soul.lerp(at, soft(hammer > 0.3 ? 40 : 13)); const wrist = soul.clone(), elbow = joint(shoulder, wrist, UPPER, FORE, V(s * 0.75, -0.7, -0.62), V());
+      aim(upper[i], shoulder, elbow, under(s)); aim(fore[i], elbow, wrist, under(s)); const along = V().subVectors(wrist, elbow).normalize(), dir = along.clone().lerp(V(0, 0.15, 1), palm && act > 0.1 ? 0.25 * act : 0).add(V(0, -0.1 * (1 - move), 0)).normalize(); aim(hand[i], wrist, wrist.clone().add(dir), palm ?? under(s));
+      this.#fingers(i, curl, first, thumb, t);
+      // The sleeve hangs from the arm and comes a little late.
+      const from = elbow.clone().lerp(wrist, 0.305), down = V(0, -1, 0), side = down.clone().addScaledVector(along, -down.dot(along)).add(V(-s * 0.1, 0, -0.42)).normalize().add(V(0, -0.55, 0)).normalize(), was = this.#swing[i]; if (!was.lengthSq()) was.copy(side); const last = this[`p${i}`] ?? (this[`p${i}`] = from.clone()); was.addScaledVector(V().subVectors(last, from), 2.2).add(V(0, 0, -v * 0.02)).lerp(side, soft(8.5)).normalize(); last.copy(from); aim(sleeve[i], from, from.clone().add(was), along);
     }
+    // Hair and the knot of the sash follow a moment later.
+    const lag = this.#lag; lag[0] = lerp(lag[0], skull_.rotation.y, soft(6)); lag[1] = lerp(lag[1], Math.min(v, 3) * 0.16 + Math.abs(Math.sin(w)) * 0.05 * move, soft(5)); const big = L.head ?? 1;
+    tail.quaternion.copy(skull_.quaternion).slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(chest.rotation.x * 0.4, lag[0] * 0.8, 0)), 0.55).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(lag[1] + Math.sin(t * 1.1) * 0.02, 0, (lag[0] - skull_.rotation.y) * 0.5 + Math.sin(w) * 0.06 * move))); tail.position.copy(V(0, 0.165 * big, -0.125 * big).applyQuaternion(skull_.quaternion)).add(neck);
+    sash.position.copy(V(0, 0.01, -0.15).applyEuler(chest.rotation)).add(low); sash.quaternion.copy(chest.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(lag[1] * 0.4, 0, Math.sin(w) * 0.07 * move + Math.sin(t * 0.9) * 0.015)));
+  }
+  #fingers(i, curl, first, thumb, t) {
+    const { fingers, tips, index, indexTip, thumb: th } = this.rig, turn = (b, x, z = 0) => b.quaternion.copy(b.rest).multiply(Q.setFromEuler(E.set(x, 0, z))), a = 0.04 * Math.sin(t * 1.7 + i * 2);
+    turn(fingers[i], curl * 0.82 + a); turn(tips[i], curl * 1.02 + a); turn(index[i], first * 0.8 - a); turn(indexTip[i], first * 1.0); turn(th[i], thumb * 0.7, (i ? 1 : -1) * thumb * 0.55);
   }
 }
+const Q = new THREE.Quaternion(), E = new THREE.Euler();
