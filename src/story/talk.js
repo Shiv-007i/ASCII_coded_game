@@ -631,6 +631,12 @@ export function createTalk(root, { onTick } = {}) {
     });
   }
 
+  // Names rise like lanterns, then the last lines. Ends by itself.
+  function credits(names, lines) {
+    const box = el('div', 'talk-credits'), list = el('div', 'talk-credits-names'), end = el('div', 'talk-credits-end'); for (const n of names) list.append(el('span', '', n)); lines.forEach((l, i) => end.append(el(i ? 'p' : 'h2', '', l || '\u00a0'))); box.append(list, end); root.append(box);
+    return new Promise((done) => setTimeout(() => { box.remove(); done(); }, 34000));
+  }
+
   function goal(text) {
     if (disposed) return;
     const next = text ? String(text) : '';
@@ -1015,6 +1021,7 @@ export function createTalk(root, { onTick } = {}) {
     fade,
     clear,
     letters,
+    credits,
     foes,
     life,
     advance,

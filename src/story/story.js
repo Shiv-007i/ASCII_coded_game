@@ -4,7 +4,13 @@ import { clamp, lerp, smooth } from '../kit.js';
 import { surface, U } from '../surface.js';
 import { Brawl } from './brawl.js';
 import { Folk, FOLK } from './folk.js';
+import { Samurai } from '../samurai.js';
 import { part1 } from './part1.js';
+import { part2 } from './part2.js';
+import { part3 } from './part3.js';
+import { part4 } from './part4.js';
+import { part5 } from './part5.js';
+import { Spectacle } from './spectacle.js';
 import { createTalk } from './talk.js';
 
 // Runs the story: who is there, what they say, where the camera stands, how far he may walk, and what is remembered.
@@ -27,7 +33,14 @@ function snowfall() {
   const p = new THREE.Points(g, m); p.frustumCulled = false; return p;
 }
 
+const CHAPTERS = [...part1, ...part2, ...part3, ...part4, ...part5];
+const DAWN = { uSun: c('#ffc98a', 2.7), uSky: c('#a9b4dc', 0.62), uBounce: c('#d09a80', 0.4), uFog: c('#f6b48c', 0.72), uZenith: c('#6d8fc9', 0.7), uRim: c('#ffe6c0', 1.5) };
+const DAY = { uSun: c('#fff0d8', 2.9), uSky: c('#b8d0f2', 0.85), uBounce: c('#b8b08a', 0.42), uFog: c('#cfe0ee', 0.8), uZenith: c('#5a92d8', 0.9), uRim: c('#ffffff', 1.1) };
+const RED = { uSun: c('#ff6a3a', 2.4), uSky: c('#6a3f62', 0.42), uBounce: c('#8a2f1e', 0.4), uFog: c('#c2452a', 0.55), uZenith: c('#3a1f4a', 0.5), uRim: c('#ffb27a', 1.6) };
+const MOODS = { winter: WINTER, night: NIGHT, dawn: DAWN, day: DAY, red: RED }, SUNSET = U.uSunDir.value.clone();
+
 export class Story {
+  data = { done: [], eye: false }; marks = []; truth = 0; #flight = null; #clear = 0;
   folk = new Map(); near = []; zones = []; clock = 0; free = false; winter = 0; night = 0; mist = 0; #timers = []; #held = 0; #shot = null; #last = null; #blend = 0; #said = -9; #watch = []; #act = ''; #lead = null;
 
   // world: everything main.js already has.
@@ -39,37 +52,60 @@ export class Story {
     // He plays through this, so a press can mean "talk" here and "cut" there.
     player.input = { who: (i) => input.who(i), read: () => this.#read() };
     this.tell({ mode: 'story' }); input.addEventListener('phone', () => setTimeout(() => this.tell({ mode: 'story' }), 200));
-    this.props = new THREE.Group(); scene.add(this.props); this.snow = snowfall(); curtain.overlay.add(this.snow);
+    this.props = new THREE.Group(); scene.add(this.props); this.snow = snowfall(); curtain.overlay.add(this.snow); this.show = new Spectacle(scene, curtain.overlay); this.#signs();
   }
   tell(data) { this.input.phone?.tell(0, data); this.input.phone?.tell(1, data); }
 
   async play() {
-    let at = null; try { at = localStorage.getItem(SAVE); } catch { /* not remembered */ }
+    let at = null; try { at = localStorage.getItem(SAVE); Object.assign(this.data, JSON.parse(localStorage.getItem(`${SAVE}-data`) ?? '{}')); } catch { /* not remembered */ }
     this.player.frozen = true; this.ink(0.62); await this.talk.fade('#000', 0.5);
-    if (at && at !== 'road' && part1.some(([id]) => id === at) && await this.talk.choose(['Go on where you stopped', 'Begin again']) === 1) at = null;
-    for (const [id, scene] of part1.slice(Math.max(0, part1.findIndex(([n]) => n === at)))) { try { localStorage.setItem(SAVE, id); } catch { /* not remembered */ } await scene(this); }
+    if (at && at !== 'road' && CHAPTERS.some(([id]) => id === at) && await this.talk.choose(['Go on where you stopped', 'Begin again']) === 1) { at = null; this.data = { done: [], eye: false }; }
+    for (const [id, scene] of CHAPTERS.slice(Math.max(0, CHAPTERS.findIndex(([n]) => n === at)))) { this.keep(id); this.reset(); await scene(this); }
     try { localStorage.removeItem(SAVE); } catch { /* nothing there */ } this.leave();
   }
+
+  keep(id) { try { if (id) localStorage.setItem(SAVE, id); localStorage.setItem(`${SAVE}-data`, JSON.stringify(this.data)); } catch { /* not remembered */ } }
+  // Every scene begins on a clean stage.
+  reset() { const s = this.show; for (const k of ['letters', 'stars', 'rain', 'embers', 'fireflies', 'petals', 'rays']) s[k] = 0; this.rumble = 0; this.curtain.mono = 0; this.curtain.shafts = 0.55; this.mood = null; this.sun(0); this.brawl.lights = null; this.marks = []; this.near = []; this.ghost = this.tail = this.standing = null; this.base = 3; this.seeing = false; this.rival.group.visible = false; for (const f of this.fires ?? []) f.remove(); this.fires = []; this.ink(0.62);
+    const { done } = this.data, b = this.brawl; b.most = done.includes('O-Kiku') ? 210 : 180; b.sharp = done.includes('Tetsu') ? 1.25 : 1; b.patient = done.includes('Iwao') ? 0.36 : 0.26; b.steady = done.includes('Daigo'); this.samurai.group.visible = true; this.#lead = null; }
 
   // ---- what a scene can ask for ----
   wait(seconds) { return new Promise((done) => this.#timers.push({ at: this.clock + seconds, done })); }
   until(test) { return new Promise((done) => this.#watch.push({ test, done })); }
+  // An enemy from the wardrobe: bodies are kept and dressed again, because sewing new clothes takes a moment.
+  enemy(look, opts) {
+    const rack = ((this.rack ??= new Map()).get(look.name) ?? this.rack.set(look.name, []).get(look.name)); let body = rack.find((b) => !this.brawl.foes.some((f) => f.body === b));
+    if (!body) { body = new Samurai(opts.x, opts.z, look); rack.push(body); this.scene.add(body.group); this.curtain.overlay.add(body.arc); }
+    body.sword.ready = false; body.suffer('wary'); body.resting = false; body.own.uHit.value = 0; body.root.scale.setScalar(1); body.position.y = this.solid.floor(opts.x, opts.z, this.samurai.position.y + 3); return this.brawl.add({ look, ...opts, body });
+  }
+  // The hammer on the beat: a ring closes, press when it meets the other. Goes on until n blows were good.
+  beats(n) {
+    const box = document.createElement('div'), ring = document.createElement('i'), core = document.createElement('b'), root = document.getElementById('story'); box.className = 'talk-beat'; box.append(ring, core); root.append(box); const period = 60 / 70 * 1.0; let good = 0, last = -1; this.talk.prompt('Strike when the rings meet'); const from = this.clock + 0.6;
+    return new Promise((done) => { this.onPress = () => { const t = (this.clock - from) / period, off = Math.abs(t - Math.round(t)) * period, k = Math.round(t); if (k === last) return; last = k; const hit = off < 0.17; box.classList.remove('is-hit', 'is-miss'); void box.offsetWidth; box.classList.add(hit ? 'is-hit' : 'is-miss'); if (hit) { good++; this.sound()?.anvil(0); this.input.phone?.buzz(0, 30); core.textContent = good; } if (good >= n) { this.onPress = null; this.onBeat = null; box.remove(); this.talk.prompt(''); done(); } };
+      this.onBeat = () => { const t = ((this.clock - from) / period % 1 + 1) % 1; ring.style.transform = `scale(${1 + (1 - t) * 1.9})`; ring.style.opacity = 0.25 + t * 0.75; }; });
+  }
+  async samuraiBows() { const s = this.samurai; this.cut({ eye: [s.position.x + Math.sin(s.yaw + 1.1) * 3.4, s.position.y + 1.3, s.position.z + Math.cos(s.yaw + 1.1) * 3.4], look: [s.position.x, s.position.y + 1.1, s.position.z], fov: 38 }); await this.over(0.8, (k) => { s.bow = k; }); await this.wait(1.1); await this.over(0.8, (k) => { s.bow = 1 - k; }); }
+  // Many things at once, each with its own pace.
+  over(seconds, f) { const from = this.clock; return this.until(() => { const k = clamp((this.clock - from) / seconds); f(k); return k >= 1; }); }
   music(name) { this.theme = name; const s = this.sound(); if (s) s.theme = name; }
   // Puts somebody on the stage, or takes a new place.
+  base = 3; standing = null; // base: how high up the scene plays. standing: a fighter who is only there, without a fight
   person(name, x, z, yaw = 0, pose = 'stand') {
     let f = this.folk.get(name); if (!f) { f = new Folk(name, x, z, yaw); f.block = { x, z, r: 0.12 }; this.folk.set(name, f); this.scene.add(f.group); this.trunks.push(f.block); }
-    f.stop(); f.free = false; f.position.set(x, this.solid.floor(x, z, 3), z); f.yaw = yaw; f.pose = pose; f.gaze = null; return f;
+    f.stop(); f.free = false; f.led = false; f.going = null; f.own.uFade.value = 0; f.position.set(x, this.solid.floor(x, z, this.base), z); f.yaw = yaw; f.pose = pose; f.gaze = null; return f;
   }
   gone(name) { const f = this.folk.get(name); this.scene.remove(f.group); this.trunks.splice(this.trunks.indexOf(f.block), 1); this.folk.delete(name); }
   clearPeople() { for (const name of [...this.folk.keys()]) this.gone(name); this.#lead = null; }
-  hero(x, z, yaw) { const s = this.samurai; s.position.set(x, this.solid.floor(x, z, 4), z); s.yaw = yaw; s.speed = 0; s.resting = false; if (s.hurt) s.suffer('wary'); s.settle(); this.player.reset(); // whoever lay on the ground gets up
+  hero(x, z, yaw) { const s = this.samurai; s.position.set(x, this.solid.floor(x, z, this.base + 1), z); s.yaw = yaw; s.speed = 0; s.resting = false; if (s.hurt) s.suffer('wary'); s.settle(); this.player.reset(); // whoever lay on the ground gets up
     this.player.yaw = yaw; this.player.pitch = 0.08; this.#shot = null; this.#blend = 0; }
   // He may walk again. goal: the quiet line in the corner.
   go(goal = '') { this.talk.goal(goal); this.free = true; this.player.frozen = false; this.cut(null); this.samurai.gaze = null; }
-  hold() { this.free = false; this.player.frozen = true; this.#prompt(''); this.talk.goal(''); }
+  hold() { this.free = false; if (this.truth && !this.seeing) this.see(false); this.player.frozen = true; this.#prompt(''); this.talk.goal(''); }
   async reach(x, z, r = 2, goal) { this.go(goal); await this.until(() => Math.hypot(this.samurai.position.x - x, this.samurai.position.z - z) < r); }
   // Something to press at: ends when it was pressed.
   async use(x, z, label, { r = 2, goal, y = 1 } = {}) { this.go(goal); const spot = { x, z, r, label }; this.near.push(spot); await new Promise((done) => { spot.done = done; }); this.near.splice(this.near.indexOf(spot), 1); this.hold(); }
+  // Somebody stays close behind him.
+  follow(name) { this.tail = name; }
   // Somebody walks ahead and waits when he falls behind.
   lead(name, points, speed = 1.9) { return new Promise((done) => { this.#lead = { f: this.folk.get(name), points: points.map((p) => [...p]), speed, done }; }); }
 
@@ -84,6 +120,13 @@ export class Story {
   async note(text) { this.hold(); await this.talk.say('', `(${text})`, { quiet: true }); }
 
   // ---- camera ----
+  // A flight: eyes and looks are lists of points, the camera glides along both. Ends when it has arrived.
+  fly(eyes, looks, seconds, { fov = 42, to = fov, ease = true, hold = false } = {}) {
+    const line = (p) => (p.length > 1 ? new THREE.CatmullRomCurve3(p.map((q) => V(...q)), false, 'centripetal') : { getPoint: () => V(...p[0]) }); this.hold();
+    return new Promise((done) => { this.#shot = { t: 0, fov, path: line(eyes), aim: line(looks), seconds, to, ease, wait: hold, done, drift: [0, 0, 0], eye: V(...eyes[0]), look: V(...looks[0]) }; });
+  }
+  // Two people in one picture, from the side.
+  two(a, b, { far = 3.2, high = 1.45, side = 1, fov = 36, drift = 0.04 } = {}) { const m = a.clone().add(b).multiplyScalar(0.5), d = V(b.x - a.x, 0, b.z - a.z).normalize(), p = V(d.z, 0, -d.x).multiplyScalar(side); this.cut({ eye: [m.x + p.x * far, m.y + high, m.z + p.z * far], look: [m.x, m.y + high - 0.12, m.z], fov, drift: [d.x * drift, 0, d.z * drift] }); }
   // shot: { eye, look, fov, drift: [x, y, z] metres per second } or null for his own camera.
   cut(shot) { if (!shot) { if (this.#shot) { this.#last = [this.camera.position.clone(), this.camera.quaternion.clone(), this.camera.fov]; this.#blend = 1; } this.#shot = null; return; } this.#shot = { fov: 38, drift: [0, 0, 0], ...shot, t: 0, eye: V(...shot.eye), look: V(...shot.look) }; }
   // Whoever speaks is seen over the other one's shoulder, always from the same side, as in a film.
@@ -98,7 +141,8 @@ export class Story {
     this.cut({ eye: eye.toArray(), look: look.toArray(), fov: 34, drift: best.clone().multiplyScalar(-0.03).toArray() }); this.#shot.key = key;
   }
   film(real) {
-    const cam = this.camera; U.uStill.value = this.#shot ? 1 : 0; this.snow.visible = this.winter > 0.02;
+    const cam = this.camera; U.uStill.value = this.#shot ? 1 : 0; this.snow.visible = this.winter > 0.02 || this.truth > 0;
+    if (this.#shot?.path) { const s = this.#shot; s.t += real; const q = clamp(s.t / s.seconds), k = s.ease ? q * q * (3 - 2 * q) : q; cam.position.copy(s.path.getPoint(k)); cam.position.y = Math.max(cam.position.y, this.solid.floor(cam.position.x, cam.position.z, cam.position.y + 1) + 0.25); s.look.copy(s.aim.getPoint(k)); cam.lookAt(s.look); if (this.rumble) cam.position.y += Math.sin(this.clock * 47) * 0.05 * this.rumble; cam.fov = lerp(s.fov, s.to, k); cam.updateProjectionMatrix(); if (q >= 1 && s.done) { s.done(); s.done = null; } return; }
     if (this.#shot) { const s = this.#shot; s.t += real; const eye = s.eye.clone().addScaledVector(V(...s.drift), Math.min(s.t, 12)), n = this.clock; cam.position.copy(eye).add(V(Math.sin(n * 0.7) * 0.006, Math.sin(n * 0.9) * 0.006 + (this.rumble ?? 0) * Math.sin(n * 47) * 0.04, 0)); cam.lookAt(s.look); cam.fov = s.fov; cam.updateProjectionMatrix(); return; }
     if (this.rumble) { cam.position.y += Math.sin(this.clock * 47) * 0.05 * this.rumble; cam.position.x += Math.sin(this.clock * 39) * 0.04 * this.rumble; }
     if (this.#blend > 0) { this.#blend = Math.max(0, this.#blend - real / 0.9); const k = smooth(0, 1, this.#blend); cam.position.lerp(this.#last[0], k); cam.quaternion.slerp(this.#last[1], k); cam.fov = lerp(cam.fov, this.#last[2], k); cam.updateProjectionMatrix(); }
@@ -107,26 +151,40 @@ export class Story {
   // How much of the world is writing: less indoors and when faces matter.
   ink(share) { this.words ??= this.curtain.text; this.curtain.text = this.words * share; }
   // ---- light and weather ----
+  // The colour of the hour: name of a mood and how much of it. Lies over the evening until the scene ends.
+  tint(name, share = 1) { this.mood = name && share > 0 ? [MOODS[name], share] : null; this.weather(this.winter, this.night); }
+  // 0: where the sun stands in the endless evening. Below 0 it sinks. 'east': it rises there, k from 0 to 1.
+  sun(k, east = false) { const d = U.uSunDir.value; if (east) d.set(1, lerp(-0.12, 0.34, k), lerp(-0.1, 0.12, k)).normalize(); else d.copy(SUNSET).setY(SUNSET.y + k * 0.42).normalize(); }
+  // The Clear Eye: the curtain lifts, and one sees what is really there.
+  see(on) { if (on === !!this.truth) return; this.truth = on ? 1 : 0; U.uTruth.value = this.truth; U.uLantern.value = on ? 0 : 0.62; this.sound()?.on(on ? 'uncurtain' : 'curtain'); for (const f of this.folk.values()) f.unseen = on; this.kept ??= this.curtain.text; this.curtain.text = on ? 0.02 : this.kept; if (!on) this.kept = undefined; this.weather(this.winter, this.night); this.curtain.pulse(this.samurai.position.x, this.samurai.position.z, 1); }
+  // Small signs in the air where something waits: [x, y, z].
+  #signs() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24), 3)); this.sign = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'uniform float uTime; varying float vFar; void main(){ vec4 e = viewMatrix * vec4(position + vec3(0., sin(uTime * 1.7 + position.x) * .08, 0.), 1.); vFar = -e.z; gl_Position = projectionMatrix * e; gl_PointSize = clamp(260. / max(vFar, 1.), 13., 34.); }',
+    fragmentShader: 'uniform float uTime; varying float vFar; void main(){ vec2 q = abs(gl_PointCoord - .5); float d = q.x + q.y, core = smoothstep(.2, .16, d), ring = smoothstep(.04, .0, abs(d - .3)) * .8, halo = exp(-d * 7.) * .5; gl_FragColor = vec4(vec3(1., .46, .2) * (core * 1.4 + ring + halo) * (.75 + .25 * sin(uTime * 3.)) * smoothstep(2.2, 4.5, vFar), 1.); }' })); this.sign.frustumCulled = false; this.curtain.overlay.add(this.sign); }
   weather(winter, night = 0) {
-    this.winter = winter; this.night = night; this.dusk ??= this.curtain.dusk; this.curtain.dusk = lerp(this.dusk, 0.3, winter); U.uWinter.value = winter;
-    for (const k of KEYS) U[k].value.copy(EVENING[k]).lerp(WINTER[k], winter).lerp(NIGHT[k], night);
-    U.uFogDensity.value = lerp(lerp(0.0062, 0.026, winter), 0.007, night) + this.mist * 0.06; this.grass.group.visible = winter < 0.6;
+    this.winter = winter; this.night = night; this.dusk ??= this.curtain.dusk; this.curtain.dusk = lerp(this.dusk, 0.3, winter); U.uWinter.value = Math.max(winter, this.truth);
+    for (const k of KEYS) { U[k].value.copy(EVENING[k]).lerp(WINTER[k], Math.max(winter, this.truth)).lerp(NIGHT[k], this.truth ? 0.55 : night); if (this.mood && !this.truth) U[k].value.lerp(this.mood[0][k], this.mood[1]); }
+    U.uFogDensity.value = lerp(lerp(0.0062, 0.026, winter), 0.007, night) + this.mist * 0.06; this.grass.group.visible = Math.max(winter, this.truth) < 0.6;
   }
 
   // ---- every frame ----
-  get cast() { return [this.samurai, ...this.brawl.foes.map((f) => f.body)]; }
+  get cast() { const list = [this.samurai, ...this.brawl.foes.map((f) => f.body)]; if (this.standing && !list.includes(this.standing)) list.push(this.standing); return list; }
   #prompt(label) { if (label === this.#act) return; this.#act = label; this.talk.prompt(label); this.tell({ act: label }); }
   #read() {
     const r = this.input.read(0), now = r.bits | r.taps, fresh = (now & ~this.#held) | r.taps; this.#held = r.bits;
     const p = this.samurai.position, spot = this.near.find((n) => Math.hypot(n.x - p.x, n.z - p.z) < n.r); this.#prompt(spot?.label ?? '');
     let mute = this.brawl.awake.length ? 0 : B.square | B.triangle | B.circle; // nobody draws a sword in the street
+    // Hold △: the Clear Eye.
+    if (this.data.eye && this.free && !this.brawl.awake.length) this.see(!!(now & B.triangle));
     if (spot) { mute |= B.cross; if (fresh & (B.cross | B.square)) spot.done(); }
     return { ...r, bits: r.bits & ~mute, taps: r.taps & ~mute };
   }
   before(real) { // before the effects take the sword events away
     this.clock += real; const s = this.sound(); if (s && s.theme !== this.theme) s.theme = this.theme;
-    if (this.player.frozen) { const r = this.input.read(0), fresh = (r.bits & ~this.#held) | r.taps; this.#held = r.bits; if (fresh & 255 && this.talk.busy) this.talk.steer(fresh & 255); }
-    this.brawl.think(real);
+    if (this.player.frozen) { const r = this.input.read(0), fresh = (r.bits & ~this.#held) | r.taps; this.#held = r.bits; if (fresh & 255 && this.talk.busy) this.talk.steer(fresh & 255); else if (fresh & (B.cross | B.square)) this.onPress?.(); }
+    this.onBeat?.();
+    this.brawl.think(real); this.show.update(real, this.clock, this.camera); for (const f of this.fires ?? []) f.tick?.(real);
+    { const p = this.sign.geometry.attributes.position; this.sign.visible = this.free && this.marks.length > 0; if (this.sign.visible) { this.marks.slice(0, 8).forEach((m, i) => p.setXYZ(i, ...m)); p.needsUpdate = true; this.sign.geometry.setDrawRange(0, Math.min(8, this.marks.length)); } }
     for (const t of this.#timers.filter((q) => q.at <= this.clock)) { this.#timers.splice(this.#timers.indexOf(t), 1); t.done(); }
     for (const w of this.#watch.filter((q) => q.test())) { this.#watch.splice(this.#watch.indexOf(w), 1); w.done(); }
     if (this.winter > 0 || this.mist > 0 || this.melting) { const z = this.samurai.position.z; if (this.melting) { this.mist = smooth(100, 93, z) * smooth(84, 91, z); this.weather(smooth(89, 97, z)); if (z < 83) { this.melting = false; this.mist = 0; this.weather(0); } } }
@@ -134,6 +192,8 @@ export class Story {
   after(dt, real) {
     this.brawl.move(dt, real); this.#fence(); const hero = this.samurai.position, l = this.#lead;
     if (l) { const far = l.f.position.distanceTo(hero); if (!l.f.walking) { if (!l.points.length) { this.#lead = null; l.done(); } else if (far < 6.5) l.f.walk([l.points.shift()], l.speed); else l.f.gaze = hero; } }
+    if (this.tail) { const f = this.folk.get(this.tail); if (!f) this.tail = null; else if (!f.walking && f.position.distanceTo(hero) > 2.8) f.walk([[hero.x - Math.sin(this.samurai.yaw) * 1.3, hero.z - Math.cos(this.samurai.yaw) * 1.3]], 4.4); }
+    if (this.ghost) { const g = this.folk.get(this.ghost), h = this.samurai; h.group.visible = false; g.puppet(h.position, h.yaw, h.speed); } // the player is somebody else for a while
     const eye = this.camera.position, floor = (x, z, from) => this.solid.floor(x, z, from);
     for (const f of this.folk.values()) { f.update(dt, this.clock, floor, eye); f.block.x = f.position.x; f.block.z = f.position.z; if (f.struck && f.position.distanceTo(hero) < 22) this.sound()?.anvil(f.position.distanceTo(hero)); if (this.free && !f.walking && f !== l?.f && f.position.distanceTo(hero) < 4) f.gaze = hero; }
   }

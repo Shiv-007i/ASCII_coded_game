@@ -88,6 +88,11 @@ export const FOLK = {
   Nami: { kanji: '波', color: '#7fe0d0', kind: 'woman', size: 0.93, head: 1.1, skin: '#efcbb0', hair: 'long', hairC: '#1d3a48', pin: '#7fe0d0', robe: '#5fa6a8', skirt: '#4c8d94', belt: '#f0e2c0', under: '#f7f0e2', face: { eye: '#2f8f8a', glow: '#a4fff0', lash: true, brow: 'soft', thick: 4, stern: true } },
   Iwao: { kanji: '岩', color: '#b9c2d6', kind: 'man', size: 1.02, head: 1.06, skin: '#cf9d78', hair: 'topknot', hairC: '#d3d3d8', robe: '#3b4256', skirt: '#30364a', belt: '#7c2a20', under: '#d8d2c2', armour: true, hold: 'spear', stoop: 0.05, face: { eye: '#59606e', old: true, brow: 'angry', thick: 9, beard: '#dcdce2', goatee: true, stern: true } },
   Setsu: { kanji: '雪', color: '#9ec8ff', kind: 'woman', size: 0.95, head: 1.1, skin: '#f7d9c6', hair: 'long', hairC: '#26243c', pin: '#ff6a4a', robe: '#a59aa8', skirt: '#a82a26', belt: '#a82a26', under: '#e8dccb', ink: true, hold: 'brush', face: { eye: '#3f63b8', glow: '#a9c8ff', lash: true, brow: 'kind', thick: 4 } },
+  Hachi: { kanji: '鴉', color: '#ffb52e', kind: 'man', size: 1.12, head: 1.06, skin: '#c58a62', hair: 'short', hairC: '#17131c', robe: '#241a26', skirt: '#1d1a2c', belt: '#a3421f', under: '#e6dcc4', wide: 1.18, face: { eye: '#7a4a1c', glow: '#ffb25a', h: 14, brow: 'soft', thick: 11, beard: '#17131c', goatee: true } },
+  // The one under the oni mask, and a traveller who comes much later.
+  Haru: { kanji: '春', color: '#ff9db8', kind: 'man', size: 1, head: 1.06, skin: '#d9a684', hair: 'short', hairC: '#3b2a26', robe: '#46548a', skirt: '#46548a', belt: '#e0170f', under: '#e6dcc4', face: { eye: '#7a4a2c', glow: '#e0a060', brow: 'kind', h: 15, thick: 7 } },
+  Girl: { kanji: '旅', color: '#c8e6a0', kind: 'child', size: 0.8, head: 1.25, skin: '#e9bd98', hair: 'tied', hairC: '#4a2c1e', pin: '#6fa04a', robe: '#8a6a3a', skirt: '#8a6a3a', belt: '#4a6a3a', under: '#efe4cc', face: { eye: '#5a8a3a', glow: '#c4f08a', child: true, lash: true, brow: 'kind', thick: 5 } },
+  Sahei: { kanji: '平', color: '#ffc46b', kind: 'man', size: 0.94, head: 1.08, skin: '#d9a884', hair: 'topknot', hairC: '#dcdce0', robe: '#5a5146', skirt: '#4a4238', belt: '#8a7a5a', under: '#e6dcc4', stoop: 0.18, face: { eye: '#6b5a4a', old: true, brow: 'kind', smile: true, beard: '#e6e6ea' } },
   Genzo: { kanji: '玄', color: '#e2b04a', kind: 'man', size: 1.08, head: 1.05, skin: '#d3a07c', hair: 'topknot', hairC: '#3a3238', robe: '#3c2246', skirt: '#2e1a38', belt: '#d8a646', under: '#f0e4cc', wide: 1.1, coat: '#5a2f5e', face: { eye: '#7a5230', h: 13, brow: 'soft', thick: 9, beard: '#3a3238', stern: true } },
 };
 
@@ -120,6 +125,14 @@ const plain = (outfit) => { // clothes and hands as stiff pieces on their bones
   return plates;
 };
 
+// Only the head: face and hair as one group, for a fighter who takes his mask off.
+export function head(name, own) {
+  const L = FOLK[name], g = new THREE.Group(), k = new Kit(), big = L.head ?? 1; HAIR[L.hair](k, L.hairC, L.pin); for (const s of [-1, 1]) k.add(sph(0.022, 8, 6), { color: L.skin, id: B, pos: [s * 0.108, 0.108, -0.004], scale: [0.5, 1.3, 0.9] });
+  k.add(cyl(0.05, 0.058, 0.14, 14), { color: L.skin, id: B, pos: [0, -0.02, -0.012] });
+  const hair = new THREE.Mesh(k.build(), makeSurface(null, own)), face = new THREE.Mesh(faceShape(L.skin), makeSurface(paintFace({ hair: L.hairC, ...L.face }, 'look'), own)); face.position.y = 0.12; g.add(hair, face); g.scale.setScalar(big);
+  for (const m of [hair, face]) { m.frustumCulled = false; m.layers.enable(2); } return g;
+}
+
 export class Folk {
   yaw = 0; speed = 0; gaze = null; pose = 'stand'; talking = 0; bow = 0; #phase = 0; #look = [0, 0]; #blink = 2; #mix = {}; #goal = null; #turn = null;
 
@@ -127,7 +140,7 @@ export class Folk {
     const L = this.look = { ...FOLK[name], hakama: '#4a4038', sock: '#efe8da', wrap: FOLK[name].skin, closed: true, slim: FOLK[name].wide ?? (FOLK[name].kind === 'woman' ? 0.9 : 1), hem: HEM[FOLK[name].kind] };
     L.under = `#${new THREE.Color(L.under).multiplyScalar(0.62).getHexString()}`; // white cloth would outshine the lanterns
     if (L.kind !== 'woman') L.hakama = L.skirt; if (L.bare) L.wrap = L.skin;
-    const own = this.own = { uAura: { value: new THREE.Vector4() }, uHit: { value: 0 } };
+    const own = this.own = { uAura: { value: new THREE.Vector4() }, uHit: { value: 0 }, uFade: { value: 0 } };
     this.name = name; this.group = new THREE.Group(); this.root = new THREE.Group(); this.position = this.group.position; this.position.set(x, 0, z); this.yaw = this.#look.at = yaw;
     this.rig = new Rig(plain(L), L, makeSurface(null, own)); this.root.add(this.rig.mesh); this.group.add(this.root); this.root.scale.setScalar(L.size);
     this.faces = ['look', 'blink', 'talk'].map((s) => paintFace({ hair: L.hairC, ...L.face }, s));
@@ -137,6 +150,10 @@ export class Folk {
   }
   // Walks there by himself. Returns a promise that ends when he has arrived.
   walk(points, speed = 1.35) { return new Promise((done) => { this.#goal = { points: points.map((p) => [...p]), speed, done }; }); }
+  // Comes apart into light, or comes back. seconds: how long it takes.
+  leave(seconds = 3) { this.going = [this.own.uFade.value, 1, 0, seconds]; }
+  // Somebody else decides where he goes and how fast; the legs follow.
+  puppet(p, yaw, speed) { this.position.copy(p); this.yaw = yaw; this.speed = speed; this.held = this.led = true; }
   stop() { this.#goal?.done(); this.#goal = null; this.speed = 0; }
   face_(yaw) { this.#turn = yaw; }
   get walking() { return !!this.#goal; }
@@ -145,16 +162,17 @@ export class Folk {
 
   // floorAt(x, z, from). eye: where the camera is; people far from it are not moved at all.
   update(dt, time, floorAt, eye) {
-    if (this.#goal) {
+    if (this.going) { const g = this.going; g[2] += dt; this.own.uFade.value = lerp(g[0], g[1], clamp(g[2] / g[3])); if (g[2] > g[3]) this.going = null; }
+    if (this.held) this.held = false; else if (this.#goal) {
       const g = this.#goal, [x, z] = g.points[0], dx = x - this.position.x, dz = z - this.position.z, far = Math.hypot(dx, dz);
       if (far < 0.22) { g.points.shift(); if (!g.points.length) { this.#goal = null; g.done(); } }
       else { const to = wrap(Math.atan2(dx, dz) - this.yaw); this.yaw += clamp(to, -5 * dt, 5 * dt); this.speed = lerp(this.speed, g.speed * Math.max(0.15, Math.cos(clamp(to, -1.4, 1.4))) * (g.points.length === 1 ? clamp(far * 1.6, 0.35, 1) : 1), 1 - Math.exp(-dt * 6)); }
     } else { this.speed *= Math.exp(-dt * 9); if (this.#turn !== null) { const to = wrap(this.#turn - this.yaw); this.yaw += clamp(to, -3.4 * dt, 3.4 * dt); if (Math.abs(to) < 0.03) this.#turn = null; } }
-    this.position.x += Math.sin(this.yaw) * this.speed * dt; this.position.z += Math.cos(this.yaw) * this.speed * dt;
-    if (this.free !== true) this.position.y = lerp(this.position.y || 1, floorAt(this.position.x, this.position.z, (this.position.y || 1) + 1.2), this.position.y ? 1 - Math.exp(-dt * 14) : 1);
+    if (!this.led) { this.position.x += Math.sin(this.yaw) * this.speed * dt; this.position.z += Math.cos(this.yaw) * this.speed * dt; }
+    if (this.free !== true && !this.led) this.position.y = lerp(this.position.y || 1, floorAt(this.position.x, this.position.z, (this.position.y || 1) + 1.2), this.position.y ? 1 - Math.exp(-dt * 14) : 1);
     this.root.rotation.y = this.yaw;
     if (eye && Math.hypot(eye.x - this.position.x, eye.z - this.position.z) > 45) return (this.group.visible = Math.hypot(eye.x - this.position.x, eye.z - this.position.z) < 75), undefined;
-    this.group.visible = true;
+    this.group.visible = this.own.uFade.value < 0.995 && !this.unseen;
 
     // Blinking and talking are just another picture.
     this.talking = Math.max(0, this.talking - dt); this.#blink -= dt; if (this.#blink < -0.12) this.#blink = 1.6 + Math.random() * 3.5;

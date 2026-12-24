@@ -8,6 +8,7 @@ export const U = {
   uSunDir: { value: V3() }, uSun: { value: V3() }, uSky: { value: V3() }, uBounce: { value: V3() },
   uFog: { value: V3() }, uZenith: { value: V3() }, uVoid: { value: V3() }, uRim: { value: V3() },
   uStill: { value: 0 }, // 1 during a film shot: nothing dissolves in front of the camera
+  uTruth: { value: 0 }, // 1: the Clear Eye is open. No roofs, no lanterns, ten years of snow
   uWinter: { value: 0 }, // 1: the snowy road before the village
   uFogDensity: { value: 0.01 }, uLantern: { value: 0 }, uDisc: { value: 0.1 },
   uLights: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 0, 0)) },
@@ -140,6 +141,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false) => new THREE.S
     #ifdef PATTERN
       uniform sampler2D uPattern; varying vec2 vUv;
     #endif
+    uniform float uFade, uTruth;
     void main(){
       vec3 dye = vCol; float thread = 0.; // thread: how much of this spot is gold embroidery
       #ifdef PATTERN
@@ -149,6 +151,8 @@ export const makeSurface = (pattern, own = NOBODY, solid = false) => new THREE.S
       float id = floor(vMat.x + .5);
       bool hero = vMat.x > 9.5 && vMat.x < 11.5, leaf = id == 4.;
       if (!hero && hides(vP)) discard;
+      if (uTruth > .5 && (id == 7. || (id == 9. && vMat.y > .05))) discard;
+      float gone = 1.; if (uFade > 0.) { gone = vnoise(vP.xz * 11. + vP.y * 5.) * .55 + vnoise(vP.xy * 23. + vP.z * 19.) * .45 - uFade * 1.15 + .08; if (gone < 0.) discard; } // somebody leaves: he comes apart into light
       if (!hero && id != 9.) dye = mix(dye, vec3(.74, .79, .92), uWinter * smoothstep(.3, .75, normalize(vN).y * (gl_FrontFacing ? 1. : -1.) + (vnoise(vP.xz * 3.) - .5) * .5));
       // The second, sharp drawing of a character: whatever the world hides stays hidden.
       if (uCrisp > .5) { float z = textureLod(uDepth, gl_FragCoord.xy / uScreen, 0.).r; if (.1 * 900. / (900. - gl_FragCoord.z * 899.9) > .1 * 900. / (900. - z * 899.9) + .3) discard; }
@@ -209,6 +213,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false) => new THREE.S
         vec3 env = mix(mix(uFog, uZenith, smoothstep(0., .6, R.y)), uFog * .18, smoothstep(.05, -.25, R.y));
         c = vCol * (c * .25 + env * 1.1) + uSun * (pow(max(dot(R, uSunDir), 0.), 90.) * 3. + pow(max(dot(R, uSunDir), 0.), 8.) * .25);
       }
+      if (uFade > 0.) c += vec3(1.5, 1.05, .55) * smoothstep(.16, 0., gone);
       if (!hero) c = atmosphere(c, vP);
       gl_FragColor = vec4(c, id);
     }`,

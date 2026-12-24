@@ -72,6 +72,8 @@ export class Samurai {
   toggleRest() { if (this.grounded && !this.attacking) this.resting = !this.resting; }
   land(force) { this.sword.touchdown(); this.#impact = Math.max(this.#impact, 0.25 + force); }
   suffer(name) { this.#roll = 1; this.#later = null; this.resting = false; this.sword.suffer(name); }
+  // Takes mask and hat off. head: a group with a face, from folk.js. null: puts them back on.
+  bare(head) { this.face?.removeFromParent(); this.face = head; this.mask.visible = this.hat.visible = !head; if (head) this.head.add(head); }
   // Shows whose he is. 0: no aura.
   glow(power) { const c = new THREE.Color(this.outfit.aura); this.own.uAura.value.set(c.r, c.g, c.b, power); if (power) this.sword.trail.tint.value.copy(c); else this.sword.trail.tint.value.setRGB(1, 0.42, 0.12); }
   // After a teleport the cloth has to start again.
@@ -93,7 +95,7 @@ export class Samurai {
     // plain: a man in simple clothes, without cloak, coat and scarf. Three of them cost as much as one hero.
     if (!C.armoured && !C.plain) this.chest.add(mesh(k().add(new THREE.TorusGeometry(0.098, 0.05, 12, 26), { color: C.red, id: ID.SCARF, pos: [0, 0.455, 0], rot: [Math.PI / 2 + 0.15, 0, 0], scale: [1.1, 1, 1.15] })
       .add(new THREE.TorusGeometry(0.088, 0.036, 10, 26), { color: C.deep, id: ID.SCARF, pos: [0, 0.505, 0.005], rot: [Math.PI / 2 - 0.12, 0.1, 0], scale: [1.08, 1, 1.1] })));
-    this.head.add(mesh(C.mask(), hard));
+    this.mask = mesh(C.mask(), hard); this.head.add(this.mask);
     if (C.hat) {
     // The kasa: a wide shallow cone on a spring, tied under the chin and painted in rings.
     this.hat = mesh(k().add(lathe([[0.455, -0.058], [0.3, 0.02], [0.0, 0.06]], 24), { color: '#6e4b22', id: B })
@@ -115,6 +117,7 @@ export class Samurai {
     this.hips.add(this.saya, this.short);
     this.sword = new Sword(this.saya, this.root, skin); this.arc = this.sword.trail.mesh;
     this.root.add(this.rig.mesh, this.sword.mesh);
+    if (C.weapon) { this.sword.mesh.geometry = C.weapon().build(); this.saya.visible = this.short.visible = false; } // a spear, for example
 
     // Clothes. Trousers and sleeves are soft tubes, the cloak and scarf are hanging sheets.
     const waves = C.legs(), clouds = C.sleeves();

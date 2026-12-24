@@ -425,16 +425,22 @@ void main(){
   gl_FragColor = vec4(s, 1.);
 }`;
 const finishFragment = /* glsl */ `
-uniform sampler2D tWoven, tGlow, tHaze; uniform vec2 uSize; uniform float uGlow, uTime;
+uniform sampler2D tWoven, tGlow, tHaze; uniform vec2 uSize; uniform float uGlow, uTime, uMono, uShafts; uniform vec3 uSunAt;
 float grain(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void main(){
   vec2 uv = gl_FragCoord.xy / uSize;
   vec3 c = texture2D(tWoven, uv).rgb, g = (texture2D(tGlow, uv).rgb * 1.1 + texture2D(tHaze, uv).rgb * .8) * uGlow;
+  // Shafts of light: from every point a ray is walked towards the sun, collecting the brightness it meets.
+  if (uShafts > 0. && uSunAt.z > 0.) { vec2 way = (uSunAt.xy - uv) / 22.; float reach = length(way * 22.), far = grain(gl_FragCoord.xy + fract(uTime) * 37.), sum = 0., w = 1.; vec2 p = uv + way * far;
+    for (int i = 0; i < 22; i++) { if (p.x > 0. && p.x < 1. && p.y > 0. && p.y < 1.) sum += dot(texture2D(tHaze, p).rgb, vec3(.4, .4, .2)) * w; w *= .94; p += way; }
+    g += vec3(1., .72, .42) * min(sum / 22., .6) * uShafts * smoothstep(1.3, .1, reach); }
   c = 1. - (1. - min(c, 1.)) * exp(-g * vec3(1.1, .86, .74)); // light spills a little warm, as on film
   float l = dot(c, vec3(.3, .59, .11)), on = min(uGlow * 1.25, 1.);
   // Graded like film: calm colours, cool shadows, warm light, soft shoulders, and blacks that never close completely.
   c = mix(c, vec3(l), .12 * on); c = mix(c, c * mix(vec3(.84, 1., 1.12), vec3(1.07, 1., .88), smoothstep(.06, .6, l)), on);
   c = mix(c, c * c * (3. - 2. * c), .3 * on); c = mix(c, c * .95 + vec3(.012, .016, .022), on);
+  // Ink, paper and one colour: memories and the breath before a duel. Only red stays.
+  if (uMono > 0.) { float red = smoothstep(.10, .26, c.r - max(c.g, c.b) * 1.12) * smoothstep(.55, .2, c.g), k = smoothstep(.04, .78, l); vec3 ink = mix(vec3(.035, .03, .04), vec3(.94, .89, .80), k * k * (3. - 2. * k)); c = mix(c, mix(ink, vec3(.80, .10, .05) * (.35 + 1.5 * l), red), uMono); }
   c += (grain(gl_FragCoord.xy + fract(uTime * 7.) * 91.) - .5) * .035 * on * (1. - l);
   // The wide picture of a cinema.
   float bar = ${BAR} * smoothstep(.2, 1., on) * uSize.y; c *= step(bar, gl_FragCoord.y) * step(gl_FragCoord.y, uSize.y - bar);
@@ -443,6 +449,7 @@ void main(){
 
 export class Curtain {
   // detail: size of the picture under the text. The letters carry the look, so the world can be drawn small.
+  mono = 0; shafts = 0.55; // mono: ink, paper and red. shafts: light falling through the trees
   wipe = 0; text = 0.6; detail = 0.6; rush = 0; dim = 0; ink = 0; ghost = 0;
   // How brightly the letters burn, and how dark it gets around them.
   glow = 0.8; dusk = 0.8; lens = { x: 0, y: 0, r: 0 };
@@ -469,7 +476,7 @@ export class Curtain {
     this.cellMat = make(cellFragment, { ...both, tShape: t(), tPrev: t(), uTexel: v2(), uCount: t(GLYPHS.length), uBeat: t(0), uStill: t(1) });
     this.ghostMat = make(ghostFragment, { ...both, tPast: t(), uFresh: t(0) });
     this.glowMat = make(glowFragment, { tWoven: t(this.woven.texture), uSize: v2() });
-    this.finishMat = make(finishFragment, { tWoven: t(this.woven.texture), tGlow: t(this.#glow[0].texture), tHaze: t(this.#haze[0].texture), uSize: v2(), uGlow: t(0), uTime: U.uTime });
+    this.finishMat = make(finishFragment, { tWoven: t(this.woven.texture), tGlow: t(this.#glow[0].texture), tHaze: t(this.#haze[0].texture), uSize: v2(), uGlow: t(0), uTime: U.uTime, uMono: t(0), uShafts: t(0), uSunAt: this.sun });
     const unproject = t(new THREE.Matrix4());
     this.printMat = make(printFragment, { ...U, ...both, uUnproject: unproject, tPaint: t(this.#paint.texture), tKanji: t(), uDrift: t([0, 0]), tGhost: t(), uDusk: t(0), tFire: t(this.#air.textures[0]), tMirror: t(this.#air.textures[1]), tAir: t(this.#air.textures[2]), tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture), tHero: t(this.#hero.texture), uSharp: t(0),
       uCell: t([8, 16]), uAcross: t(16), uSize: v2(), uLens: v2(), uWipe: t(0), uLensR: t(0), uText: t(0), uRush: t(0), uDim: t(0), uInk: t(0) }, { vertexShader: printVertex });
@@ -631,7 +638,7 @@ export class Curtain {
         this.glowMat.uniforms.uSize.value.set(pair[0].width, pair[0].height);
         this.#pass(this.glowMat, pair[0]); this.#soften(pair, step, wide);
       }
-      this.finishMat.uniforms.uGlow.value = this.glow * (1 - this.wipe);
+      this.finishMat.uniforms.uGlow.value = this.glow * (1 - this.wipe); this.finishMat.uniforms.uMono.value = this.mono; this.finishMat.uniforms.uShafts.value = this.shafts;
       this.#pass(this.finishMat, target);
     }
     r.autoClear = false;

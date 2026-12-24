@@ -21,6 +21,18 @@ export const THEMES = {
   road: { chords: [[38, 45], null, [40, 47], null, [38, 45], null, [43, 50], null], tune: [[[0, 74, 2], [2, 76, 1], [3, 71, 3]], [], [[1, 69, 1], [2, 71, 1], [3, 66, 3]], [], [[0, 74, 1.5], [1.5, 78, 2.5]], [[0, 76, 1], [1, 71, 3]], [[1, 69, 3]], []], by: ['flute'], pad: 0.02, drum: 0 },
   // Her tune in ice: voices under the drums.
   frost: { chords: [[35, 47, 54], null, [31, 43, 55], null, [33, 45, 57], null, [30, 42, 54], null], tune: SETSU, by: ['voices'], pad: 0.03, drum: 0.3, loud: true },
+  // A small silence is said aloud: the koto alone, with long breaths, and strings that only hold it.
+  sorrow: { chords: [[47, 54, 62], null, [43, 55, 59], null, [45, 57, 61], null, [42, 54, 57], null], tune: [[[0, 78, 1.5], [2, 74, 2]], [[1, 71, 3]], [[0, 74, 1], [1, 76, 1], [2, 71, 2]], [[1, 69, 3]], [[0, 76, 1.5], [2, 73, 2]], [[1, 69, 1], [2, 71, 2]], [[0, 69, 1], [1, 66, 3]], []], by: ['koto', 'both'], pad: 0.03, drum: 0 },
+  // Iron on the anvil, a tune that rolls up its sleeves.
+  forge: { chords: [Bm, G, D, A, Bm, G, A, Bm], tune: STREET.map((bar) => bar.map(([b, n, l]) => [b, n === 76 ? 74 : n, l])), by: ['koto'], pluck: [0, 1, 2, 1, 3, 1, 2, 1], pad: 0.02, drum: 0.42 },
+  // Something is wrong with the light.
+  ink: { chords: [[35, 42], null, [36, 43], null, [35, 42], null, [33, 40], null], tune: [[[0, 59, 3]], [], [[2, 60, 2]], [], [[0, 59, 2], [2, 55, 2]], [], [[1, 54, 3]], []], by: ['voices', 'flute'], pad: 0.05, drum: 0.22 },
+  // Three thousand evenings of the same supper: brother and sister.
+  haru: { chords: [Gh, Fm, Em, A, D, G, Em, D], tune: SETSU.map((bar) => bar.map(([b, n, l]) => [b, n - 12, l])), by: ['koto', 'both'], pluck: [0, null, null, null, 2, null, null, null], pad: 0.04, drum: 0 },
+  // Everybody walks. Strings, drums, both tunes that belong together.
+  walk: { chords: [G, A, Fm, Bm, G, A, D, D], tune: STREET, by: ['both', 'voices'], pluck: [0, 2, 3, 2, 1, 3, 2, 3], pad: 0.055, drum: 0.5, loud: true },
+  // Stars, blankets, tea.
+  hill: { chords: [D, G, D, A, Bm, G, A, D], tune: [[[0, 69, 1], [1, 71, 1], [2, 74, 2]], [[0, 76, 1.5], [1.5, 74, 0.5], [2, 71, 2]], [[0, 69, 1], [1, 71, 1], [2, 78, 2]], [[0, 76, 3]], [[0, 78, 1], [1, 76, 1], [2, 74, 2]], [[0, 71, 1.5], [1.5, 74, 0.5], [2, 71, 2]], [[0, 69, 1], [1, 71, 1], [2, 73, 2]], [[0, 74, 4]]], by: ['flute', 'koto', 'both'], pluck: [0, null, 2, null, 1, null, 3, null], pad: 0.05, drum: 0 },
   // Somebody writes names on nothing.
   names: { chords: [[59, 66], null, [55, 62], null, [57, 64], null, [54, 61], null], tune: SETSU, by: ['bell'], pad: 0.014, drum: 0 },
 };

@@ -211,6 +211,10 @@ export class Sound {
   // A word appears: a small soft drum, a different one for everybody.
   word(name) { const t = this.ctx.currentTime + 0.001; let n = 0; for (const ch of name) n = (n * 31 + ch.charCodeAt(0)) % 97; this.#play(this.do, t, 0.075, this.sounds, { rate: 1.5 + n / 60 + Math.random() * 0.12, send: 0.12 }); }
   anvil(far) { const v = 0.09 * Math.max(0, 1 - far / 22) ** 2, t = this.ctx.currentTime + 0.001; if (v > 0.002) { this.#steel(t, 1320, 1.1, v, { send: 0.5 }); this.#play(this.rim, t, v * 3, this.sounds, { rate: 0.8, send: 0.2 }); } }
+  // A small bell. high: 0 to 1.
+  chime(high = 0.7) { const t = this.ctx.currentTime + 0.001; this.#steel(t, 1180 + high * 900, 3.4, 0.07, { send: 0.9 }); this.#steel(t + 0.02, 2360 + high * 1800, 1.8, 0.025, { send: 0.9 }); }
+  // The great bell of Kasumi.
+  toll(loud = 1) { const t = this.ctx.currentTime + 0.001; this.#steel(t, 97, 14, 0.42 * loud, { send: 1 }); this.#steel(t, 194.6, 9, 0.16 * loud, { send: 1 }); this.#steel(t, 49, 10, 0.3 * loud, { send: 0.7 }); this.#play(this.don, t, 0.9 * loud, this.sounds, { rate: 0.5, send: 0.9 }); }
   // Very far away, behind the mist: somebody laughs.
   laugh() { const t = this.ctx.currentTime + 0.05; [0, 0.17, 0.33, 0.48, 0.66].forEach((d, i) => { const { ctx } = this, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(430 - i * 24, t + d); o.frequency.linearRampToValueAtTime(330 - i * 20, t + d + 0.12); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 2.5; g.gain.setValueAtTime(0.0001, t + d); g.gain.linearRampToValueAtTime(0.05, t + d + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.14); o.connect(f).connect(g).connect(this.room); o.start(t + d); o.stop(t + d + 0.16); }); }
 

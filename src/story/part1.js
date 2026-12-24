@@ -13,7 +13,7 @@ function ladder() { const k = new Kit(), o = { color: '#8a6238', id: ID.WOOD }; 
 function lanterns(n) { const k = new Kit(); k.add(new THREE.CylinderGeometry(0.012, 0.012, 3.4, 5), { color: '#c4ab72', id: ID.WOOD, pos: [0, 2.75, 0.42], rot: [0, 0, PI / 2] }); for (let i = 0; i < n; i++) { const x = -1.35 + i * 0.54; k.add(new THREE.CylinderGeometry(0.13, 0.13, 0.36, 10), { color: i === n - 1 ? '#efe6d6' : '#ffcf8a', id: ID.LIGHT, emissive: i === n - 1 ? 0.12 : 0.7, pos: [x, 2.5, 0.42] }); for (const y of [2.31, 2.69]) k.add(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 10), { color: '#2a1d18', id: ID.WOOD, pos: [x, y, 0.42] }); } return k; }
 function bundle() { const k = new Kit(); k.add(new THREE.BoxGeometry(0.62, 0.34, 0.36), { color: '#6b5a46', id: ID.WOOD, pos: [0, 0.18, 0] }); for (const x of [-0.18, 0.18]) k.add(new THREE.BoxGeometry(0.04, 0.37, 0.39), { color: '#b8321f', id: ID.WOOD, pos: [x, 0.18, 0] }); k.add(new THREE.SphereGeometry(0.07, 8, 6), { color: '#b8321f', id: ID.WOOD, pos: [0, 0.38, 0] }); return k; }
 // The mountain that has been falling for ten years.
-function mountain() {
+export function mountain() {
   const g = new THREE.IcosahedronGeometry(1, 13), p = g.attributes.position, v = new THREE.Vector3(), n = (a, b, c) => Math.sin(a * 3.1 + b * 1.7) * Math.cos(c * 2.9 - a) + 0.5 * Math.sin(b * 7.3 + c * 5.1) + 0.25 * Math.sin(a * 15 + c * 13);
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const r = 1 + 0.16 * n(v.x, v.y, v.z); p.setXYZ(i, v.x * r * 95, v.y * r * 46 * (v.y < 0 ? 0.75 : 1), v.z * r * 62); }
   g.computeVertexNormals(); return new Kit().add(g, { id: ID.BODY, // drawn like a person: with light, a rim and a contour, untouched by the fog
@@ -143,7 +143,7 @@ async function again(s) {
   else { await s.say('Kage', 'The one on the left is going to trip.', { still: true }); s.cut({ eye: [-4.4, 1.9, 84], look: [-5.6, 2.1, 80.4], fov: 38 }); await s.say('Crow', 'What? Why would I tr-', { still: true, as: 'Third crow' }); c[2].body.suffer('fall'); s.fx.heard.push(['crush']); await s.wait(1.8); }
   await fight(s, c); ren.pose = 'stand'; const p = s.samurai.position; s.hold(); await ren.walk([[p.x + (ren.position.x < p.x ? -1.5 : 1.5), p.z - 0.4]], 2.6); ren.face_(Math.atan2(p.x - ren.position.x, p.z - ren.position.z)); s.samurai.yaw = Math.atan2(ren.position.x - p.x, ren.position.z - p.z); s.partner = 'Ren'; await s.wait(0.5);
   await s.say('Ren', 'You didn\'t even take your hat off.'); await s.say('Kage', 'It wasn\'t a long f-'); s.music(null); await s.note('Ren holds his silver bell tight. He frowns.'); await s.say('Ren', 'You said that already.'); await s.say('Kage', 'When?'); await s.say('Ren', '...I don\'t know. I\'m Ren. What\'s- (He stops.)', { close: 0.85 }); s.music('setsu'); await s.say('Ren', 'Your name is Kage. Why do I know that?', { close: 0.75 });
-  await s.wait(1.4); await s.talk.fade('#000', 1.6); await s.talk.card('再', 'Again', 'End of part one. The second circle is being written.');
+  await s.wait(1.4); await s.talk.fade('#000', 1.6); s.talk.card('再', 'Again and again', 'The second circle'); await s.wait(4.6);
 }
 
 FOLK.Crow = { color: '#ffb52e', kanji: '鴉' }; FOLK.Frost = { color: LOOKS[1].aura, kanji: '霜' };

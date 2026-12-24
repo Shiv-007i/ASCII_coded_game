@@ -560,3 +560,23 @@
     animation: none;
   }
 }
+
+/* The hammer on the beat */
+.talk-beat { position: absolute; left: 50%; bottom: 24%; width: 74px; height: 74px; margin-left: -37px; }
+.talk-beat i, .talk-beat b { position: absolute; inset: 0; border-radius: 50%; border: 3px solid #ffb25a; }
+.talk-beat b { display: grid; place-items: center; border-color: #f3e6cf; background: rgba(20, 12, 10, 0.55); color: #f3e6cf; font: 700 26px/1 "M PLUS 1 Code", monospace; }
+.talk-beat.is-hit b { animation: talk-hit 260ms ease-out; }
+.talk-beat.is-miss b { animation: talk-miss 260ms ease-out; }
+@keyframes talk-hit { 0% { background: #ff7a2a; transform: scale(1.25); } }
+@keyframes talk-miss { 0% { border-color: #6b5a52; transform: translateX(-7px); } 50% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .talk-beat b { animation: none !important; } }
+
+/* The names of Kasumi */
+.talk-credits { position: absolute; inset: 0; z-index: 5; overflow: hidden; background: #000; color: #f3e6cf; text-align: center; font-family: "M PLUS 1 Code", monospace; }
+.talk-credits-names { position: absolute; left: 50%; top: 100%; width: min(720px, 84vw); margin-left: calc(min(720px, 84vw) / -2); display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 34px 18px; font-size: clamp(17px, 1.7vw, 24px); animation: talk-rise 24s linear forwards; }
+.talk-credits-names span { text-shadow: 0 0 18px rgba(255, 170, 80, 0.8); }
+.talk-credits-end { position: absolute; inset: 0; display: grid; place-content: center; opacity: 0; animation: talk-appear 3s ease 23s forwards; }
+.talk-credits-end h2 { margin: 0 0 18px; font-size: clamp(44px, 7vw, 92px); letter-spacing: 0.3em; text-indent: 0.3em; }
+.talk-credits-end p { margin: 0; font-size: clamp(16px, 1.5vw, 21px); line-height: 1.7; }
+@keyframes talk-rise { to { transform: translateY(calc(-100% - 100vh)); } }
+@keyframes talk-appear { to { opacity: 1; } }
