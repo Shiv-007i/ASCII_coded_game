@@ -198,7 +198,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false) => new THREE.S
         // A thin bright edge where the light catches him, and just inside it the ink of the contour.
         float edge = 1. - facing, rim = smoothstep(.66, .82, edge);
         lit *= 1. - .55 * smoothstep(.5, .66, edge) * (1. - metal * .6);
-        lit += rim * .8 * mix(mix(vec3(.3, .62, 1.2), vec3(1.4, .62, .22), smoothstep(-.4, .4, dot(N, side))), uAura.rgb * 1.5 + .12, min(uAura.w, 1.)) * (id == 11. ? .5 : .95);
+        if (vMat.y > -.5) lit += rim * .8 * mix(mix(vec3(.3, .62, 1.2), vec3(1.4, .62, .22), smoothstep(-.4, .4, dot(N, side))), uAura.rgb * 1.5 + .12, min(uAura.w, 1.)) * (id == 11. ? .5 : .95);
         vec3 lamps = vec3(0.); // right beside a lantern a face is warm, not white
         for (int i = 0; i < 8; i++) { vec3 d = uLights[i].xyz - vP; float r2 = dot(d, d); lamps += vec3(1., .55, .2) * uLights[i].w * max(dot(N, d) / sqrt(r2 + .01), 0.) * 5. / (1. + r2 * .4); }
         lit += dye * lamps / (1. + lamps.r * 1.2);
@@ -207,15 +207,15 @@ export const makeSurface = (pattern, own = NOBODY, solid = false) => new THREE.S
       }
       // In a duel each fighter glows in his own colour, and flashes when he is struck.
       if (hero) { float edge = 1. - max(dot(N, normalize(uEye - vP)), 0.); c += uAura.rgb * uAura.w * edge * edge * edge * .6 + mix(vec3(1.), uAura.rgb, .3) * uHit * (.5 + edge); }
-      c += vCol * vMat.y * mix(.5, 2.6, clamp(uLantern, 0., 1.));
+      if (vMat.y < -.5) c = vCol * mix(.55, 1.5, clamp(normalize(vN).y * .5 + .5 + dot(normalize(vN), uSunDir) * .25, 0., 1.)) * (vec3(.75, .75, .95) + uFog * .9) * (1. + uTruth * .5); // the falling mountain: matte rock that no mist can hide
+      c += vCol * max(vMat.y, 0.) * mix(.5, 2.6, clamp(uLantern, 0., 1.));
       if (id == 12. || id == 18.) { // polished metal: mirrors sky, ground and sun
         vec3 R = reflect(normalize(vP - uEye), N);
         vec3 env = mix(mix(uFog, uZenith, smoothstep(0., .6, R.y)), uFog * .18, smoothstep(.05, -.25, R.y));
         c = vCol * (c * .25 + env * 1.1) + uSun * (pow(max(dot(R, uSunDir), 0.), 90.) * 3. + pow(max(dot(R, uSunDir), 0.), 8.) * .25);
       }
       if (uFade > 0.) c += vec3(1.5, 1.05, .55) * smoothstep(.16, 0., gone);
-      if (id == 15.) c = mix(c * 2.4 + vCol * (.13 + .4 * uTruth), uFog, .2); // the falling mountain: far away and still not hidden by the mist
-      else if (!hero) c = atmosphere(c, vP);
+      if (!hero) c = atmosphere(c, vP);
       gl_FragColor = vec4(c, id);
     }`,
 });

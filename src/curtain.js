@@ -440,7 +440,7 @@ void main(){
   c = mix(c, vec3(l), .12 * on); c = mix(c, c * mix(vec3(.84, 1., 1.12), vec3(1.07, 1., .88), smoothstep(.06, .6, l)), on);
   c = mix(c, c * c * (3. - 2. * c), .3 * on); c = mix(c, c * .95 + vec3(.012, .016, .022), on);
   // Ink, paper and one colour: memories and the breath before a duel. Only red stays.
-  if (uMono > 0.) { float red = smoothstep(.40, .27, max(c.g, c.b) / max(c.r, .02)) * smoothstep(.14, .3, c.r), k = pow(smoothstep(.02, 1.3, l), .85); vec3 ink = mix(vec3(.035, .03, .04), vec3(.94, .89, .80), k * k * (3. - 2. * k)); c = mix(c, mix(ink, vec3(.80, .10, .05) * (.35 + 1.5 * l), red), uMono); }
+  if (uMono > 0.) { float red = smoothstep(.40, .27, max(c.g, c.b) / max(c.r, .02)) * smoothstep(.14, .3, c.r), k = pow(smoothstep(.02, 1.15, l), .74); vec3 ink = mix(vec3(.035, .03, .04), vec3(.94, .89, .80), k * k * (3. - 2. * k)); c = mix(c, mix(ink, vec3(.80, .10, .05) * (.35 + 1.5 * l), red), uMono); }
   c += (grain(gl_FragCoord.xy + fract(uTime * 7.) * 91.) - .5) * .035 * on * (1. - l);
   // The wide picture of a cinema.
   float bar = ${BAR} * smoothstep(.2, 1., on) * uSize.y; c *= step(bar, gl_FragCoord.y) * step(gl_FragCoord.y, uSize.y - bar);
@@ -449,7 +449,7 @@ void main(){
 
 export class Curtain {
   // detail: size of the picture under the text. The letters carry the look, so the world can be drawn small.
-  mono = 0; shafts = 0.55; // mono: ink, paper and red. shafts: light falling through the trees
+  mono = 0; shafts = 0; // mono: ink, paper and red. shafts: light falling through the trees
   wipe = 0; text = 0.6; detail = 0.6; rush = 0; dim = 0; ink = 0; ghost = 0;
   // How brightly the letters burn, and how dark it gets around them.
   glow = 0.8; dusk = 0.8; lens = { x: 0, y: 0, r: 0 };

@@ -16,7 +16,7 @@ function bundle() { const k = new Kit(); k.add(new THREE.BoxGeometry(0.62, 0.34,
 export function mountain() {
   const g = new THREE.IcosahedronGeometry(1, 13), p = g.attributes.position, v = new THREE.Vector3(), n = (a, b, c) => Math.sin(a * 3.1 + b * 1.7) * Math.cos(c * 2.9 - a) + 0.5 * Math.sin(b * 7.3 + c * 5.1) + 0.3 * Math.sin(a * 15 + c * 13) * Math.cos(b * 11) + 0.16 * Math.sin(a * 31 + b * 27) + 0.1 * Math.sin(c * 47 - a * 39);
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const r = 1 + 0.16 * n(v.x, v.y, v.z); p.setXYZ(i, v.x * r * 95, v.y * r * 46 * (v.y < 0 ? 0.75 : 1), v.z * r * 62); }
-  g.computeVertexNormals(); return new Kit().add(g, { id: ID.RIDGE, color: (x, y) => new THREE.Color('#7d7690').lerp(new THREE.Color('#4a4460'), Math.min(1, Math.max(0, 0.5 - y / 60))).multiplyScalar(0.75 + 0.5 * Math.abs(Math.sin(x * 0.21 + y * 0.5))) });
+  g.computeVertexNormals(); return new Kit().add(g, { id: ID.BODY, emissive: -1, color: (x, y) => new THREE.Color('#7d7690').lerp(new THREE.Color('#4a4460'), Math.min(1, Math.max(0, 0.5 - y / 60))).multiplyScalar(0.75 + 0.5 * Math.abs(Math.sin(x * 0.21 + y * 0.5))) });
 }
 
 async function road(s) {
