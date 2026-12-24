@@ -47,7 +47,7 @@ export class Story {
   // world: everything main.js already has.
   constructor(world) {
     Object.assign(this, world); const { player, samurai, scene, curtain, fx, solid, input } = this;
-    this.talk = createTalk(document.getElementById('story'), { onTick: (name) => { this.sound()?.word(name); const f = this.folk.get(name); if (f) f.talking = 0.22; this.voice = [name, 0.22]; } });
+    this.talk = createTalk(document.getElementById('story'), { onTick: (name) => { this.sound()?.word(name); const f = this.folk.get(name); if (f) f.talking = 0.22; for (const b of this.cast) if (b.face ? b.face.who === name : name === 'Kage' ? b === this.samurai : b.outfit.name === name) b.talking = 0.22; this.voice = [name, 0.22]; } });
     this.trunks = [...player.trunks]; player.trunks = this.trunks;
     this.brawl = new Brawl({ player, camera: this.camera, fx, solid, trunks: this.trunks, overlay: curtain.overlay, scene, talk: this.talk, buzz: (p) => input.phone?.buzz(0, p) });
     // He plays through this, so a press can mean "talk" here and "cut" there.

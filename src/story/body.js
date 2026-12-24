@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { ID, Kit, lerp, smooth } from '../kit.js';
-import { aim } from '../rig.js';
+import { aim, ID, Kit, lerp, smooth } from '../kit.js';
 
 // The one body all villagers share: thirty bones, one skin, clothes sewn as clothes: a wrapped robe, a sash with its knot, layered
 // collars, sleeves that hang from the arm. Everything is one mesh and one draw call. folk.js decides who wears what.
@@ -86,7 +85,7 @@ export function sew(L) {
     { color: top, wear: (q, [u]) => [u * 1.05, q.y, ...mot], shade: (q) => 1 - 0.32 * smooth(1.2, 1.09, q.y) - 0.2 * smooth(1.47, 1.53, q.y) });
   // Collars: the white one of the undergarment, then the robe's own, left over right. They cross on the chest and vanish in the sash.
   const cross = (s, lift, width, color, wear, rise = 0) => { const over = s > 0, path = [V(s * 0.004, 1.545, -0.074), V(s * 0.05, 1.545, -0.05), V(s * 0.076, 1.53, 0.0), ...[0.78, 0.5, 0.25, 0.06].map((a) => at(neckline(a) + rise, s * a, -0.002)), ...(over ? [at(1.285 + rise, -s * 0.12, 0.001), at(1.2, -s * 0.36, 0.001), at(1.09, -s * 0.66, 0.001)] : [at(1.31 + rise, -s * 0.05, -0.003)])].map((p) => p.addScaledVector(outward(p), lift + (over ? 0.006 : 0))); S.add(band(path, width, 0.007, outward), waist, { color, wear: wear ?? ((q) => [q.x + q.z, q.y, 19, 0]), shade: (q) => 1 - 0.3 * smooth(1.24, 1.12, q.y) }); };
-  for (const s of [-1, 1]) cross(s, -0.004, 0.036, trim, null, 0.028); for (const s of [-1, 1]) cross(s, 0.003, 0.05, collar, L.collarPattern ? (q) => [q.x + q.z, q.y, ...L.collarPattern] : null);
+  for (const s of [-1, 1]) cross(s, 0.0112, 0.022, trim, null, 0.034); for (const s of [-1, 1]) cross(s, 0.0125, 0.05, collar, L.collarPattern ? (q) => [q.x + q.z, q.y, ...L.collarPattern] : null);
   // Skin in the opening, and the neck.
   S.add(sheet(20, 10, (u, v) => { const y = lerp(1.6, 1.4, v), a = u * PI * 2, r = lerp(0.0495, 0.068, smooth(1.55, 1.44, y)) * (woman ? 0.92 : L.kind === 'child' ? 0.86 : 1.08); const [x, z] = oval(r, r * 0.95, a, 2); return V(x, y, z + 0.006 + smooth(1.55, 1.42, y) * 0.018); }, true), (q) => { const w = smooth(1.53, 1.585, q.y); return [['chest', 1 - w], ['head', w]]; }, { color: L.skin, wear: [0, 0, 0, 0], shade: (q) => 1 - 0.25 * smooth(1.545, 1.585, q.y) });
 
@@ -136,16 +135,48 @@ export function sew(L) {
 
 // Five fingers that can close: the first finger on its own, the other three together, the thumb across.
 function hand(S, i, s, wrist, y, L, slim) {
-  const skin = { color: L.skin, wear: [0, 0, 0, 0] }, k = 0.9 * slim ** 0.5 * 1.04, cap = (r, l, c = 7) => new THREE.CapsuleGeometry(r * k, l * k, 3, c), out = [0, 0, -s * PI / 2], place = (x, dy, z, rot = out, scale = 1) => new THREE.Matrix4().compose(V(s * (wrist + x), y + dy, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), Array.isArray(scale) ? V(...scale) : V(scale, scale, scale));
-  S.add(new THREE.SphereGeometry(0.045, 18, 12), `hand${i}`, { ...skin, at: place(0.052, 0, 0.004, [0, 0, 0], [1.12, 0.36, 0.9 * k]) }); S.add(new THREE.SphereGeometry(0.02, 12, 8), `hand${i}`, { ...skin, at: place(0.035, -0.008, 0.026, [0, s * 0.4, 0], [1.35, 0.75, 0.9]) }); S.add(new THREE.SphereGeometry(0.021, 12, 8), `hand${i}`, { ...skin, at: place(0.006, 0, 0, [0, 0, 0], [1.1, 0.72, 0.95]) });
-  [[0.028, 0.044, 0.035, 'index', 'indexTip'], [0.0095, 0.049, 0.039, 'fingers', 'tips'], [-0.0085, 0.046, 0.037, 'fingers', 'tips'], [-0.0255, 0.036, 0.029, 'fingers', 'tips']].forEach(([z, a, b, first, second], f) => { const r = f === 3 ? 0.0074 : 0.0086, fan = (z - 0.001) * 1.6, x = 0.086 - Math.abs(f - 1.3) * 0.0035; for (const [from, len, n, thin] of [[0, a, first, 1], [a, b, second, 0.9]]) S.add(cap(r * thin, len - r), `${n}${i}`, { ...skin, at: place(x + (from + len / 2) * k, 0.003, z * k + (from + len / 2) * fan * 0.5, [0, 0, -s * PI / 2]) }); S.add(new THREE.SphereGeometry(0.0056, 8, 6), `${second}${i}`, { color: '#e9b8a4', wear: [0, 0, 0, 0], at: place(x + (a + b * 0.86) * k, 0.009, z * k + (a + b) * fan * 0.5, [0, 0, 0], [1.25, 0.4, 0.95]) }); });
-  S.pin(cap(0.0112, 0.034), `thumb${i}`, { ...skin, pos: [0, 0.022, 0] }); S.pin(cap(0.0098, 0.022), `thumb${i}`, { ...skin, pos: [0, 0.055, 0.003], rot: [0.18, 0, 0] });
+  const skin = { color: L.skin, wear: [0, 0, 0, 0] }, glove = { ...skin, color: L.glove ?? L.skin }, k = 0.9 * slim ** 0.5 * 1.04, cap = (r, l, c = 7) => new THREE.CapsuleGeometry(r * k, l * k, 3, c), out = [0, 0, -s * PI / 2], place = (x, dy, z, rot = out, scale = 1) => new THREE.Matrix4().compose(V(s * (wrist + x), y + dy, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), Array.isArray(scale) ? V(...scale) : V(scale, scale, scale));
+  S.add(new THREE.SphereGeometry(0.045, 18, 12), `hand${i}`, { ...glove, at: place(0.052, 0, 0.004, [0, 0, 0], [1.12, 0.36, 0.9 * k]) }); S.add(new THREE.SphereGeometry(0.02, 12, 8), `hand${i}`, { ...glove, at: place(0.035, -0.008, 0.026, [0, s * 0.4, 0], [1.35, 0.75, 0.9]) }); S.add(new THREE.SphereGeometry(0.021, 12, 8), `hand${i}`, { ...glove, at: place(0.006, 0, 0, [0, 0, 0], [1.1, 0.72, 0.95]) });
+  [[0.028, 0.044, 0.035, 'index', 'indexTip'], [0.0095, 0.049, 0.039, 'fingers', 'tips'], [-0.0085, 0.046, 0.037, 'fingers', 'tips'], [-0.0255, 0.036, 0.029, 'fingers', 'tips']].forEach(([z, a, b, first, second], f) => { const r = f === 3 ? 0.0074 : 0.0086, fan = (z - 0.001) * 1.6, x = 0.086 - Math.abs(f - 1.3) * 0.0035; for (const [from, len, n, thin] of [[0, a, first, 1], [a, b, second, 0.9]]) S.add(cap(r * thin, len - r), `${n}${i}`, { ...(n === first ? glove : skin), at: place(x + (from + len / 2) * k, 0.003, z * k + (from + len / 2) * fan * 0.5, [0, 0, -s * PI / 2]) }); S.add(new THREE.SphereGeometry(0.0056, 8, 6), `${second}${i}`, { color: L.nail ?? '#e9b8a4', wear: [0, 0, 0, 0], at: place(x + (a + b * 0.86) * k, 0.009, z * k + (a + b) * fan * 0.5, [0, 0, 0], [1.25, 0.4, 0.95]) }); });
+  S.pin(cap(0.0112, 0.034), `thumb${i}`, { ...glove, pos: [0, 0.022, 0] }); S.pin(cap(0.0098, 0.022), `thumb${i}`, { ...skin, pos: [0, 0.055, 0.003], rot: [0.18, 0, 0] });
 }
+
+// ---- one hand for everybody: villagers, the hero, the bosses ----
+const DIGITS = ['index', 'indexTip', 'fingers', 'tips', 'thumb'], PARENT = { index: 'hand', fingers: 'hand', thumb: 'hand', indexTip: 'index', tips: 'fingers' };
+// The same hand for a fighter, whose skeleton (rig.js) has its own order. at: resting place of each bone, gets the new ones. n: name -> number.
+export function handSkin(i, colours, at, n) {
+  const S = new Sewing(), v = V(), q = V(); at[`hand${i}`] = at[`fore${i}`].clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.228, -0.026)); for (const d of DIGITS) at[d + i] = at[`hand${i}`].clone().multiply(BIND[`hand${i}`].clone().invert()).multiply(BIND[d + i]);
+  hand(S, i, i ? -1 : 1, ARM[0] + UPPER + FORE, ARM[1], colours, 1.1); const g = S.geometry(false), p = g.attributes.position, m = g.attributes.normal, si = g.attributes.skinIndex;
+  const to = at[`hand${i}`].clone().multiply(BIND[`hand${i}`].clone().invert()), turn = new THREE.Matrix3().setFromMatrix4(to);
+  for (let j = 0; j < p.count; j++) { v.fromBufferAttribute(p, j).applyMatrix4(to); p.setXYZ(j, v.x, v.y, v.z); q.fromBufferAttribute(m, j).applyMatrix3(turn); m.setXYZ(j, q.x, q.y, q.z); si.setX(j, n[NAMES[si.getX(j)]]); }
+  g.deleteAttribute('aWear'); return g.toNonIndexed();
+}
+export const HAND = ['hand', ...DIGITS];
+// Hangs the fingers on the hand. by: name -> bone. at: resting places.
+export function handBones(by, at, i, fore) {
+  for (const d of [...(fore ? ['hand'] : []), ...DIGITS]) { const up = (d === 'hand' ? 'fore' : PARENT[d]) + i, b = by[d + i]; at[up].clone().invert().multiply(at[d + i]).decompose(b.position, b.quaternion, b.scale); b.rest = b.quaternion.clone(); by[up].add(b); }
+}
+const Q = new THREE.Quaternion(), E = new THREE.Euler();
+// curl: how far three fingers close, first: the first finger, thumb: 0 open to 1 across.
+export function closeHand(rig, i, curl, first, thumb, t) {
+  const turn = (b, x, z = 0) => b.quaternion.copy(b.rest).multiply(Q.setFromEuler(E.set(x, 0, z))), a = 0.04 * Math.sin(t * 1.7 + i * 2);
+  turn(rig.fingers[i], curl * 0.82 + a); turn(rig.tips[i], curl * 1.02 + a); turn(rig.index[i], first * 0.8 - a); turn(rig.indexTip[i], first); turn(rig.thumb[i], thumb * 0.7, (i ? 1 : -1) * thumb * 0.55);
+}
+// Keeps a point out of a ball around the face: nobody reaches through his own head.
+export function clear(p, face, r) { const d = V().subVectors(p, face), l = d.length(); if (l < r) p.copy(face).addScaledVector(l > 1e-3 ? d.divideScalar(l) : V(0, 0, 1), r); return p; }
+
+// How people talk with their hands: where each hand goes (from the middle of the chest), which way the palm looks, how the fingers are.
+const G = (r, l) => ({ r, l });
+export const GESTURES = {
+  offer: G([0.2, -0.13, 0.36, 'up', 0.25], null), both: G([0.24, -0.12, 0.31, 'up', 0.2], [0.24, -0.12, 0.31, 'up', 0.2]), heart: G([0.03, 0.1, 0.165, 'in', 0.3], null), count: G([0.16, 0.12, 0.3, 'side', 0.9, 0], null), think: G([0.05, 0.31, 0.2, 'in', 0.7, 0.2], [0.06, 0.0, 0.22, 'in', 0.5]), wave: G([0.3, 0.36, 0.2, 'out', 0.05], null), away: G([0.36, 0.02, 0.27, 'down', 0.15], null), press: G([0.06, -0.02, 0.25, 'in', 0.35], [0.06, -0.03, 0.25, 'in', 0.35]), small: G([0.17, -0.03, 0.3, 'side', 0.55], [0.15, -0.16, 0.26, 'in', 0.5]),
+};
+export const LIVELY = ['offer', 'both', 'count', 'away', 'small', 'heart'], QUIET = ['press', 'small', 'heart', 'think'];
+export const PALM = (way, s) => ({ up: V(-s * 0.25, 0.95, -0.2), in: V(-s * 0.35, 0, -1), side: V(-s, 0.1, 0.1), out: V(0, 0.1, 1), down: V(0, -1, 0.15) }[way]);
 
 // Bones as they are used while the game runs. Fingers hang on the hand, everything else is placed freely.
 export function bones() {
   const list = NAMES.map((n) => { const b = new THREE.Bone(); b.name = n; return b; }), by = Object.fromEntries(NAMES.map((n, i) => [n, list[i]])), roots = list.filter((b) => !/^(index|fingers|thumb|tips)/.test(b.name));
-  for (const i of [0, 1]) { const hold = (child, parent) => { const m = REST[parent].clone().invert().multiply(REST[child]); m.decompose(by[child].position, by[child].quaternion, by[child].scale); by[child].rest = by[child].quaternion.clone(); by[parent].add(by[child]); }; for (const n of ['index', 'fingers', 'thumb']) hold(n + i, `hand${i}`); hold(`indexTip${i}`, `index${i}`); hold(`tips${i}`, `fingers${i}`); }
+  for (const i of [0, 1]) handBones(by, REST, i);
   const rig = { bones: list, roots, skeleton: new THREE.Skeleton(list, NAMES.map((n) => REST[n].clone().invert())) }; for (const n of ['hips', 'chest', 'head', 'tail', 'sash']) rig[n] = by[n]; for (const n of sides) rig[n] = [by[`${n}0`], by[`${n}1`]]; return rig;
 }
 export { Kit };

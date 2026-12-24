@@ -1,20 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ID, smooth } from './kit.js';
+import { aim, ID, smooth } from './kit.js';
+import { HAND, handBones, handSkin } from './story/body.js';
 
-// A real skeleton: thirteen bones and one skin over all of them. Cloth-like body parts bend softly between two bones,
+// A real skeleton with one skin over all of it. Its hands are the villagers' (body.js), so everybody can open and close them. Cloth-like body parts bend softly between two bones,
 // plates and hands follow a single one. samurai.js works out where each joint is; here the bones are only placed.
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const NAMES = ['hips', 'chest', 'head', 'upper0', 'upper1', 'fore0', 'fore1', 'thigh0', 'thigh1', 'shin0', 'shin1', 'foot0', 'foot1'];
+const NAMES = ['hips', 'chest', 'head', 'upper0', 'upper1', 'fore0', 'fore1', 'thigh0', 'thigh1', 'shin0', 'shin1', 'foot0', 'foot1', ...HAND.flatMap((name) => [`${name}0`, `${name}1`])];
 const HIP = 0.965, SHOULDER = [0.215, 1.455], LIMB = { upper: 0.29, fore: 0.31, thigh: 0.45, shin: 0.45 };
-
-const X = V(), Y = V(), Z = V(), M = new THREE.Matrix4();
-// Puts a bone at a, pointing at b, with its front turned towards `front`.
-export function aim(bone, a, b, front) {
-  Y.subVectors(b, a).normalize(); Z.copy(front).addScaledVector(Y, -front.dot(Y));
-  if (Z.lengthSq() < 1e-6) Z.set(Y.y, Y.z, Y.x).addScaledVector(Y, -(Y.y * Y.x + Y.z * Y.y + Y.x * Y.z));
-  Z.normalize(); X.crossVectors(Y, Z); bone.position.copy(a); bone.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z));
-}
 
 // How he stands while the skin is sewn on: upright, arms and legs hanging.
 function rest() {
@@ -57,7 +50,7 @@ export class Rig {
     const at = rest(), n = Object.fromEntries(NAMES.map((name, i) => [name, i])), parts = [], B = ID.BODY;
     this.bones = NAMES.map((name) => { const b = new THREE.Bone(); b.name = name; return b; });
     for (const name of ['hips', 'chest', 'head']) this[name] = this.bones[n[name]];
-    for (const name of ['upper', 'fore', 'thigh', 'shin', 'foot']) this[name] = [0, 1].map((i) => this.bones[n[name + i]]);
+    for (const name of ['upper', 'fore', 'thigh', 'shin', 'foot', ...HAND]) this[name] = [0, 1].map((i) => this.bones[n[name + i]]);
 
     // The body itself: a robe that folds at the waist, crossed at the chest, and four limbs that bend.
     const open = (y) => (look.closed ? 0 : Math.max(0, (y - 1.3) * 0.42)); // closed: the collar is sewn on by folk.js
@@ -81,7 +74,9 @@ export class Rig {
       return { at: V(0, y, 0), rx: r * 1.02, rz: r * 0.86, color: y > 0.98 ? look.belt : y < (look.hem ?? 0.13) + 0.07 ? look.under : look.skirt,
         bones: (side) => { const left = smooth(-0.55, 0.55, side), legs = [[left, 0], [1 - left, 1]].map(([w, i]) => [n[`${low > 0.5 ? 'shin' : 'thigh'}${i}`], w * hang * 0.86]); return [[n.hips, 1 - hang * 0.86], ...legs]; } };
     }), 36, B));
-    // Plates, hands and shoes: stiff, each on its own bone.
+    const { gloves: [skin_, glove], ...hard } = plates, by = Object.fromEntries(NAMES.map((name, i) => [name, this.bones[i]]));
+    for (const i of [0, 1]) { parts.push(handSkin(i, { skin: skin_, nail: skin_, glove }, at, n)); handBones(by, at, i, true); }
+    // Plates and shoes: stiff, each on its own bone.
     const wear = (kit, name) => {
       if (!kit?.parts.length) return;
       const own = kit.build(); if (name.startsWith('upper')) own.rotateY(Math.PI); // on a hanging arm, outwards is the other way
@@ -89,9 +84,9 @@ export class Rig {
       for (let i = 0; i < count; i++) { si[i * 4] = n[name]; sw[i * 4] = 1; }
       g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); parts.push(g);
     };
-    for (const [name, kit] of Object.entries(plates)) if (Array.isArray(kit)) kit.forEach((k, i) => wear(k, name + i)); else wear(kit, name);
+    for (const [name, kit] of Object.entries(hard)) if (Array.isArray(kit)) kit.forEach((k, i) => wear(k, name + i)); else wear(kit, name);
 
     this.mesh = new THREE.SkinnedMesh(mergeGeometries(parts), skin); this.mesh.frustumCulled = false; this.mesh.layers.enable(2);
-    this.mesh.add(...this.bones); this.mesh.bind(new THREE.Skeleton(this.bones, NAMES.map((name) => at[name].clone().invert())), new THREE.Matrix4());
+    this.mesh.add(...this.bones.filter((b) => !b.parent)); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(this.bones, NAMES.map((name) => at[name].clone().invert())), new THREE.Matrix4());
   }
 }

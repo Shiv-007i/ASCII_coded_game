@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { clamp, ID, Kit, lerp, smooth } from '../kit.js';
-import { aim } from '../rig.js';
-import { joint } from '../samurai.js';
+import { aim, clamp, ID, Kit, lerp, smooth } from '../kit.js';
+import { arm, joint } from '../samurai.js';
 import { makeSurface } from '../surface.js';
-import { ARM, band, bones, FORE, HIP, LEG, sew, Sewing, sheet, UPPER, V } from './body.js';
+import { ARM, band, bones, closeHand, FORE, GESTURES, HIP, LEG, LIVELY, PALM, QUIET, sew, Sewing, sheet, UPPER, V } from './body.js';
 
 // The people of Kasumi. One body (body.js), one shader (people.js); here is only what makes each of them somebody.
 const B = ID.BODY, PI = Math.PI, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), hex = (c, k = 1) => { const q = new THREE.Color(c); return V(q.r * k, q.g * k, q.b * k); };
@@ -12,16 +11,34 @@ const sph = (r, w = 14, h = 10) => new THREE.SphereGeometry(r, w, h), box = (x, 
 const WAVES = 1, HEMP = 2, TREASURE = 3, CHECK = 4, STRIPE = 5, ARROW = 6, SHELL = 7, BLOSSOM = 8, WATER = 9, KASURI = 10, DOTS = 11, PLAIN = 19;
 
 // ---- heads ----
-// A soft egg with cheeks, chin and nose. Its front is the drawing board for the face.
+// Carved by height: half width, front and back of every slice, from the chin to the crown (metres, 0 is the middle of the head).
+const SLICE = [-0.128, -0.122, -0.11, -0.092, -0.07, -0.045, -0.015, 0.02, 0.06, 0.1, 0.12, 0.13], tracks = (values) => { const t = new THREE.CubicInterpolant(SLICE, values, 1, new Float32Array(1)); return (y) => t.evaluate(clamp(y, -0.128, 0.13))[0]; };
+const WIDE = { woman: [0.004, 0.019, 0.034, 0.054, 0.075, 0.09, 0.0985, 0.102, 0.097, 0.073, 0.046, 0.004], man: [0.008, 0.03, 0.05, 0.068, 0.083, 0.0935, 0.0985, 0.1015, 0.097, 0.073, 0.046, 0.004], child: [0.004, 0.022, 0.042, 0.066, 0.086, 0.097, 0.101, 0.103, 0.098, 0.074, 0.046, 0.004] };
+for (const k in WIDE) WIDE[k] = tracks(WIDE[k]);
+const FRONT = tracks([0.072, 0.083, 0.09, 0.093, 0.0955, 0.098, 0.1, 0.103, 0.097, 0.073, 0.046, 0.004]), BACK = tracks([-0.062, -0.045, -0.012, 0.034, 0.07, 0.094, 0.108, 0.115, 0.11, 0.082, 0.05, 0.004]);
+const bump = (x, y, cx, cy, sx, sy) => Math.exp(-(((x - cx) / sx) ** 2) - ((y - cy) / sy) ** 2);
+// Where the eyes sit: distance from the middle, height, half width, half height (metres), and how far the outer corner rises.
+const eyesOf = (L) => { const f = L.face, child = L.kind === 'child', old = f.old; return { x: child ? 0.0425 : 0.0405, y: old ? -0.014 : child ? -0.024 : -0.019, w: old ? 0.0185 : child ? 0.0245 : f.lash ? 0.0235 : 0.0212, h: old ? 0.0105 : child ? 0.0245 : f.lash ? 0.0215 : 0.0155, up: 0.07 + (f.lash ? 0.05 : 0) }; };
+// How much the features stand out from the plain slice.
+function relief(L, x, y) {
+  const e = eyesOf(L), ax = Math.abs(x), man = L.kind === 'man' ? 1 : 0, child = L.kind === 'child' ? 1 : 0, old = L.face.old ? 1 : 0;
+  const n = smooth(-0.012, -0.056, y), nose = n * (1 - smooth(-0.0595, -0.0685, y)) * (0.0155 + man * 0.004 - child * 0.005) * Math.exp(-((x / lerp(0.0062, 0.0092, n)) ** 2));
+  return nose + bump(ax, y, 0.0075, -0.0605, 0.0052, 0.0052) * 0.0035 - bump(ax, y, e.x, e.y + 0.001, 0.025, 0.0185) * (0.0082 + old * 0.002) + bump(x, y, 0, 0.018, 0.06, 0.013) * (0.002 + man * 0.0022) + bump(ax, y, 0.053, -0.056, 0.022, 0.019) * (0.004 + child * 0.002)
+    - bump(x, y, 0, -0.0725, 0.005, 0.005) * 0.0012 + bump(x, y, 0, -0.0795, 0.015, 0.0042) * 0.0034 + bump(x, y, 0, -0.0905, 0.012, 0.0046) * 0.0046 - bump(x, y, 0, -0.101, 0.016, 0.0055) * 0.0034 + bump(x, y, 0, -0.115, 0.017 + man * 0.006, 0.009) * 0.0045 - old * bump(ax, y, 0.05, -0.082, 0.014, 0.016) * 0.0035;
+}
+const slice = (L, y) => [WIDE[L.kind](y), (FRONT(y) + BACK(y)) / 2, (FRONT(y) - BACK(y)) / 2];
+// The skin in front, straight ahead of (x, y).
+const front = (L, x, y) => { const [w, d, z] = slice(L, y); return z + d * Math.sqrt(Math.max(0, 1 - Math.min(1, Math.abs(x) / w) ** 2.3)) + relief(L, x, y); };
 function skull(L) {
-  const g = sph(0.112, 40, 30), p = g.attributes.position, young = L.kind === 'child' ? 1 : 0, man = L.kind === 'man' ? 1 : 0;
-  for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const down = smooth(0.012, -0.118, y), cheek = Math.exp(-(((y + 0.03) / 0.032) ** 2));
-    x *= 1 - down * (0.27 - man * 0.09 - young * 0.05) + cheek * 0.03 * (1 + young); z = z * (1 - down * 0.08) + down * 0.013; y *= 1.16 - young * 0.05; if (z > 0.09) z = 0.09 + (z - 0.09) * 0.7;
-    if (z > 0) { z += Math.exp(-((x / 0.0105) ** 2) - ((y + 0.031) / 0.015) ** 2) * (0.0145 + man * 0.004) + Math.exp(-((x / 0.012) ** 2) - ((y + 0.005) / 0.03) ** 2) * 0.004 - Math.exp(-(((Math.abs(x) - 0.033) / 0.02) ** 2) - ((y + 0.004) / 0.018) ** 2) * 0.0042 + Math.exp(-((x / 0.017) ** 2) - ((y + 0.066) / 0.009) ** 2) * 0.0035; }
-    p.setXYZ(i, x, y, z);
-  }
-  g.computeVertexNormals(); return g;
+  return sheet(96, 84, (u, v) => { // half of all lines run over the face
+    const q = u * 2 - 1, turn = PI * (0.55 * q + 0.45 * q * q * q), y = v < 0.72 ? lerp(-0.128, 0.03, v / 0.72) : lerp(0.03, 0.13, Math.sin((v - 0.72) / 0.28 * PI / 2)), [w, d, z] = slice(L, y), s = Math.sin(turn), c = Math.cos(turn), k = (Math.abs(s) ** 2.3 + Math.abs(c) ** 2.3) ** (-1 / 2.3), x = s * k * w;
+    return V(x, y, z + c * k * d + (c > 0 ? relief(L, x, y) * smooth(0, 0.35, c) : 0));
+  });
+}
+// Lashes and brows are real: they stand off the skin and throw their own outline. travel: how far down the lid carries them.
+function lashes(L, i) {
+  const e = eyesOf(L), s = i ? -1 : 1, lash = L.face.lash ? 1 : 0, thick = lash ? 0.0042 : 0.0029, lid = (t) => Math.max(1 - Math.min(1, Math.abs(t)) ** 2, 0) ** 0.55;
+  return sheet(26, 7, (u, v) => { const t = lerp(-1.04, 1.1 + lash * 0.16, u), body = Math.sin(PI * Math.min(1, u * 1.02) ** 0.62) ** 0.7, x = e.x + t * e.w, y = e.y + lid(t) * e.h + e.up * t * e.w * 0.85 + (t > 1 ? (t - 1) * 0.02 * lash : 0), a = (v - 0.5) * PI; return V(s * x, y + (0.0005 + 0.5 * thick * Math.sin(a)) * body + thick * 0.25, front(L, x, Math.min(y, e.y + e.h)) + 0.0008 + (0.0012 + 0.0042 * Math.cos(a) * (0.5 + 0.5 * u)) * body); }, i === 1);
 }
 // A strand of hair along points, thick in the middle, pointed at its end.
 function strand(points, w, t = 0.35, from = 0.55) {
@@ -40,7 +57,10 @@ function hairdo(L, put) {
     for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 0.045 + (i % 4) * 0.02; S([[Math.sin(a) * r * 0.5, 0.255, Math.cos(a) * r * 0.5 - 0.02], [Math.sin(a) * r * 1.25, 0.276 - r * 0.32, Math.cos(a) * r * 1.25 - 0.022], [Math.sin(a + 0.4) * r * 1.62, 0.262 - r * 1.05, Math.cos(a + 0.4) * r * 1.62 - 0.026]], 0.045); }
     for (const s of [-1, 1]) S([[s * 0.1, 0.19, 0.03], [s * 0.115, 0.14, 0.03], [s * 0.106, 0.075, 0.03]], 0.035); for (let i = -3; i <= 3; i++) S([[i * 0.022, 0.1, -0.118], [i * 0.026, 0.05, -0.12], [i * 0.024, 0.005, -0.1]], 0.036);
   } else if (style === 'long') { // cut straight over the eyes, two long locks, the rest down her back
-    for (let i = 0; i < 13; i++) { const q = i / 12 - 0.5, a = q * 1.9; S([[Math.sin(a) * 0.04, 0.27, Math.cos(a) * 0.045 - 0.012], [Math.sin(a) * 0.1, 0.235, Math.cos(a) * 0.1 - 0.002], [Math.sin(a) * 0.115, 0.195, Math.cos(a) * 0.111], [Math.sin(a) * 0.113, 0.15 - 0.012 * Math.cos(i * 2.1) - Math.abs(q) * 0.02, Math.cos(a) * 0.112]], 0.031, 0.3, 0.8); }
+    // the fringe: broad and narrow locks in turn, each with its own length, swept a little to one side
+    for (let i = 0; i < 15; i++) { const q = i / 14 - 0.5, a = q * 2.0, r = Math.sin(i * 12.9898) * 43758.5453, h = r - Math.floor(r), thin = i % 3 === 1, end = 0.152 - h * 0.022 - (thin ? 0.012 : 0) - 0.02 * Math.abs(q), z = thin ? 0.115 : 0.111; S([[Math.sin(a) * 0.035, 0.272, Math.cos(a) * 0.045 - 0.012], [Math.sin(a) * 0.1, 0.238, Math.cos(a) * 0.1 - 0.002], [Math.sin(a) * 0.116, 0.195, Math.cos(a) * z], [Math.sin(a + 0.1) * 0.114, end, Math.cos(a + 0.1) * z]], thin ? 0.02 : 0.04, 0.34, 0.8); }
+    // behind the ears: full locks that round off the sides
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const a = 1.75 + i * 0.36, sway = 0.006 * Math.sin(i * 2.3); put(strand([[s * Math.sin(a) * 0.09, 0.225, Math.cos(a) * 0.09 - 0.012], [s * Math.sin(a) * 0.125, 0.13, Math.cos(a) * 0.12 - 0.012], [s * (Math.sin(a) * 0.118 + sway), 0.0, Math.cos(a) * 0.09 - 0.02], [s * (Math.sin(a) * 0.098 - sway), -0.2 - i * 0.05, Math.cos(a) * 0.055 - 0.035]], 0.056, 0.5, 0.9), H, 'flow'); }
     for (const s of [-1, 1]) { S([[s * 0.098, 0.2, 0.045], [s * 0.114, 0.13, 0.052], [s * 0.112, 0.03, 0.056], [s * 0.1, -0.09, 0.075], [s * 0.095, -0.2, 0.088]], 0.034, 0.5, 0.8); S([[s * 0.104, 0.19, 0.02], [s * 0.12, 0.1, 0.018], [s * 0.112, -0.02, 0.01]], 0.044, 0.4, 0.8); }
     put(sheet(22, 18, (u, v) => { const a = (u - 0.5) * 3.0, y = lerp(0.2, -0.44, v), r = lerp(0.119, 0.1, smooth(0, 0.5, v)) * (1 - 0.35 * smooth(0.5, 1, v)); return V(Math.sin(a) * r * 1.05 + 0.004 * Math.sin(u * 40), y - 0.02 * Math.cos(a * 3) * v, -Math.cos(a) * r * lerp(1, 0.55, smooth(0.1, 0.5, v)) - 0.013 - 0.02 * smooth(0.3, 0.7, v)); }), H, 'flow');
     if (L.ribbon) { put(new THREE.TorusGeometry(0.047, 0.008, 8, 20), { color: L.ribbon, pos: [0, -0.1, -0.078], rot: [PI / 2, 0, 0], scale: [1.7, 0.75, 1] }, 'tail'); for (const s of [-1, 1]) { put(sheet(4, 8, (u, v) => V(s * (0.01 + v * 0.085), -0.1 + 0.03 * Math.sin(v * PI) + (u - 0.5) * 0.045 * Math.sin(0.4 + v * 2.4), -0.125 - 0.02 * Math.sin(v * PI))), { color: L.ribbon, wear: [0, 0, 19, 0] }, 'tail'); put(sheet(4, 8, (u, v) => V(s * (0.014 + v * 0.03) + (u - 0.5) * 0.03, -0.1 - v * 0.2, -0.125)), { color: L.ribbon, wear: [0, 0, 19, 0] }, 'tail'); } }
@@ -57,17 +77,18 @@ function hairdo(L, put) {
     for (const s of [-1, 1]) S([[s * 0.1, 0.18, 0.035], [s * 0.117, 0.12, 0.036], [s * 0.106, 0.045, 0.04]], 0.026); for (let i = 0; i < 7; i++) { const a = i * 0.9; put(strand([[Math.sin(a) * 0.012, 0.175, -0.125], [Math.sin(a) * 0.03, 0.17, -0.18], [Math.sin(a) * 0.036, 0.06 + Math.cos(a) * 0.02, -0.215], [Math.sin(a) * 0.02, -0.05 - (i % 3) * 0.03, -0.19]], 0.036, 0.6, 0.8), H, 'tail'); } put(new THREE.TorusGeometry(0.018, 0.007, 8, 16), { color: pin, pos: [0, 0.173, -0.135], rot: [0.2, 0, 0] }, 'tail');
     if (L.bandana !== false) { put(sheet(48, 3, (u, v) => { const a = u * PI * 2; return V(Math.sin(a) * 0.1255, 0.186 + v * 0.028 - 0.016 * Math.cos(a) * -1, Math.cos(a) * 0.1255 - 0.012); }, true), { color: pin, wear: (q) => [q.x + q.z, q.y, ...(L.bandPattern ?? [19, 0])] }); for (const s of [-1, 1]) put(sheet(4, 8, (u, v) => V(s * (0.012 + v * 0.045), 0.17 - v * 0.09 + (u - 0.5) * 0.026, -0.142 - v * 0.03)), { color: pin }, 'tail'); }
   }
-  for (const s of [-1, 1]) { put(sph(0.021, 14, 10), { color: L.skin, wear: [0, 0, 0, 0], pos: [s * 0.107, 0.112, -0.006], rot: [0, s * 0.35, s * -0.1], scale: [0.45, 1.35, 0.95] }); put(sph(0.011, 8, 6), { color: L.skin, wear: [0, 0, 0, 0], shade: () => 0.62, pos: [s * 0.113, 0.114, -0.002], scale: [0.5, 1.4, 0.9] }); }
+  for (const s of [-1, 1]) { const ear = { color: L.skin, wear: [0, 0, 0, 0] }; put(sph(0.021, 14, 10), { ...ear, pos: [s * 0.1, 0.098, -0.008], rot: [0, s * 0.4, s * -0.12], scale: [0.36, 1.35, 0.9] }); put(new THREE.TorusGeometry(0.0185, 0.0042, 7, 18, 4.6), { ...ear, pos: [s * 0.107, 0.1, -0.008], rot: [0, s * 1.25, s * -0.1], scale: [0.85, 1.3, 1] }); put(sph(0.011, 8, 6), { ...ear, shade: () => 0.55, pos: [s * 0.1065, 0.097, -0.005], rot: [0, s * 0.4, 0], scale: [0.35, 1.35, 0.8] }); }
 }
 function crown(S, L) { // head and hair together, sewn to the bones
-  const big = L.head ?? 1, up = (o) => ({ ...o, pos: (o.pos ?? [0, 0, 0]).map((v) => v * big), scale: (Array.isArray(o.scale) ? o.scale : [o.scale ?? 1, o.scale ?? 1, o.scale ?? 1]).map((v) => v * big) }), board = (q) => { const x = q.x / big, y = (q.y - HIP - 0.603) / big - 0.12, z = (q.z - 0.01) / big; return z > 0 ? [128 + x * 1280, 128 - y * 1085, 20, 0] : [-900, -900, 20, 0]; };
+  const big = L.head ?? 1, up = (o) => ({ ...o, pos: (o.pos ?? [0, 0, 0]).map((v) => v * big), scale: (Array.isArray(o.scale) ? o.scale : [o.scale ?? 1, o.scale ?? 1, o.scale ?? 1]).map((v) => v * big) }), board = (q) => { const x = q.x / big, y = (q.y - HIP - 0.603) / big - 0.12, z = (q.z - 0.01) / big; return [128 + x * 1280, 128 - y * 1085, 20, z]; };
   S.pin(skull(L), 'head', { color: L.skin, wear: board, pos: [0, 0.12 * big, 0], scale: big });
+  { const e = eyesOf(L); for (const i of [0, 1]) S.pin(lashes(L, i), 'head', { color: '#0b0709', wear: (q) => { const t = Math.min(1, Math.abs((Math.abs(q.x) / big - e.x) / e.w)), arch = 1 - t * t; return [(arch ** 0.55 + 0.42 * arch) * e.h * big, 0, 23, 0]; }, pos: [0, 0.12 * big, 0], scale: big }); }
   hairdo(L, (g, o, bone) => { if (bone === 'flow') { const m = new THREE.Matrix4().makeScale(big, big, big).premultiply(new THREE.Matrix4().makeTranslation(0, HIP + 0.603, 0.01)); S.add(g, (q) => { const w = smooth(HIP + 0.603 + 0.08 * big, HIP + 0.603 - 0.14 * big, q.y); return [['head', 1 - w], ['tail', w]]; }, { ...o, at: m }); } else if (bone === 'tail') { const m = new THREE.Matrix4().compose(V(...up(o).pos).add(V(0, HIP + 0.603, 0.01)), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(o.rot ?? [0, 0, 0]))), V(...up(o).scale)); S.add(g, 'tail', { ...o, at: m }); } else S.pin(g, 'head', up(o)); });
 }
 // Everything the shader has to know about one person.
 function nature(L) {
-  const f = L.face, old = f.old ? 1 : 0, child = f.child ? 1 : 0, lash = f.lash ? 1 : 0; return { uAura: { value: new THREE.Vector4() }, uHit: { value: 0 }, uFade: { value: 0 }, uMotif: { value: (L.dyes ?? ['#e8dcc0', '#8a94b0', '#d8a646', '#8a6a44']).map((c) => hex(c)) }, uIris: { value: hex(f.eye, 1.05) }, uIrisLow: { value: hex(f.glow ?? f.eye, 1.15) }, uHair: { value: hex(L.hairC) }, uLip: { value: lash ? V(1.05, 0.5, 0.5) : V(0.95, 0.72, 0.68) },
-    uLook: { value: new THREE.Vector4(0, 0, 0, f.smile ?? 0) }, uMouth: { value: new THREE.Vector4(0, f.wideMouth ?? (child ? 9.5 : 11.5), 0, lash ? 1 : 0.35) }, uBrows: { value: new THREE.Vector4(0, { angry: 1.1, kind: -0.8, soft: -0.3 }[f.brow] ?? 0, f.thick ?? 6, child ? 0.62 : lash ? 0.5 : 0.28) }, uEyes: { value: new THREE.Vector4(f.wide ?? (child ? 41 : 39), old ? 131 : 135, old ? 17.5 : child ? 23 : lash ? 21 : 19, f.h ?? (old ? 11 : child ? 25 : lash ? 21 : 16)) }, uAge: { value: new THREE.Vector4(old, lash, f.beard ? 1 : 0, f.goatee ? 1 : 0) } };
+  const f = L.face, old = f.old ? 1 : 0, child = f.child ? 1 : 0, lash = f.lash ? 1 : 0, e = eyesOf(L); return { uAura: { value: new THREE.Vector4() }, uHit: { value: 0 }, uFade: { value: 0 }, uMotif: { value: (L.dyes ?? ['#e8dcc0', '#8a94b0', '#d8a646', '#8a6a44']).map((c) => hex(c)) }, uIris: { value: hex(f.eye, 1.05) }, uIrisLow: { value: hex(f.glow ?? f.eye, 1.15) }, uHair: { value: hex(L.hairC) }, uLip: { value: lash ? V(1.05, 0.5, 0.5) : V(0.95, 0.72, 0.68) },
+    uLook: { value: new THREE.Vector4(0, 0, 0, f.smile ?? 0) }, uMouth: { value: new THREE.Vector4(0, (f.wideMouth ?? (child ? 9.5 : 11.5)) * 1.3, 0, lash ? 1 : 0.35) }, uBrows: { value: new THREE.Vector4(0, { angry: 1.1, kind: -0.8, soft: -0.3 }[f.brow] ?? 0, f.thick ?? 6, child ? 0.62 : lash ? 0.5 : 0.28) }, uEyes: { value: new THREE.Vector4(e.x * 1280, 128 - e.y * 1085, e.w * 1280, e.h * 1085) }, uFringe: { value: { topknot: 0, bun: 0.25 }[L.hair] ?? 1 }, uAge: { value: new THREE.Vector4(old, lash, f.beard ? 1 : 0, f.goatee ? 1 : 0) } };
 }
 // Keeps a face alive: eyes that wander, blink and follow, a mouth that moves with the words.
 class Face {
@@ -101,14 +122,14 @@ export const FOLK = {
   Daigo: { kanji: '大', color: '#b6d56a', kind: 'man', size: 1.06, head: 1.06, skin: '#bd7f55', hair: 'tied', hairC: '#1d130f', pin: '#b9b2a2', bandPattern: [DOTS, 3], robe: '#46662f', pattern: [STRIPE, 1], sleeve: 0.5, belt: '#28361f', under: '#9c9480', collar: '#22301a', dyes: ['#dfe8b0', '#2c431d', '#d8a646', '#2d4a78'], legs: '#2a3440', wide: 1.12, hold: 'broom', towel: '#a9a596', strawHat: true, tie: '#a33a24', face: { eye: '#7a5630', glow: '#c89a58', brow: 'kind', thick: 10, smile: 0.8, squint: 0.16, wideMouth: 14 } },
   Tetsu: { kanji: '鉄', color: '#ff8f5a', kind: 'woman', size: 0.98, head: 1.06, skin: '#cf946b', hair: 'tied', hairC: '#6b1f14', pin: '#202c4c', bandPattern: [CHECK, 0], robe: '#222b48', pattern: [HEMP, 0], sleeve: 0, hem: 0.44, belt: '#7a3a1e', under: '#8f8674', collar: '#11172a', dyes: ['#8f9cc4', '#d8c9a0', '#d8a646', '#8a6a44'], plainKnot: true, legs: '#2a2430', tie: '#b8432a', apron: '#4a2c1e', hold: 'hammer', face: { eye: '#c8702c', glow: '#ffc06a', brow: 'angry', lash: true, thick: 7, smile: 0.05 } },
   Nami: { kanji: '波', color: '#7fe0d0', kind: 'woman', size: 0.93, head: 1.08, skin: '#ecc5a8', hair: 'long', hairC: '#10242f', pin: '#7fe0d0', ribbon: '#3fa89c', robe: '#2f7f86', pattern: [WATER, 0], skirt: '#1f5f6c', skirtPattern: [WAVES, 0], belt: '#cdbb8e', beltPattern: [TREASURE, 1], under: '#b9b6ac', collar: '#174650', dyes: ['#a8e2dc', '#7c5a2c', '#d8a646', '#8a6a44'], lining: '#e0a08a', sleeve: 1.15, face: { eye: '#2f8f8a', glow: '#a4fff0', lash: true, brow: 'soft', thick: 4.6, smile: -0.12 } },
-  Iwao: { kanji: '岩', color: '#b9c2d6', kind: 'man', size: 1.03, head: 1.04, skin: '#c18c66', hair: 'topknot', hairC: '#8f8f98', robe: '#2b3348', pattern: [DOTS, 0], hakama: '#262c40', hakamaPattern: [STRIPE, 1], belt: '#6d231a', under: '#a09a8c', collar: '#141a2a', dyes: ['#8390b4', '#56617f', '#d8a646', '#8a6a44'], wings: '#3a445e', wingsMark: '岩', hold: 'spear', stoop: 0.04, face: { eye: '#6a7484', glow: '#b4c4d8', old: true, brow: 'angry', thick: 10, beard: true, goatee: true, smile: -0.25 } },
+  Iwao: { kanji: '岩', color: '#b9c2d6', kind: 'man', size: 1.03, head: 1.04, skin: '#c18c66', hair: 'topknot', hairC: '#8f8f98', robe: '#2b3348', pattern: [DOTS, 0], hakama: '#262c40', hakamaPattern: [STRIPE, 1], belt: '#6d231a', under: '#a09a8c', collar: '#141a2a', dyes: ['#8390b4', '#56617f', '#d8a646', '#8a6a44'], wings: '#3a445e', wingsMark: '岩', hold: 'spear', stoop: 0.04, face: { eye: '#6a7484', glow: '#b4c4d8', old: true, brow: 'angry', thick: 10, smile: -0.25 } },
   Setsu: { kanji: '雪', color: '#9ec8ff', kind: 'woman', size: 0.95, head: 1.08, skin: '#f2d0ba', hair: 'long', hairC: '#15131f', pin: '#ff6a4a', ribbon: '#c8261c', robe: '#a79fb0', pattern: [BLOSSOM, 0], hakama: '#9c1f1c', hakamaPattern: [PLAIN, 0], belt: '#8c1a18', under: '#c04a3c', collar: '#b9b2c0', dyes: ['#d8d0e2', '#c8261c', '#d8a646', '#8a6a44'], lining: '#b8302a', sleeve: 1.4, plainKnot: true, ink: true, hold: 'brush', face: { eye: '#3f63b8', glow: '#a9c8ff', lash: true, brow: 'kind', thick: 4.4, smile: 0.45 } },
-  Genzo: { kanji: '玄', color: '#e2b04a', kind: 'man', size: 1.08, head: 1.03, skin: '#c89069', hair: 'topknot', hairC: '#2a2228', robe: '#4a3a52', pattern: [SHELL, 0], hakama: '#33293c', hakamaPattern: [STRIPE, 1], belt: '#b98a34', under: '#a89c86', collar: '#1b1320', dyes: ['#7a6688', '#6d5f78', '#d8a646', '#8a6a44'], wide: 1.1, coat: '#241630', coatLining: '#b5842e', coatPattern: [TREASURE, 1], face: { eye: '#8a5a34', glow: '#d8a060', h: 13.5, brow: 'soft', thick: 10, beard: true, smile: 0.1 } },
-  Hachi: { kanji: '鴉', color: '#ffb52e', kind: 'man', size: 1.12, head: 1.04, skin: '#b57c55', hair: 'short', hairC: '#0f0c12', robe: '#1c1626', pattern: [ARROW, 0], sleeve: 0.8, belt: '#9c3a18', under: '#8f8674', collar: '#0d0a12', dyes: ['#3d3450', '#d8a646', '#d8a646', '#8a6a44'], legs: '#15121c', wide: 1.2, coat: '#120e18', coatLining: '#8a2f16', feathers: true, face: { eye: '#8a561c', glow: '#ffc05a', h: 14, brow: 'soft', thick: 12, beard: true, goatee: true, smile: 0.4, wideMouth: 14 } },
+  Genzo: { kanji: '玄', color: '#e2b04a', kind: 'man', size: 1.08, head: 1.03, skin: '#c89069', hair: 'topknot', hairC: '#2a2228', robe: '#4a3a52', pattern: [SHELL, 0], hakama: '#33293c', hakamaPattern: [STRIPE, 1], belt: '#b98a34', under: '#a89c86', collar: '#1b1320', dyes: ['#7a6688', '#6d5f78', '#d8a646', '#8a6a44'], wide: 1.1, coat: '#241630', coatLining: '#b5842e', coatPattern: [TREASURE, 1], face: { eye: '#8a5a34', glow: '#d8a060', h: 13.5, brow: 'soft', thick: 10, smile: 0.1 } },
+  Hachi: { kanji: '鴉', color: '#ffb52e', kind: 'man', size: 1.12, head: 1.04, skin: '#b57c55', hair: 'short', hairC: '#0f0c12', robe: '#1c1626', pattern: [ARROW, 0], sleeve: 0.8, belt: '#9c3a18', under: '#8f8674', collar: '#0d0a12', dyes: ['#3d3450', '#d8a646', '#d8a646', '#8a6a44'], legs: '#15121c', wide: 1.2, coat: '#120e18', coatLining: '#8a2f16', feathers: true, face: { eye: '#8a561c', glow: '#ffc05a', h: 14, brow: 'soft', thick: 12, goatee: true, smile: 0.4, wideMouth: 14 } },
   // The one under the oni mask, and a traveller who comes much later.
   Haru: { kanji: '春', color: '#ff9db8', kind: 'man', size: 1, head: 1.05, skin: '#d29a76', hair: 'tied', bandana: false, hairC: '#2a1c18', pin: '#c8261c', robe: '#2f3f74', pattern: [WAVES, 0], hakama: '#2a2c42', hakamaPattern: [PLAIN, 0], belt: '#a8180f', under: '#a59c8a', collar: '#1a2346', dyes: ['#6f8cc8', '#56617f', '#d8a646', '#8a6a44'], towel: '#b01a10', face: { eye: '#8a522e', glow: '#eab070', brow: 'kind', h: 17, thick: 7.5, smile: 0.2 } },
   Girl: { kanji: '旅', color: '#c8e6a0', kind: 'child', size: 0.8, head: 1.22, skin: '#e4b48e', hair: 'tied', hairC: '#3a2016', pin: '#5f8f3e', bandana: false, robe: '#96702c', pattern: [ARROW, 0], belt: '#4a6a3a', under: '#b3a88e', collar: '#4a3212', dyes: ['#e6cf8e', '#d8a646', '#d8a646', '#8a6a44'], legs: '#4a3a2c', pack: '#4f7a4a', bow: true, face: { eye: '#5a8a3a', glow: '#c4f08a', child: true, lash: true, brow: 'kind', thick: 5.5, smile: 0.4 } },
-  Sahei: { kanji: '平', color: '#ffc46b', kind: 'man', size: 0.94, head: 1.06, skin: '#cf9c76', hair: 'topknot', hairC: '#96969e', robe: '#5b4a36', pattern: [KASURI, 0], sleeve: 0.7, belt: '#6a5a3a', under: '#a59c8a', collar: '#2c2318', dyes: ['#b8a47e', '#d8a646', '#d8a646', '#8a6a44'], legs: '#3a342c', stoop: 0.15, towel: '#8f98a8', bucket: true, face: { eye: '#7a6448', glow: '#c8a870', old: true, brow: 'kind', thick: 7, smile: 0.7, squint: 0.24, beard: true } },
+  Sahei: { kanji: '平', color: '#ffc46b', kind: 'man', size: 0.94, head: 1.06, skin: '#cf9c76', hair: 'topknot', hairC: '#96969e', robe: '#5b4a36', pattern: [KASURI, 0], sleeve: 0.7, belt: '#6a5a3a', under: '#a59c8a', collar: '#2c2318', dyes: ['#b8a47e', '#d8a646', '#d8a646', '#8a6a44'], legs: '#3a342c', stoop: 0.15, towel: '#8f98a8', bucket: true, face: { eye: '#7a6448', glow: '#c8a870', old: true, brow: 'kind', thick: 7, smile: 0.7, squint: 0.24 } },
 };
 
 // What makes one body somebody: coats, aprons, wings, packs.
@@ -150,13 +171,6 @@ export function head(name, own) {
   const L = { ...FOLK[name] }, S = new Sewing(); crown(S, L); S.pin(cyl(0.047, 0.056, 0.13, 18), 'head', { color: L.skin, wear: [0, 0, 0, 0], pos: [0, -0.03, -0.008] }); const g = S.geometry(false); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.translate(0, -(HIP + 0.603), -0.01);
   const u = nature(L); u.uAura = own.uAura; u.uHit = own.uHit; if (own.uFade) u.uFade = own.uFade; const mesh = new THREE.Mesh(g, makeSurface(null, u, false, true)), group = new THREE.Group(), face = new Face(u, L); mesh.frustumCulled = false; mesh.layers.enable(2); group.add(mesh); group.who = name; group.live = (dt, time, talking) => face.update(dt, time, talking, [0, 0], undefined); return group;
 }
-
-// ---- how they talk with their hands: where each hand goes (from the middle of the chest), which way the palm looks, how the fingers are ----
-const G = (r, l, more) => ({ r, l, ...more });
-const GESTURES = {
-  offer: G([0.2, -0.13, 0.36, 'up', 0.25], null), both: G([0.24, -0.12, 0.31, 'up', 0.2], [0.24, -0.12, 0.31, 'up', 0.2]), heart: G([0.03, 0.1, 0.165, 'in', 0.3], null), count: G([0.16, 0.12, 0.3, 'side', 0.9, 0], null), think: G([0.05, 0.31, 0.2, 'in', 0.7, 0.2], [0.06, 0.0, 0.22, 'in', 0.5]), wave: G([0.3, 0.36, 0.2, 'out', 0.05], null), away: G([0.36, 0.02, 0.27, 'down', 0.15], null), press: G([0.06, -0.02, 0.25, 'in', 0.35], [0.06, -0.03, 0.25, 'in', 0.35]), small: G([0.17, -0.03, 0.3, 'side', 0.55], [0.15, -0.16, 0.26, 'in', 0.5]),
-};
-const LIVELY = ['offer', 'both', 'count', 'away', 'small', 'heart'], QUIET = ['press', 'small', 'heart', 'think'];
 
 export class Folk {
   yaw = 0; speed = 0; gaze = null; pose = 'stand'; talking = 0; bow = 0; #phase = 0; #look = [0, 0]; #mix = {}; #goal = null; #turn = null; #act = null; #rest = 0; #swing = [V(), V()]; #hands = [V(), V()]; #lag = [0, 0]; #beat = 0; #skip = 0; #late = 0; #half = 0;
@@ -241,11 +255,11 @@ export class Folk {
       to(s * 0.06 + Math.sin(t * 1.3) * 0.14, i ? 1.1 : 0.9, 0.31, sweep); to(i ? -0.1 : 0.05, i ? 1.18 : 1.0, 0.36, pour); to(s * 0.06, 1.05, 0.22, hold); if (hold > 0.3) palmTo(V(-s, 0.3, 0), hold); to(s * 0.3, 1.68 + Math.sin(t * 9 + i) * 0.05, 0.06, cheer); if (cheer > 0.3) { curl = lerp(curl, 1.3, cheer); first = curl; }
       if (guard && !i) to(0.23, 0.94, 0.03, guard);
       const act_ = this.#act && (right && !busy ? this.#act.g.r : !right ? this.#act.g.l ?? (busy || L.hold ? this.#act.g.r : null) : null);
-      if (act_ && act > 0.01 && !(L.hold === 'broom' || L.hold === 'kettle' && right)) { const [x, y, z, way, c, f] = act_, bob = this.#beat * 0.028; to(s * x, 1.115 + y - bob + 0.012 * Math.sin(time * 3.1 + i), z + bob * 0.8, act); palmTo({ up: V(-s * 0.25, 0.95, -0.2), in: V(-s * 0.35, 0, -1), side: V(-s, 0.1, 0.1), out: V(0, 0.1, 1), down: V(0, -1, 0.15) }[way], act); curl = lerp(curl, c + this.#beat * 0.14, act); first = lerp(first, f ?? c * 0.7, act); thumb = lerp(thumb, 0.1, act); }
+      if (act_ && act > 0.01 && !(L.hold === 'broom' || L.hold === 'kettle' && right)) { const [x, y, z, way, c, f] = act_, bob = this.#beat * 0.028; to(s * x, 1.115 + y - bob + 0.012 * Math.sin(time * 3.1 + i), z + bob * 0.8, act); palmTo(PALM(way, s), act); curl = lerp(curl, c + this.#beat * 0.14, act); first = lerp(first, f ?? c * 0.7, act); thumb = lerp(thumb, 0.1, act); }
       if (busy || L.bucket && right || grip) { curl = first = 1.42; thumb = 0.95; }
-      at.y += hip.y - HIP + sit * 0.38; const soul = this.#hands[i]; if (!soul.lengthSq()) soul.copy(at); soul.lerp(at, soft(hammer > 0.3 ? 40 : 13)); const wrist = soul.clone(), elbow = joint(shoulder, wrist, UPPER, FORE, V(s * 0.75, -0.7, -0.62), V());
+      at.y += hip.y - HIP + sit * 0.38; const soul = this.#hands[i]; if (!soul.lengthSq()) soul.copy(at); soul.lerp(at, soft(hammer > 0.3 ? 40 : 13)); const wrist = soul.clone(), elbow = arm(shoulder, wrist, UPPER, FORE, V(s * 0.75, -0.7, -0.62), V(0, 0.12, 0.02).applyQuaternion(skull_.quaternion).add(neck), 0.17);
       aim(upper[i], shoulder, elbow, under(s)); aim(fore[i], elbow, wrist, under(s)); const along = V().subVectors(wrist, elbow).normalize(), dir = along.clone().lerp(V(0, 0.15, 1), palm && act > 0.1 ? 0.25 * act : 0).add(V(0, -0.1 * (1 - move), 0)).normalize(); aim(hand[i], wrist, wrist.clone().add(dir), palm ?? under(s));
-      this.#fingers(i, curl, first, thumb, t);
+      closeHand(this.rig, i, curl, first, thumb, t);
       // The sleeve hangs from the arm and comes a little late.
       const from = elbow.clone().lerp(wrist, 0.305), down = V(0, -1, 0), side = down.clone().addScaledVector(along, -down.dot(along)).add(V(-s * 0.1, 0, -0.42)).normalize().add(V(0, -0.55, 0)).normalize(), was = this.#swing[i]; if (!was.lengthSq()) was.copy(side); const last = this[`p${i}`] ?? (this[`p${i}`] = from.clone()); was.addScaledVector(V().subVectors(last, from), 2.2).add(V(0, 0, -v * 0.02)).lerp(side, soft(8.5)).normalize(); last.copy(from); aim(sleeve[i], from, from.clone().add(was), along);
     }
@@ -254,9 +268,4 @@ export class Folk {
     tail.quaternion.copy(skull_.quaternion).slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(chest.rotation.x * 0.4, lag[0] * 0.8, 0)), 0.55).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(lag[1] + Math.sin(t * 1.1) * 0.02, 0, (lag[0] - skull_.rotation.y) * 0.5 + Math.sin(w) * 0.06 * move))); tail.position.copy(V(0, 0.165 * big, -0.125 * big).applyQuaternion(skull_.quaternion)).add(neck);
     sash.position.copy(V(0, 0.01, -0.15).applyEuler(chest.rotation)).add(low); sash.quaternion.copy(chest.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(lag[1] * 0.4, 0, Math.sin(w) * 0.07 * move + Math.sin(t * 0.9) * 0.015)));
   }
-  #fingers(i, curl, first, thumb, t) {
-    const { fingers, tips, index, indexTip, thumb: th } = this.rig, turn = (b, x, z = 0) => b.quaternion.copy(b.rest).multiply(Q.setFromEuler(E.set(x, 0, z))), a = 0.04 * Math.sin(t * 1.7 + i * 2);
-    turn(fingers[i], curl * 0.82 + a); turn(tips[i], curl * 1.02 + a); turn(index[i], first * 0.8 - a); turn(indexTip[i], first * 1.0); turn(th[i], thumb * 0.7, (i ? 1 : -1) * thumb * 0.55);
-  }
 }
-const Q = new THREE.Quaternion(), E = new THREE.Euler();

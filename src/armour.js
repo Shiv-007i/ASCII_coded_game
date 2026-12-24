@@ -100,21 +100,6 @@ function addSeg(kit, a, b, r, opts) {
   });
 }
 
-// Articulated hand (~0.085m) curled around a sword grip passing through (0, 0.295, 0) along local x.
-function addHand(kit, side, skin, palm) {
-  const po = { color: palm, id: B }, so = { color: skin, id: B };
-  kit.add(sph(0.036, 10, 8), { ...po, pos: [0, 0.273, -0.017], scale: [1.02, 0.92, 0.44] });
-  kit.add(cyl(0.025, 0.028, 0.034, 8), { ...po, pos: [0, 0.244, -0.006], scale: [1.1, 1, 0.72] });
-  for (const [fx, r, sc] of [[-side * 0.024, 0.0080, 0.98], [-side * 0.008, 0.0084, 1.04], [side * 0.009, 0.0079, 0.96], [side * 0.024, 0.0072, 0.86]]) {
-    const k0 = [fx, 0.302, -0.018], k1 = [fx, 0.312 + 0.009 * sc, 0.014], k2 = [fx, 0.285 + (1 - sc) * 0.012, 0.024];
-    addSeg(kit, k0, k1, r, po);
-    addSeg(kit, k1, k2, r * 0.92, so);
-  }
-  const t0 = [-side * 0.031, 0.258, -0.008], t1 = [-side * 0.032, 0.274, 0.021], t2 = [-side * 0.010, 0.281, 0.030];
-  addSeg(kit, t0, t1, 0.0088, po);
-  addSeg(kit, t1, t2, 0.0080, so);
-}
-
 function addScarfCollar(chest, C, y0 = 0.455) {
   chest.add(tor(0.096, 0.044, 8, 18), { color: C.red, id: S, pos: [0, y0, 0], rot: [PI / 2 + 0.14, 0, 0], scale: [1.08, 1, 1.12] });
   chest.add(tor(0.086, 0.032, 7, 18), { color: C.deep, id: S, pos: [0, y0 + 0.046, 0.004], rot: [PI / 2 - 0.12, 0.08, 0], scale: [1.06, 1, 1.06] });
@@ -218,7 +203,7 @@ function buildKage(C, hasHat) {
     return kit;
   });
 
-  // Forearms: wrapped sleeve, studded kote with 3 vertical splints, tekko and real hand.
+  // Forearms: wrapped sleeve, studded kote with 3 vertical splints and tekko. The hand comes from rig.js.
   const fore = [0, 1].map((i) => {
     const side = i === 0 ? 1 : -1, kit = K();
     kit.add(lathe([[0.043, -0.01], [0.039, 0.12], [0.030, 0.255]], 12), { color: C.wrap, id: B });
@@ -233,7 +218,6 @@ function buildKage(C, hasHat) {
     }
     for (const [by, br] of [[0.08, 0.044], [0.20, 0.036]]) kit.add(tor(br, 0.005, 4, 14), { color: bronze, id: B, sway: 0.85, pos: [0, by, 0], rot: [PI / 2, 0, 0] });
     kit.add(curvedPlate({ r: 0.034, rTop: 0.028, arc: 1.5, h: 0.052, t: 0.008, segA: 4, segH: 1 }), { color: lacA, id: B, sway: 0.55, pos: [0, 0.278, -0.004], rot: [0, PI, 0] });
-    addHand(kit, side, C.skin, C.wrap);
     return kit;
   });
 
@@ -286,10 +270,10 @@ function buildKage(C, hasHat) {
     return kit;
   });
 
-  return { hips, chest, head, upper, fore, thigh, shin, foot };
+  return { hips, chest, head, upper, fore, thigh, shin, foot, gloves: [C.skin, C.wrap] };
 }
 
 export function armour(look, hat) {
   const hasHat = hat ?? look.hat;
-  return look.name === 'Yuki' ? frostArmour(look, addHand) : buildKage(look, hasHat);
+  return look.name === 'Yuki' ? frostArmour(look) : buildKage(look, hasHat);
 }

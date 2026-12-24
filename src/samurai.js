@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { Sheet, Spring, Tube } from './cloth.js';
-import { Kit, ID, clamp, lerp, smooth } from './kit.js';
+import { aim, Kit, ID, clamp, lerp, smooth } from './kit.js';
 import { LOOKS } from './looks.js';
 import { armour } from './armour.js';
-import { aim, Rig } from './rig.js';
+import { Rig } from './rig.js';
+import { clear, closeHand, GESTURES, PALM, QUIET } from './story/body.js';
 import { makeSurface } from './surface.js';
 import { scabbardGeometry, Sword } from './sword.js';
 import { gust, WIND } from './wind.js';
@@ -22,6 +23,16 @@ export function joint(a, target, l1, l2, pole, out) {
   const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), y = Math.sqrt(Math.max(l1 * l1 - x * x, 0));
   const side = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
   return out.copy(a).addScaledVector(d, x).addScaledVector(side, y);
+}
+
+// A whole arm for anybody: like joint(), but hand and forearm go around the face, in front of it. Moves the hand if it must.
+export function arm(shoulder, hand, l1, l2, pole, face, r = 0.2) {
+  clear(hand, face, r + 0.04); let elbow = joint(shoulder, hand, l1, l2, pole, V());
+  for (let n = 0; n < 8; n++) {
+    const d = V().subVectors(hand, elbow), t = clamp(V().subVectors(face, elbow).dot(d) / d.lengthSq()), near = V().copy(elbow).addScaledVector(d, t).sub(face), gap = r - near.length(); if (gap < 0.004) break;
+    hand.addScaledVector(near.normalize().multiplyScalar(0.6).add(V(0, -0.3, 1)).normalize(), Math.min(0.2, gap / Math.max(t, 0.35))); elbow = joint(shoulder, hand, l1, l2, pole, V());
+  }
+  return elbow;
 }
 
 // Smooth curve through [q, value] pairs.
@@ -43,7 +54,7 @@ const ROLL = 0.6; // seconds for one roll
 export class Samurai {
   group = new THREE.Group();
   yaw = Math.PI; speed = 0; turn = 0; phase = 0; vy = 0; grounded = true; floor = 0; resting = false;
-  #idle = 0; #dip = 0; #impact = 0; #rest = 0; #air = 0; #fight = 0; #skid = 0; #roll = 1; #tuck = 0; #later = null;
+  #idle = 0; #dip = 0; #impact = 0; #rest = 0; #air = 0; #fight = 0; #skid = 0; #roll = 1; #tuck = 0; #later = null; #act = null; #pause = 0;
   // Where each foot stands in the world when he is not walking. It stays there until it has to step.
   #feet = [0, 1].map(() => ({ at: V(), from: V(), yaw: 0, t: 1 }));
   drift = V(); #glide = V(); bow = 0; gaze = null; #gazed = 0; // drift: how he moves without turning, in his own directions. gaze: whom he watches
@@ -165,7 +176,7 @@ export class Samurai {
     this.#idle = v < 0.1 && this.grounded && !this.sword.drawn && !this.resting ? this.#idle + dt : 0;
     const calm = smooth(0.4, 1.6, this.#idle), tired = 1 + smooth(3, 6, this.pace) * 1.5, breath = Math.sin(time * 1.5 * tired) * (1 - move) * tired;
     const shift = Math.sin(time * 0.42) * 0.035 * calm, beat = this.#idle % 11;
-    const hat = calm * smooth(6, 6.7, beat) * (1 - smooth(8.4, 9.2, beat));
+    const hat = (this.hat.visible ? calm : 0) * smooth(6, 6.7, beat) * (1 - smooth(8.4, 9.2, beat));
     const glance = calm * (Math.sin(time * 0.53) * 0.5 * smooth(0.2, 0.8, Math.abs(Math.sin(time * 0.21)))) * (1 - hat);
 
     // w = 0 when the left foot lands in front. `mid` peaks whenever a foot is right under him.
@@ -259,7 +270,11 @@ export class Samurai {
     this.sword.update(dt);
 
     const inRoot = (m, x, y, z) => this.root.worldToLocal(m.localToWorld(V(x, y, z)));
-    const reach = this.sword.reach, arms = [];
+    const reach = this.sword.reach, arms = [], face = V(0, 0.12, 0.02).applyQuaternion(this.head.quaternion).add(neck);
+    clear(this.sword.hand, face, 0.24);
+    // He speaks with his free hand, like everybody else.
+    this.talking = Math.max(0, (this.talking ?? 0) - dt); if (this.talking && !this.#act && (this.#pause -= dt) < 0) { this.#act = { g: GESTURES[QUIET[Math.floor(Math.random() * QUIET.length)]].r, t: 0, long: 1.2 + Math.random() }; this.#pause = 0.6 + Math.random() * 1.6; }
+    let act = 0; if (this.#act) { const q = this.#act; q.t += dt; act = smooth(0, 0.4, q.t) * (1 - smooth(q.long, q.long + 0.55, q.t)) * (1 - reach) * (1 - move) * (1 - rest) * (1 - air); if (q.t > q.long + 0.55) this.#act = null; }
     for (let i = 0; i < 2; i++) {
       const s = i ? -1 : 1, swing = Math.cos(w) * move; // the right arm goes forward with the left foot
       const shoulder = V(s * 0.215, 0.34, 0).applyEuler(this.chest.rotation).add(chest);
@@ -276,10 +291,14 @@ export class Samurai {
       }
       if (!i) hand.lerp(V(0.3, 0.07, 0.42), blade.kneel); // the fist meets the ground
       if (tuck) hand.lerp(V(s * 0.2, 0.74, 0.34), tuck * (i ? 1 - reach : 1));
-      const elbow = joint(shoulder, hand, 0.29, 0.31, V(s * lerp(0.75, 0.4, go), -0.2, -1), V());
+      const say = i && act > 0.01 ? this.#act.g : null; if (say) hand.lerp(V(s * say[0], 1.115 + say[1] + 0.012 * Math.sin(time * 3.1), say[2] + 0.05).applyEuler(this.root.rotation.clone().set(0, this.chest.rotation.y * 0.6, 0)).add(V(hip.x, hip.y - 0.965, hip.z)), act);
+      // With raised hands the elbows open to the sides.
+      const high = smooth(shoulder.y + 0.02, shoulder.y + 0.3, hand.y); 
+      const elbow = arm(shoulder, hand, 0.29, 0.31, V(s * lerp(lerp(0.75, 0.4, go), 1.3, high), lerp(-0.2, 0.35, high), lerp(-1, -0.15, high)), face);
       // The fist closes around whatever it holds: the grip, or the scabbard.
       const hold = i ? this.sword.reach > 0.5 : blade.two > 0.35, grip = hold ? this.sword.dir : V(0, -0.35, 1).applyEuler(this.hips.rotation), reachOut = V().subVectors(hand, elbow).normalize();
-      aim(this.upper[i], shoulder, elbow, V(s, 0.2, 0.55)); aim(this.fore[i], elbow, hand, V().crossVectors(grip, reachOut));
+      aim(this.upper[i], shoulder, elbow, V(s, 0.2, 0.55)); aim(this.fore[i], elbow, hand, say ? V().crossVectors(grip, reachOut).lerp(PALM(say[3], s), act) : V().crossVectors(grip, reachOut));
+      const fist = i ? reach : clamp(1 - rest * 1.2), open = lerp(lerp(0.5, 0.95, run), 0.15, Math.max(air, i ? hat * 0.5 : 0)), curl = lerp(say ? lerp(open, say[4], act) : open, 1.42, fist); closeHand(this.rig, i, curl, lerp(say ? lerp(curl, say[5] ?? say[4] * 0.7, act) : curl, 1.42, fist), lerp(0.2, 0.95, fist), time);
       if (i === 1) this.sword.place(hand);
       arms.push([shoulder, elbow, hand]);
     }

@@ -61,3 +61,13 @@ export function rng(seed) {
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+
+// ---- bones ----
+const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4();
+// Puts a bone at a, pointing at b, with its front turned towards `front`.
+export function aim(bone, a, b, front) {
+  Y.subVectors(b, a).normalize(); Z.copy(front).addScaledVector(Y, -front.dot(Y));
+  if (Z.lengthSq() < 1e-6) Z.set(Y.y, Y.z, Y.x).addScaledVector(Y, -(Y.y * Y.x + Y.z * Y.y + Y.x * Y.z));
+  Z.normalize(); X.crossVectors(Y, Z); bone.position.copy(a); bone.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z));
+}
+

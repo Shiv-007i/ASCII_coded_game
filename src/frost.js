@@ -96,8 +96,7 @@ export function warHelm() {
   return kit;
 }
 
-// addHand: adds a closed fist to a forearm. See armour.js.
-export function frostArmour(look, addHand) {
+export function frostArmour(look) {
   const K = () => new Kit(), chest = K(), hips = K(), head = K();
   head.add(new THREE.SphereGeometry(0.104, 18, 14), { ...cloth(DARK), pos: [0, 0.1, 0], scale: [0.9, 1.1, 0.96] }); head.add(new THREE.CylinderGeometry(0.052, 0.062, 0.12, 14), { ...cloth(DARK), pos: [0, 0.0, 0] });
 
@@ -131,7 +130,6 @@ export function frostArmour(look, addHand) {
     for (let k = 0; k < 6; k++) { const a = (k / 6) * PI * 2; put(kit, plate(0.026, 0.17, 0.05, { t: 0.006, seg: 3, taper: 0.2 }).rotateZ(PI), at([Math.sin(a) * 0.044, 0.12, Math.cos(a) * 0.044], a, 0.06), metal(k % 2 ? IRON : EDGE, 0.85)); }
     for (const [y, r] of [[0.03, 0.05], [0.205, 0.042]]) kit.add(ring(r, 0.005, y), metal(EDGE, 0.95));
     put(kit, plate(0.066, 0.075, 0.05, { t: 0.007, point: 0.02 }).rotateX(PI), at([0, 0.262, 0], 0).multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.045)).multiply(new THREE.Matrix4().makeRotationY(PI)), metal(IRON, 0.85));
-    addHand(kit, i ? -1 : 1, '#1c2546', DARK);
     return kit;
   });
   const thigh = [0, 1].map(() => { const kit = K(); kit.add(lathe([[0.08, 0], [0.07, 0.24], [0.06, 0.44]], 14), cloth(look.hakama)); return kit; });
@@ -148,5 +146,5 @@ export function frostArmour(look, addHand) {
     for (let k = 0; k < 4; k++) put(kit, plate(0.075 - k * 0.006, 0.032, 0.05, { t: 0.006, seg: 5 }).rotateX(-1.05), at([0, -0.012 - k * 0.0085, 0.02 + k * 0.026]), metal(k % 2 ? EDGE : IRON, 0.85));
     kit.add(new THREE.BoxGeometry(0.082, 0.013, 0.215), { ...cloth('#39466a'), pos: [0, -0.079, 0.034] }); return kit;
   });
-  return { hips, chest, head, upper, fore, thigh, shin, foot };
+  return { hips, chest, head, upper, fore, thigh, shin, foot, gloves: ['#1c2546', DARK] };
 }

@@ -112,7 +112,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
       varying vec2 vUv;
     #endif
     #ifdef PEOPLE
-      attribute vec4 aWear; varying vec4 vWear;
+      attribute vec4 aWear; varying vec4 vWear; varying vec3 vRight, vAhead; uniform vec4 uLook;
     #endif
     #include <skinning_pars_vertex>
     void main(){
@@ -123,12 +123,22 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
         vUv = uv;
       #endif
       vec4 p = vec4(position, 1.); vec3 n = normal;
+      #ifdef PEOPLE
+        if (aWear.z == 23.) p.y -= aWear.x * uLook.z; // lashes go down with the lid
+      #endif
       #ifdef USE_INSTANCING
         p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
       #endif
       #ifdef USE_SKINNING
         mat4 bones = skinWeight.x * getBoneMatrix(skinIndex.x) + skinWeight.y * getBoneMatrix(skinIndex.y) + skinWeight.z * getBoneMatrix(skinIndex.z) + skinWeight.w * getBoneMatrix(skinIndex.w);
         bones = bindMatrixInverse * bones * bindMatrix; p = bones * p; n = mat3(bones) * n;
+      #endif
+      #ifdef PEOPLE
+        mat3 pose = mat3(modelMatrix);
+        #ifdef USE_SKINNING
+          pose = pose * mat3(bones);
+        #endif
+        vRight = normalize(pose * vec3(1., 0., 0.)); vAhead = normalize(pose * vec3(0., 0., 1.));
       #endif
       vec4 w = modelMatrix * p;
       #ifdef SOLID
@@ -202,9 +212,18 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
         // Two steps of light with soft edges, cool in the shade and clean in the light. His own colour tints the shade.
         float key = dot(M, moon) * .5 + .5, fromFire = dot(M, fire) * .5 + .5, facing = max(dot(N, V), 0.);
         float band = smoothstep(.40, .52, key) * .62 + smoothstep(.76, .84, key) * .38;
+        #ifdef PEOPLE
+          if (vWear.z > 19.5 && vWear.z < 20.5) band = mix(band, facelight(vWear.xy, moon) * .9, smoothstep(.0, .035, vWear.w));
+        #endif
         vec3 cool = mix(vec3(.4, .43, .7), uAura.rgb * .35 + vec3(.32, .33, .5), min(uAura.w, 1.) * .4);
-        vec3 lit = dye * mix(cool, vec3(1.35, 1.36, 1.46), band);
-        lit += dye * vec3(1.35, .62, .24) * smoothstep(.62, .78, fromFire) * .5;
+        #ifdef PEOPLE
+          if (flesh) cool = vec3(.74, .53, .6); // blood shows in the shade of skin: warm, never grey
+        #endif
+        vec3 lit = dye * mix(cool, vec3(1.35, 1.36, 1.46), band); float ember = .5;
+        #ifdef PEOPLE
+          if (flesh) { lit = dye * mix(cool * .92, mix(vec3(1.42, 1.36, 1.36), vec3(1.13, 1.09, 1.1), smoothstep(.12, .5, dye.g)), band); ember = .3; }
+        #endif
+        lit += dye * vec3(1.35, .62, .24) * smoothstep(.62, .78, fromFire) * ember;
         // Cloth: a silky sheen across the weave, and the low sun shining through it from behind.
         float shine = pow(max(dot(M, normalize(moon + V)), 0.), 26.), glint = pow(max(dot(M, normalize(fire + V)), 0.), 40.);
         #ifdef PATTERN
