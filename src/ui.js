@@ -329,7 +329,7 @@ export function createUI({ onCurtain, onChange } = {}) {
   // Phone as a controller. links: what the little server offers, best address first.
   const phoneText = el('p', { className: 'phone-text' }), phoneCode = el('div', { className: 'phone-code' });
   const phoneBox = el('div', { className: 'phone', hidden: true }, el('h2', { className: 'group-title' }, 'Phone controller'), phoneCode, phoneText);
-  panel.append(phoneBox);
+  panel.append(phoneBox, el('a', { className: 'to-menu', href: '/' }, 'Back to the menu'));
   let scan = '';
   function phone(links, connected) {
     if (links) scan = links[0].room ? 'Scan this and turn the phone sideways.' : 'Same Wi-Fi: scan this, accept the warning, turn the phone sideways.';

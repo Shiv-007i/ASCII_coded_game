@@ -84,21 +84,28 @@ phone.then((links) => {
 });
 const second = new Player(null, camera, rival, solid, trees.trunks, input.seat(1)); second.stage = 0;
 const screens = createDuelUI(document.getElementById('duel'));
-const duel = new Duel({ players: [player, second], camera, fx, input, ui: screens, onLeave: menu });
+const duel = new Duel({ players: [player, second], camera, fx, input, ui: screens, onLeave: leave });
 curtain.overlay.add(duel.group);
 
 // ---- the main menu: over the living world, once he has landed ----
+// Each mode is a page of its own. Leaving one loads a fresh page, so nothing of a fight can follow him into the next.
+const PAGE = /^\/(multiplayer|demo)$/.exec(location.pathname)?.[1];
+function leave() { location.href = '/'; }
+addEventListener('popstate', () => location.reload()); // the browser's own back button
+async function enter(what) {
+  if (what === 'multiplayer') { document.body.classList.add('intro-on'); duel.open(await phone); }
+  else { player.frozen = false; document.body.classList.remove('intro-on'); ui.hint(true); }
+}
 let choosing = false, held = 0;
 function menu() {
   choosing = true; player.frozen = true; document.body.classList.add('intro-on'); // the panels belong to the demo
-  screens.menu(async (what) => {
+  screens.menu((what) => {
     if (!choosing) return; choosing = false; sound?.on('pick'); screens.hide();
-    if (what === 'multiplayer') duel.open(await phone);
-    else { player.frozen = false; document.body.classList.remove('intro-on'); ui.hint(true); }
+    history.pushState(null, '', `/${what}`); enter(what); // this page is still untouched, so it can simply become the other one
   });
 }
 function choose() { for (const i of input.phone?.seats.size > 1 ? [0, 1] : [0]) { const { bits } = input.read(i), fresh = bits & ~(held >> (i * 8)); held = (held & ~(255 << (i * 8))) | ((bits & 255) << (i * 8)); if (fresh & 255) screens.steer(fresh & 255); } }
-addEventListener('keydown', (e) => { if (e.code !== 'Escape' || choosing || opening || player.stage > 0) return; if (duel.on) duel.close(); else menu(); });
+addEventListener('keydown', (e) => { if (e.code !== 'Escape' || choosing || opening || player.stage > 0) return; leave(); });
 const floorAt = (x, z, from) => solid.floor(x, z, from);
 
 // Many lanterns, but only the eight nearest light the scene. They fade with distance, so none pops.
@@ -247,7 +254,7 @@ function frame(now) {
   if (player.stage === 1 && !opening) return player.update(dt, dt, fx); // behind the title page nothing needs drawing
   if (real < 0.4) measure(real); // a hidden tab is not a slow computer
   if (opening && !opening.update(dt)) { opening.dispose(); opening = null; player.frozen = true; }
-  if (landed && !opening && player.stage === 0) { landed = false; menu(); }
+  if (landed && !opening && player.stage === 0) { landed = false; if (PAGE) enter(PAGE); else menu(); }
   step(dt); draw(); busy += performance.now() - began;
 }
 
@@ -263,8 +270,8 @@ step(0.016); draw(); await loading(0.97); draw();
 // What the front page needs. onButton: called when a phone or gamepad button starts the game.
 export const game = {
   phone, onButton: null,
-  // poster, bare: the title page with and without its kanji. From here on the opening carries the picture.
-  begin(poster, bare) { landed = true; opening = new Opening({ renderer, curtain, samurai, player, fx, camera, sound: () => sound }, poster, bare); opening.update(0); step(0.001); draw(); },
+  // poster, bare: the title page with and without its kanji. brief: he has seen the opening. From here on the opening carries the picture.
+  begin(poster, bare, brief) { landed = true; opening = new Opening({ renderer, curtain, samurai, player, fx, camera, sound: () => sound }, poster, bare, brief); opening.update(0); step(0.001); draw(); },
 };
 player.waiting = () => game.onButton?.();
 if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, input, get sound() { return sound; } };

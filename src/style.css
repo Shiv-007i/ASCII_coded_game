@@ -458,6 +458,12 @@ body {
   line-height: 1.4;
 }
 
+.to-menu {
+  display: block;
+  margin-top: 14px;
+  color: inherit;
+}
+
 .panel {
   scrollbar-width: thin;
   scrollbar-color: var(--ink) transparent;

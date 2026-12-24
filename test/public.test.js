@@ -24,6 +24,7 @@ test('on the internet every game has its own room', { skip: !fs.existsSync('dist
   assert.notEqual((await (await fetch(`${at}/api/join?room=../x`)).json())[0].room, '../x');
 
   assert.equal((await fetch(`${at}/play`)).status, 400); assert.equal((await fetch(`${at}/play?room=${a.room}`)).status, 200);
+  for (const path of ['/multiplayer', '/demo']) assert.match(await (await fetch(at + path)).text(), /id="view"/, path);
   for (const path of ['/.certs/cert.json', '/..%2f..%2fpackage.json', '/server/index.mjs']) assert.ok((await fetch(at + path)).status >= 400, path);
 
   const screenA = await join(a.room, { t: 'host', players: 2 }), screenB = await join(b.room, { t: 'host', players: 2 });

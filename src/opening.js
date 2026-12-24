@@ -81,8 +81,8 @@ function shards(aspect) {
 export class Opening {
   t = 0; #said = new Set();
 
-  // poster, bare: the finished title page, with and without its kanji.
-  constructor({ renderer, curtain, samurai, player, fx, camera, sound }, poster, bare) {
+  // poster, bare: the finished title page, with and without its kanji. brief: only the landing.
+  constructor({ renderer, curtain, samurai, player, fx, camera, sound }, poster, bare, brief) {
     Object.assign(this, { renderer, curtain, samurai, player, fx, camera, sound });
     const flat = (c) => { const tex = new THREE.CanvasTexture(c); tex.flipY = false; // the title page hands them over upside down already
       tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.colorSpace = THREE.NoColorSpace; return tex; };
@@ -98,7 +98,7 @@ export class Opening {
     player.scripted = true; player.director = (cam) => this.#film(cam);
     samurai.resting = false; samurai.grounded = false; samurai.speed = 0;
     this.#place(V(-2.2, SKY + 6.5, 0), 0.75); samurai.sword.attack('plunge');
-    if (calm.matches) this.t = LAND - 0.35; // no bursts or flicker for people who ask for less motion
+    if (brief || calm.matches) { this.t = LAND - 0.35; for (const past of ['fall', 'cut', 'shadow', 'burst', 'back']) this.#said.add(past); } // no bursts or flicker for people who ask for less motion
   }
 
   #place(p, yaw) { this.samurai.position.copy(p); this.samurai.yaw = yaw; this.samurai.settle(); }

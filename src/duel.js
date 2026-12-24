@@ -26,7 +26,7 @@ export const PLAN = Object.fromEntries(Object.entries(HITS).filter(([name]) => !
 export class Duel {
   on = false; state = 'off'; #t = 0; #time = ROUND; #round = 1; #side = V(0, 0, 1); #eye = V(); #look = V(); #fresh = true; #later = []; #held = [0, 0]; #missing = null; #turned = [0, 0]; #idle = 0; #shot = null;
 
-  // players: two Player objects. ui: duel-ui.js. onLeave: back to the main menu.
+  // players: two Player objects. ui: duel-ui.js. onLeave: to the main menu, which is another page, so nothing is tidied up here.
   constructor({ players, camera, fx, input, ui, onLeave }) {
     Object.assign(this, { camera, fx, input, ui, onLeave });
     this.men = players.map((player, i) => ({ i, player, body: player.samurai, look: LOOKS[i], aura: new Aura(LOOKS[i].aura), health: HEALTH, wins: 0, combo: 0, hurtFor: 0, dealt: 0, push: V(), pull: null, ready: false }));
@@ -50,15 +50,7 @@ export class Duel {
     for (const m of this.men) { m.ready = false; m.wins = 0; m.body.group.visible = true; m.body.glow(1); m.body.sword.ready = true; m.player.foe = this.men[1 - m.i].body; m.body.gaze = m.player.foe.position; }
     U.uHeroFire.value.copy(FIRE[0]); U.uRivalFire.value.copy(FIRE[1]);
     this.#place(); this.#freeze(true);
-    this.ui.lobby({ qr: links?.[0]?.qr ?? null, link: links?.[0]?.link, online: !!links?.[0]?.room, fighters: LOOKS.map((l) => ({ name: l.name, kanji: l.kanji, title: l.title, color: l.aura })), onBack: () => this.close() });
-  }
-
-  close() {
-    this.on = false; this.state = 'off'; this.input.duel = false; this.#later = []; this.#missing = null; this.ui.hide();
-    for (const m of this.men) { m.player.foe = null; m.player.scripted = false; m.body.gaze = null; m.body.bow = 0; m.body.drift.set(0, 0, 0); m.body.sword.ready = false; m.body.own.uHit.value = 0; m.body.glow(0); m.aura.update(m.body.position, 0); }
-    this.men[1].body.group.visible = false; this.men[0].player.reset();
-    U.uHeroFire.value.set(1, 0.62, 0.27).multiplyScalar(0.42); U.uRivalFire.value.set(0, 0, 0); U.uRival.value.y = -999;
-    this.onLeave();
+    this.ui.lobby({ qr: links?.[0]?.qr ?? null, link: links?.[0]?.link, online: !!links?.[0]?.room, fighters: LOOKS.map((l) => ({ name: l.name, kanji: l.kanji, title: l.title, color: l.aura })), onBack: this.onLeave });
   }
 
   #place() {
@@ -106,7 +98,7 @@ export class Duel {
     }
     if (state === 'down' && t > 3.4) {
       const best = men.find((m) => m.wins >= WINS);
-      if (best) { this.state = 'over'; this.#t = 0; ui.banner(''); ui.over({ name: best.look.name, color: best.look.aura, onRematch: () => this.#match(), onMenu: () => this.close() }); }
+      if (best) { this.state = 'over'; this.#t = 0; ui.banner(''); ui.over({ name: best.look.name, color: best.look.aura, onRematch: () => this.#match(), onMenu: this.onLeave }); }
       else { this.#round++; this.#begin(); }
     }
   }

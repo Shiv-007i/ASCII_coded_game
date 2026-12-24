@@ -57,10 +57,11 @@ try {
   const key = (e) => { if (!['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) { e.preventDefault(); skip(); } };
   addEventListener('keydown', key); root.addEventListener('click', skip); game.onButton = skip;
   worker?.postMessage({ ready: true });
+  const again = document.referrer.startsWith(`${location.origin}/`); if (again) skip(); // comes from another page of the game: no long show
   const dark = new OffscreenCanvas(4, 4); dark.getContext('2d').fillRect(0, 0, 4, 4);
   const [poster, bare] = await finished ?? [dark, dark];
   removeEventListener('keydown', key); removeEventListener('resize', send);
-  game.begin(poster, bare); // draws the same picture in 3D before this page is taken away
+  game.begin(poster, bare, again); // draws the same picture in 3D before this page is taken away
   root.remove(); worker?.terminate();
 } catch (error) {
   console.error(error);

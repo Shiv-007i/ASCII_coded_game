@@ -25,7 +25,7 @@ After the opening, choose **Multiplayer**. Both players scan the same code. The 
 - Tap ○ at the last moment to parry. A roll slips through a cut.
 - Later hits of a combo hurt less, a hit into an attack hurts more, and damage through a guard can never end a round.
 - A lost phone pauses the fight. A gamepad or the keyboard can stand in for a missing phone.
-- Esc returns to the menu.
+- Esc returns to the menu. The duel (`/multiplayer`) and the demo (`/demo`) are pages of their own, so nothing of a fight stays behind.
 
 All numbers are in `src/rules.js`.
 
