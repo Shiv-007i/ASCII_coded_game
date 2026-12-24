@@ -23,6 +23,7 @@ import { createGround } from './world/ground.js';
 import { renderShadow } from './world/shadow.js';
 import { createPond } from './world/pond.js';
 import { createShrines } from './world/shrines.js';
+import { forgotten } from './world/hard.js';
 import { createGhosts } from './world/ghosts.js';
 import { createGrove } from './world/grove.js';
 import { createScenery } from './world/scenery.js';
@@ -81,7 +82,8 @@ for (const { geometry } of [arena, shrines, village, ...street.blocks, ...scener
   scene.add(mesh);
 }
 await loading(0.8, 'Laying the stones');
-const solid = new Solid([arena.solid, shrines.solid, village.solid, pond.solid, trees.solid, ...street.blocks.map((b) => b.solid), ...[...scenery.statics, ...ghosts.statics].map((b) => b.solid).filter(Boolean)]);
+const marked = [arena.solid, shrines.solid, village.solid, pond.solid, trees.solid, ...street.blocks.map((b) => b.solid), ...[...scenery.statics, ...ghosts.statics].map((b) => b.solid).filter(Boolean)], solid = new Solid(marked);
+solid.add([forgotten([arena, shrines, village, ...street.blocks, ...scenery.statics, ...ghosts.statics].map((b) => b.geometry), marked, solid)]); // crates, screens, posts: whatever one can see
 const input = new Input(canvas);
 const player = new Player(canvas, camera, samurai, solid, trees.trunks, input);
 const phone = input.connectPhone();

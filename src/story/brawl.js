@@ -48,7 +48,7 @@ export class Brawl {
     const own = !body; body ??= new Samurai(x, z, look); const read = { bits: 0, taps: 0, look: [0, 0], walk: null, drag: [0, 0] };
     const f = { body, name, health, most: health, skill, power, wall, iron, own, awake: false, combo: 0, hurtFor: 0, push: V(), pull: null, wait: 1, plan: [], read, blocks: false };
     f.player = new Player(null, this.camera, body, this.solid, this.trunks, { read: () => { const r = { ...read }; read.taps = 0; return r; }, who: () => ({ keys: false }) }); f.player.stage = 0; f.player.foe = this.hero.body; f.player.frozen = true;
-    body.position.set(x, this.solid.floor(x, z, body.position.y + 2), z); body.yaw = yaw; body.settle(); body.gaze = this.hero.body.position; body.group.visible = true;
+    body.position.set(x, this.solid.floor(x, z, body.position.y + 2, true), z); body.yaw = yaw; body.settle(); body.gaze = this.hero.body.position; body.group.visible = true;
     if (own) { this.scene.add(body.group); this.overlay.add(body.arc); }
     f.team = team; f.long = long; f.big = big; if (big !== 1) body.root.scale.setScalar(big);
     this.foes.push(f); return f;
@@ -147,6 +147,7 @@ export class Brawl {
       const p = all[i].body, q = all[j].body; if ([p, q].some((s) => s.rolling || ['flash', 'defeat', 'phantom'].includes(s.sword.move))) continue;
       const dx = q.position.x - p.position.x, dz = q.position.z - p.position.z, d = Math.hypot(dx, dz) || 0.01; if (d < 0.95) { const k = (0.95 - d) / 2 / d; p.position.x -= dx * k; p.position.z -= dz * k; q.position.x += dx * k; q.position.z += dz * k; }
     }
+    for (const m of all) m.player.keepFree(); // no blow and no crowd presses anybody into a wall
     // One picture of the state of things.
     this.talk.foes(this.awake.filter((f) => !f.small).map((f) => ({ name: f.name, share: f.health / f.most }))); this.talk.life(this.player.frozen ? null : this.fighting || this.health < this.most - 1 ? this.health / this.most : null);
   }

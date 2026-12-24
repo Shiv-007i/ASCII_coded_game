@@ -83,7 +83,7 @@ export class Story {
   enemy(look, opts) {
     const rack = ((this.rack ??= new Map()).get(look.name) ?? this.rack.set(look.name, []).get(look.name)); let body = rack.find((b) => !this.brawl.foes.some((f) => f.body === b));
     if (!body) { body = new Samurai(opts.x, opts.z, look); rack.push(body); this.scene.add(body.group); this.curtain.overlay.add(body.arc); }
-    body.sword.ready = false; body.suffer('wary'); body.resting = false; body.own.uHit.value = 0; body.root.scale.setScalar(1); body.position.y = this.solid.floor(opts.x, opts.z, this.samurai.position.y + 3); return this.brawl.add({ look, ...opts, body });
+    body.sword.ready = false; body.suffer('wary'); body.resting = false; body.own.uHit.value = 0; body.root.scale.setScalar(1); body.position.y = this.solid.floor(opts.x, opts.z, this.samurai.position.y + 3, true); return this.brawl.add({ look, ...opts, body });
   }
   // The hammer on the beat: a ring closes, press when it meets the other. Goes on until n blows were good.
   beats(n) {
@@ -99,16 +99,16 @@ export class Story {
   base = 3; standing = null; // base: how high up the scene plays. standing: a fighter who is only there, without a fight
   person(name, x, z, yaw = 0, pose = 'stand') {
     let f = this.folk.get(name); if (!f) { f = new Folk(name, x, z, yaw); f.block = { x, z, r: 0.12 }; this.folk.set(name, f); this.scene.add(f.group); this.trunks.push(f.block); }
-    f.stop(); f.free = false; f.led = false; f.going = null; f.own.uFade.value = 0; f.position.set(x, this.solid.floor(x, z, this.base), z); f.yaw = yaw; f.pose = pose; f.gaze = null; return f;
+    f.stop(); f.free = false; f.led = false; f.going = null; f.own.uFade.value = 0; f.position.set(x, this.solid.floor(x, z, this.base, true), z); f.yaw = yaw; f.pose = pose; f.gaze = null; return f;
   }
   gone(name) { const f = this.folk.get(name); this.scene.remove(f.group); this.trunks.splice(this.trunks.indexOf(f.block), 1); this.folk.delete(name); }
   clearPeople() { for (const name of [...this.folk.keys()]) this.gone(name); this.#lead = null; }
-  hero(x, z, yaw) { const s = this.samurai; s.position.set(x, this.solid.floor(x, z, this.base + 1), z); s.yaw = yaw; s.speed = 0; s.resting = false; if (s.hurt) s.suffer('wary'); s.settle(); this.player.reset(); // whoever lay on the ground gets up
+  hero(x, z, yaw) { const s = this.samurai; s.position.set(x, this.solid.floor(x, z, this.base + 1, true), z); s.yaw = yaw; s.speed = 0; s.resting = false; if (s.hurt) s.suffer('wary'); s.settle(); this.player.reset(); // whoever lay on the ground gets up
     this.player.yaw = yaw; this.player.pitch = 0.08; this.#shot = null; this.#blend = 0; }
   // He may walk again. goal: the quiet line in the corner.
   go(goal = '') { this.talk.goal(goal); this.free = true; this.player.frozen = false; this.cut(null); this.samurai.gaze = null; }
   hold() { this.free = false; if (this.truth && !this.seeing) this.see(false); this.player.frozen = true; this.#prompt(''); this.talk.goal(''); }
-  #mark(x, z) { if (!this.marks.length) this.marks = [[x, this.solid.floor(x, z, this.base + 4) + 2.6, z]]; }
+  #mark(x, z) { if (!this.marks.length) this.marks = [[x, this.solid.floor(x, z, this.base + 4, true) + 2.6, z]]; }
   async reach(x, z, r = 2, goal) { this.go(goal); this.#mark(x, z); await this.until(() => Math.hypot(this.samurai.position.x - x, this.samurai.position.z - z) < r); this.marks = []; }
   // Something to press at: ends when it was pressed.
   async use(x, z, label, { r = 2, goal, y = 1 } = {}) { this.go(goal); const spot = { x, z, r, label }; this.near.push(spot); if (r < 6) this.#mark(x, z); await new Promise((done) => { spot.done = done; }); this.near.splice(this.near.indexOf(spot), 1); this.marks = []; this.hold(); }
@@ -144,7 +144,7 @@ export class Story {
     const turned = f ? f.yaw : this.samurai.yaw, front = V(Math.sin(turned), 0, Math.cos(turned)), d = V(b.x - a.x, 0, b.z - a.z), gap = d.length() || 1; d.divideScalar(gap); if (d.dot(front) < 0.25) d.addScaledVector(front, 1.4).normalize(); // he looks elsewhere: go round to his face
     const p = V(d.z, 0, -d.x), far = Math.min((f && f.look.kind === 'child' ? 1.75 : 2.05) * close, 6); const s = side ?? (p.dot(front) >= 0 ? 1 : -1); let best = null;
     for (const q of [s, -s]) for (const turn of [0.42, 0.75, 1.15]) { // the first angle from which nothing is in the way
-      const way = d.clone().multiplyScalar(Math.cos(turn)).addScaledVector(p, q * Math.sin(turn)), room = this.solid.cast(a.x, a.y, a.z, way, far + 0.5); if (room > far + 0.3) { best = way; break; } if (!best) best = way; if (room > far + 0.3) break; }
+      const way = d.clone().multiplyScalar(Math.cos(turn)).addScaledVector(p, q * Math.sin(turn)), room = this.solid.cast(a.x, a.y, a.z, way, far + 0.5, true); if (room > far + 0.3) { best = way; break; } if (!best) best = way; if (room > far + 0.3) break; }
     const eye = a.clone().addScaledVector(best, far); eye.y += low - 0.06; const look = a.clone(); look.y -= 0.13; look.addScaledVector(V(best.z, 0, -best.x), -0.16);
     this.cut({ eye: eye.toArray(), look: look.toArray(), fov: 34, drift: best.clone().multiplyScalar(-0.03).toArray() }); this.#shot.key = key;
   }
@@ -207,7 +207,7 @@ export class Story {
     if (this.tail) { const f = this.folk.get(this.tail); if (!f) this.tail = null; else if (!f.walking && f.position.distanceTo(hero) > 2.8) f.walk([[hero.x - Math.sin(this.samurai.yaw) * 1.3, hero.z - Math.cos(this.samurai.yaw) * 1.3]], 4.4); }
     if (this.ghost) { const g = this.folk.get(this.ghost), h = this.samurai; h.group.visible = false; g.puppet(h.position, h.yaw, h.speed); } // the player is somebody else for a while
     if (this.voice) this.voice[1] -= dt; for (const b of this.cast) b.face?.live?.(dt, this.clock, this.voice?.[0] === b.face.who ? Math.max(0, this.voice[1]) : 0);
-    const eye = this.#shot ? this.lens ?? this.camera.position : this.camera.position, floor = (x, z, from) => this.solid.floor(x, z, from);
+    const eye = this.#shot ? this.lens ?? this.camera.position : this.camera.position, floor = (x, z, from) => this.solid.floor(x, z, from, true);
     for (const f of this.folk.values()) { f.update(dt, this.clock, floor, eye); f.block.x = f.position.x; f.block.z = f.position.z; if (f.struck && f.position.distanceTo(hero) < 22) this.sound()?.anvil(f.position.distanceTo(hero)); this.#hear(f, f.position.distanceTo(eye)); if (this.free && !f.walking && f !== l?.f && f.position.distanceTo(hero) < 4) f.gaze = hero; }
   }
   // Feet, cloth, tea, broom and paper of people nearby.

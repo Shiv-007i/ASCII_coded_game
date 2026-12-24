@@ -104,7 +104,7 @@ Places to find: the duelling arena (its floor is a drum: listen to your steps), 
 ## Good to know
 
 One wind field moves everything: grass, trees, petals, the cloak and the scarf (`gust()` in `src/surface.js`, mirrored in `src/wind.js`).
-Buildings, the bridge and rocks collide as real triangles through Three.js's Octree. Tree trunks are simple round posts.
+Buildings, the bridge and rocks collide as real triangles through Three.js's Octree. Whatever is hard and can be seen at body height stops him too, without being marked by hand (`src/world/hard.js`), and after every small step his body must stand free (`#free()` in `src/player.js`). `node tools/sweep.mjs 3` sends a robot over the whole valley, running, jumping and rolling into everything at 60, 30 and 20 pictures a second, and lists every place where physics fails. Tree trunks are simple round posts.
 
 | File | Job |
 |---|---|

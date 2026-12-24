@@ -701,8 +701,8 @@ function buildTerraces(lights) {
 
   for (const t of tiers) {
     const segs = 12;
-    // Solid retaining step/wall slab
-    addArcSlab(kit, xc, cz, t.rIn, t.rOut, t.halfAng, t.yBot, t.yTop, segs, C.bundEarth, ID.STONE, true);
+    // Solid retaining step, all the way down: nobody may walk in under the hill from the side
+    addArcSlab(kit, xc, cz, t.rIn, t.rOut, t.halfAng, baseY - 0.35, t.yTop, segs, C.bundEarth, ID.STONE, true);
     // Low stone bund lip along front crescent rim
     addArcSlab(kit, xc, cz, t.rOut - 0.30, t.rOut + 0.04, t.halfAng, t.yTop - 0.04, t.yTop + 0.12, segs, C.fieldStone[t.i % 4], ID.STONE, false);
     // Staggered decorative stacked field stones across the curved front retaining wall

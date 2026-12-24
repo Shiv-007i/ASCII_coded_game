@@ -15,20 +15,29 @@ const STEP = 0.36, GRACE = 0.12;                             // climbs steps thi
 
 // Every wall, floor, step and stone as real triangles.
 export class Solid {
-  #tree = new Octree(); #ray = new THREE.Ray();
-  constructor(geometries) {
+  #trees = []; #ray = new THREE.Ray(); #body = new Capsule(); #moved = new THREE.Vector3();
+  constructor(geometries) { this.add(geometries); }
+  add(geometries) {
     const group = new THREE.Group();
     for (const g of geometries) group.add(new THREE.Mesh(g));
-    this.#tree.fromGraphNode(group);
+    const tree = new Octree(); tree.trianglesPerLeaf = 24; tree.maxLevel = 9; // half the loading time, no difference while playing
+    this.#trees.push(tree.fromGraphNode(group)); return this;
   }
-  cast(x, y, z, dir, far) {
+  // built: only what builders marked as solid: walls, floors, roofs. The camera and the villagers go by that; a crate or a sign does not concern them.
+  cast(x, y, z, dir, far, built = false) {
     this.#ray.origin.set(x, y, z); this.#ray.direction.copy(dir);
-    const hit = this.#tree.rayIntersect(this.#ray);
-    return hit && hit.distance < far ? hit.distance : Infinity;
+    let near = Infinity;
+    for (const tree of built ? this.#trees.slice(0, 1) : this.#trees) { const hit = tree.rayIntersect(this.#ray); if (hit && hit.distance < Math.min(far, near)) near = hit.distance; }
+    return near;
   }
-  push(capsule) { return this.#tree.capsuleIntersect(capsule); }
+  // Which way out, and how far; false when nothing touches.
+  push(capsule) {
+    const body = this.#body.copy(capsule), way = this.#moved.set(0, 0, 0); let any = false;
+    for (const tree of this.#trees) { const hit = tree.capsuleIntersect(body); if (hit) { any = true; hit.normal.multiplyScalar(hit.depth); way.add(hit.normal); body.translate(hit.normal); } }
+    const depth = way.length(); return any && { normal: depth ? way.clone().divideScalar(depth) : new THREE.Vector3(), depth };
+  }
   // Highest thing to stand on at x, z that is not above `from`.
-  floor(x, z, from) { return Math.max(height(x, z), from - this.cast(x, from, z, DOWN, 30)); }
+  floor(x, z, from, built) { return Math.max(height(x, z), from - this.cast(x, from, z, DOWN, 30, built)); }
 }
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
 
@@ -42,7 +51,7 @@ export class Player {
   combos = new Combos(); log = [];                         // log: what was pressed, for the display
   #aim = null; #now = 0; #before = 0; #walk = null; #clock = 0; #taps = {}; #dash = false; #guardAt = -9; #hopAt = 0; #rollTo = 0; #sinceRoll = 9;
   #body = new Capsule(new THREE.Vector3(), new THREE.Vector3(), 0.28);
-  #ray = new THREE.Vector3();
+  #ray = new THREE.Vector3(); #core = new Capsule(new THREE.Vector3(), new THREE.Vector3(), 0.2); #safe = new THREE.Vector3(Infinity, 0, 0);
 
   // In a duel: foe is the other samurai, side tells on which side of the screen he stands (1: right), frozen: may not act.
   // view: how far the player has turned the fight camera.
@@ -147,10 +156,31 @@ export class Player {
     const raw = bits | taps, call = (raw & ~15) | (raw & (B.left | B.right) ? B.up : 0) | (raw & B.down) | (raw & B.up ? B.left : 0);
     return { bits: turn(bits), taps: turn(taps), call, look, drag, walk: walk && [walk[1] * this.side, -walk[0] * this.side] };
   }
-  reset() { this.combos.reset(); this.#dash = false; this.#now = this.#before = 0; this.#walk = null; this.#aim = null; this.#hopAt = 0; this.#shield = -1; this.#vy = 0; this.#grounded = true; }
+  reset() { this.#safe.x = Infinity; this.combos.reset(); this.#dash = false; this.#now = this.#before = 0; this.#walk = null; this.#aim = null; this.#hopAt = 0; this.#shield = -1; this.#vy = 0; this.#grounded = true; }
   #roll(bits) { if (this.samurai.roll()) { this.#rollTo = this.yaw + Math.atan2(!!(bits & B.left) - !!(bits & B.right), !!(bits & B.up) - !!(bits & B.down)); this.combos.reset(); } }
 
   scripted = false; director = null; // the opening may move him and the camera itself
+  // Is there room for his body here?
+  #fits(x, y, z) { const c = this.#core; c.start.set(x, y + STEP + 0.2, z); c.end.set(x, y + 1.5, z); const hit = this.solid.push(c); return !hit || hit.depth < 0.03; }
+  // For whoever else moves him: a blow, a shove.
+  keepFree() { this.#free(this.samurai.position); }
+  // After every small step he must stand free. If not, he slides along the wall or stays where he last stood free, whatever pushed him.
+  #free(pos) {
+    const safe = this.#safe;
+    if (this.#fits(pos.x, pos.y, pos.z)) { safe.copy(pos); return; }
+    if (safe.distanceTo(pos) > 1.2) return; // he was set down somewhere else
+    const { x, z } = pos;
+    if (this.#fits(x, pos.y, safe.z)) pos.z = safe.z; else if (this.#fits(safe.x, pos.y, z)) pos.x = safe.x;
+    else {
+      pos.x = safe.x; pos.z = safe.z;
+      if (!this.#fits(pos.x, pos.y, pos.z)) {
+        // Falling onto an edge with his shoulders: he slips off to the free side. Something above his head: he does not rise.
+        if (pos.y < safe.y) for (const r of [0.08, 0.16, 0.28]) for (let a = 0; a < 8; a++) { const nx = safe.x + Math.sin(a * 0.785) * r, nz = safe.z + Math.cos(a * 0.785) * r; if (this.#fits(nx, pos.y, nz)) { pos.x = nx; pos.z = nz; safe.copy(pos); return; } }
+        const held = pos.y < safe.y; pos.y = safe.y; this.#vy = Math.min(this.#vy, 0); return held; // no free side: he stands on what holds him
+      }
+    }
+    safe.copy(pos);
+  }
   begin() { this.stage = 0.999; this.#idleLook = 0; this.#grounded = true; this.#vy = 0; }
 
   look(dx, dy) { this.yaw = wrap(this.yaw - dx); this.pitch = clamp(this.pitch + dy, -0.42, 1.25); this.#idleLook = 0; }
@@ -210,7 +240,7 @@ export class Player {
       pos.x += sn * go + cs * side; pos.z += cs * go - sn * side;
       if (stalk) { const a = this.yaw + Math.atan2(x, z); pos.x += Math.sin(a) * pace_ * h; pos.z += Math.cos(a) * pace_ * h; }
       if (s.sword.move === 'comet' && !this.#grounded) this.#vy = s.sword.t < 0.2 ? 1.2 : -24;
-      if (!this.#grounded) { this.#vy = Math.max(this.#vy - (this.#vy > 0 ? RISE : FALL) * h, -22); pos.y += this.#vy * h; }
+      if (!this.#grounded) { this.#vy = Math.max(this.#vy - (this.#vy > 0 ? RISE : FALL) * h, -22); pos.y = Math.max(pos.y + this.#vy * h, height(pos.x, pos.z) - 0.02); }
       // The body floats above step height; feet are placed by looking down. So stairs feel like slopes.
       body.start.set(pos.x, pos.y + STEP + 0.28, pos.z); body.end.set(pos.x, pos.y + 1.45, pos.z);
       const hit = this.solid.push(body);
@@ -222,12 +252,14 @@ export class Player {
         const dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), R = c.r + 0.3;
         if (d < R) { const k = R / (d || 1); pos.x = c.x + (dx || R) * k; pos.z = c.z + dz * k; }
       }
+      const held = this.#free(pos);
       const from = pos.y + STEP + 0.04;
       let floor = this.solid.floor(pos.x, pos.z, from);
       for (let a = 0; a < 4; a++) floor = Math.max(floor, this.solid.floor(pos.x + Math.sin(a * 1.571) * 0.15, pos.z + Math.cos(a * 1.571) * 0.15, from));
+      if (held) floor = Math.max(floor, pos.y);
       if (this.#grounded) {
         if (pos.y - floor > 0.45) { this.#grounded = false; this.#vy = 0; }
-        else pos.y = lerp(pos.y, floor, ease(22, h));
+        else pos.y = Math.max(lerp(pos.y, floor, ease(22, h)), height(pos.x, pos.z) - 0.03); // up a steep bank the feet stay on top
       } else if (this.#vy <= 0 && pos.y <= floor) {
         pos.y = floor; this.#grounded = true;
         const force = clamp((-this.#vy - 2) / 9); s.land(force); this.#kick = force; this.#vy = 0;
@@ -248,7 +280,7 @@ export class Player {
     this.pitch = lerp(this.pitch, 0.1, follow * ease(0.5, dt));
 
     // Under a roof the camera comes closer and stays inside the walls.
-    const roof = this.solid.cast(pos.x, pos.y + 1.6, pos.z, UP, 6.5) < 6.5 && this.solid.cast(pos.x + Math.sin(s.yaw + 2.4) * 0.8, pos.y + 1.6, pos.z + Math.cos(s.yaw + 2.4) * 0.8, UP, 6.5) < 6.5;
+    const roof = this.solid.cast(pos.x, pos.y + 1.6, pos.z, UP, 6.5, true) < 6.5 && this.solid.cast(pos.x + Math.sin(s.yaw + 2.4) * 0.8, pos.y + 1.6, pos.z + Math.cos(s.yaw + 2.4) * 0.8, UP, 6.5, true) < 6.5;
     this.indoor = lerp(this.indoor, roof ? 1 : 0, ease(3.5, dt));
 
     // The pivot trails him with weight, so he moves inside the frame.
@@ -265,7 +297,7 @@ export class Player {
       // Three rays side by side: a wall stops all of them, a pillar only one, so pillars never jolt the camera.
       this.#ray.set(-fx * cp, Math.sin(pitch), -fz * cp);
       let room = 0;
-      for (const o of [-0.4, 0, 0.4]) room = Math.max(room, this.solid.cast(p.x - fz * o, p.y, p.z + fx * o, this.#ray, 12));
+      for (const o of [-0.4, 0, 0.4]) room = Math.max(room, this.solid.cast(p.x - fz * o, p.y, p.z + fx * o, this.#ray, 12, true));
       want = Math.min(want, Math.max(room - 0.3, 0.9));
     }
     this.#dist = lerp(this.#dist, want, ease(want < this.#dist && this.indoor > 0.3 ? 12 : this.#dist > 9 ? 0.9 : 2.4, dt));

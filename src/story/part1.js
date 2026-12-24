@@ -21,7 +21,7 @@ export function mountain() {
 
 async function road(s) {
   s.dropProps(); s.clearPeople(); s.brawl.clear(); s.mist = 0; s.weather(1); s.zones = [[3, 119, 0, 100, 5.5], [0, 100, 1, 80, 5.5], [-4, 107, -1, 104, 6]]; s.edges = ['Nothing but snow that way.', 'The road only goes on.']; s.music('road');
-  s.hero(3, 118, PI + 0.1); s.hold(); s.prop(bundle(), 0.6, s.solid.floor(0.6, 104.8, 3), 104.8, 0.4);
+  s.hero(3, 118, PI + 0.1); s.hold(); s.prop(bundle(), 0.6, s.solid.floor(0.6, 104.8, 3, true), 104.8, 0.4);
   s.cut({ eye: [-3.3, 1.55, 100.9], look: [0.4, 2.0, 108], fov: 40, drift: [0.06, 0.02, 0.05] });
   await s.talk.clear(2.4); await s.note('Winter. A pass in the mountains.'); s.cut({ eye: [5.2, 1.75, 113.2], look: [2.6, 2.1, 118], fov: 40, drift: [-0.1, 0, -0.05] }); await s.wait(1.2);
   await s.use(-0.7, 104.1, 'Put down the cup', { r: 2.3, goal: 'Walk to the grave' });
@@ -65,7 +65,7 @@ async function crows(s) {
   await s.say('Ren', 'It is NOT business! It\'s three against one!');
   s.cut({ eye: [-2.6, 1.8, 83.3], look: [-3.9, 2.45, 80.2], fov: 34 }); await s.say('Crow', '...Now it\'s three against two.', { still: true, as: 'First crow' });
   s.cut({ eye: [2.4, 1.6, 83.4], look: [1.2, 2.35, 86], fov: 32, drift: [-0.04, 0, 0.03] }); await s.say('Kage', 'No.', { still: true });
-  s.prop(bundle(), 0.4, s.solid.floor(0.4, 86.6, 3), 86.6, 0.3); await s.note('He puts the bundle down. Carefully, like something asleep.'); await s.say('Kage', 'One.', { still: true });
+  s.prop(bundle(), 0.4, s.solid.floor(0.4, 86.6, 3, true), 86.6, 0.3); await s.note('He puts the bundle down. Carefully, like something asleep.'); await s.say('Kage', 'One.', { still: true });
   await fight(s, c); ren.pose = 'cheer'; await s.wait(1.6);
   ren.pose = 'stand'; const p = s.samurai.position; s.hold(); await ren.walk([[p.x + (ren.position.x < p.x ? -1.5 : 1.5), p.z - 0.4]], 2.6); ren.face_(Math.atan2(p.x - ren.position.x, p.z - ren.position.z)); s.samurai.yaw = Math.atan2(ren.position.x - p.x, ren.position.z - p.z); s.partner = 'Ren'; await s.wait(0.5);
   await s.say('Ren', 'You didn\'t even take your hat off.'); await s.say('Kage', 'It wasn\'t a long fight.'); await s.say('Ren', 'I\'m Ren. What\'s your name?'); await s.wait(1.2);
@@ -109,7 +109,7 @@ async function ladderScene(s) {
 async function supper(s) {
   if (!s.folk.has('Genzo')) street(s); if (!s.folk.has('Ren')) { s.person('Ren', 3, 40.4, PI / 2); s.hero(1, 41, PI / 2); } await s.talk.clear(0.5); s.music('street'); s.zones = VILLAGE.slice(0, 3); s.edges = HOME; s.go('Follow Ren home');
   const way = s.lead('Ren', [[6.2, 40.2], [9, 40], [12, 40.6]]); await s.until(() => s.samurai.position.x > 8.6); await way; s.hold(); await s.talk.fade('#000', 0.7);
-  const floor = (x, z) => s.solid.floor(x, z, 3.4); s.person('Genzo', 19.75, 40, -PI / 2, 'sit'); s.person('Ren', 18, 41.75, PI, 'sit'); s.hero(16.15, 40, PI / 2); s.samurai.resting = true; s.partner = 'Genzo'; s.music('supper'); s.ink(0.25);
+  const floor = (x, z) => s.solid.floor(x, z, 3.4, true); s.person('Genzo', 19.75, 40, -PI / 2, 'sit'); s.person('Ren', 18, 41.75, PI, 'sit'); s.hero(16.15, 40, PI / 2); s.samurai.resting = true; s.partner = 'Genzo'; s.music('supper'); s.ink(0.25);
   const y = floor(18, 41.75); s.cut({ eye: [14.4, y + 1.9, 41.6], look: [18.4, y + 0.85, 40], fov: 44, drift: [0.1, -0.02, -0.02] }); await s.talk.clear(1.2); await s.wait(2.2);
   await s.say('Genzo', 'You gave my son back to me. Ask for something.'); await s.say('Kage', 'Supper was enough.'); await s.say('Genzo', 'Then I\'ll choose. (He puts a purse on the table. It is heavy.) The road over the pass is dry tonight.'); await s.say('Genzo', 'Be on it before the tea is cold.');
   await s.say('Ren', 'Father! It\'s Lantern Night!'); await s.say('Genzo', 'He is a busy man, Ren. Look at him. He carries his own firewood.', { close: 0.85 }); await s.note('He smiles. He is looking at the bundle, not at Kage.');
@@ -120,7 +120,7 @@ async function bell(s) {
   s.dropProps(); s.clearPeople(); street(s); s.gone('Setsu'); s.person('Ren', 10.4, 41.2, -PI / 2); s.hero(9.2, 39.8, -PI / 2); s.samurai.resting = false; s.weather(0, 0.18); s.music('street'); s.zones = [...VILLAGE, ...TO_BELL]; s.edges = HOME; await s.talk.clear(0.9);
   await s.reach(0.6, 27, 6, 'Walk through the lanterns to the arena'); s.music(null); s.sound()?.on('quake'); s.rumble = 1; s.talk.murmur('The ground. It hums.'); await s.wait(1.6); s.rumble = 0.25; s.weather(0, 0.35); s.talk.goal('Run to the bell tower'); s.marks = [[-12, 7, -38]];
   await s.until(() => Math.hypot(s.samurai.position.x + 12, s.samurai.position.z + 38) < 6.5); s.hold(); s.marks = []; s.rumble = 0; s.music('frost');
-  const y = s.solid.floor(-18.5, -41.5, 7), foe = s.frost = s.brawl.add({ body: s.rival, x: -18.5, z: -41.5, yaw: Math.atan2(6.5, 3.5), health: 900, skill: 1, power: 0.75, wall: 0.7, iron: 7, name: '?' }); foe.aura = 0.9; const h = s.samurai.position; s.samurai.yaw = Math.atan2(-18.5 - h.x, -41.5 - h.z);
+  const y = s.solid.floor(-18.5, -41.5, 7, true), foe = s.frost = s.brawl.add({ body: s.rival, x: -18.5, z: -41.5, yaw: Math.atan2(6.5, 3.5), health: 900, skill: 1, power: 0.75, wall: 0.7, iron: 7, name: '?' }); foe.aura = 0.9; const h = s.samurai.position; s.samurai.yaw = Math.atan2(-18.5 - h.x, -41.5 - h.z);
   s.cut({ eye: [-15.6, y + 0.5, -38.9], look: [-18.5, y + 1.35, -41.5], fov: 36, drift: [-0.08, 0.05, -0.05] }); for (let i = 1; i <= 10; i++) { s.weather(0, 0.35 + i * 0.05); await s.wait(0.12); }
   await s.say('Frost', 'Not the bell.', { still: true, as: 'The Frost' }); s.cut({ eye: [h.x - 1.6, h.y + 1.4, h.z - 1.2], look: [h.x, h.y + 1.5, h.z], fov: 28 }); await s.wait(1); await s.say('Kage', '(very quietly) ...Yuki.', { still: true });
   s.cut({ eye: [-15.6, y + 1.2, -39.4], look: [-18.5, y + 1.5, -41.5], fov: 34, drift: [-0.05, 0, -0.03] }); await s.say('Frost', 'Everyone who comes to this valley wants to ring it. Not the bell. Not tonight.', { still: true, as: 'The Frost' });
@@ -128,8 +128,8 @@ async function bell(s) {
   const rock = s.prop(mountain(), -44, 190, -150); s.zones = [[-11, -38, -17, -41, 9.5]]; s.brawl.heal(); s.brawl.mercy = true; foe.floor = 300; s.go('Survive'); s.brawl.wake(foe); const began = s.clock;
   let fall = 0; const sink = () => { fall = Math.min(1, (s.clock - began) / 42); rock.position.y = 190 - fall * 100; rock.rotation.y = s.clock * 0.004; s.weather(0, 0.85 + fall * 0.15); s.rumble = fall * 0.5; return s.brawl.health <= 2 || fall >= 1 || foe.health <= 330; }; await s.until(sink);
   s.hold(); s.brawl.awake.forEach((f) => { f.player.frozen = true; f.awake = false; }); s.talk.foes([]); s.talk.life(null); s.talk.goal(''); s.brawl.mercy = false; s.samurai.suffer('fall'); s.music(null); s.sound()?.on('quake');
-  s.hero(-9, -37, PI + 0.35); s.samurai.suffer('defeat'); s.rival.position.set(-10.8, s.solid.floor(-10.8, -41, 7), -41); s.rival.yaw = PI + 0.3; s.rival.settle(); rock.position.set(-52, 86, -168);
-  { const y0 = s.solid.floor(-7.9, -33.9, 7); s.cut({ eye: [-6.3, y0 + 1.5, -29.6], look: [-13.6, y0 + 6.2, -50], fov: 62, drift: [0, 0.06, 0.16] }); } s.rumble = 1.4; s.until(() => { rock.position.y -= 0.13; return rock.position.y < 40; }); await s.wait(3.6); s.sound()?.on('ko'); await s.talk.fade('#fff', 0.9);
+  s.hero(-9, -37, PI + 0.35); s.samurai.suffer('defeat'); s.rival.position.set(-10.8, s.solid.floor(-10.8, -41, 7, true), -41); s.rival.yaw = PI + 0.3; s.rival.settle(); rock.position.set(-52, 86, -168);
+  { const y0 = s.solid.floor(-7.9, -33.9, 7, true); s.cut({ eye: [-6.3, y0 + 1.5, -29.6], look: [-13.6, y0 + 6.2, -50], fov: 62, drift: [0, 0.06, 0.16] }); } s.rumble = 1.4; s.until(() => { rock.position.y -= 0.13; return rock.position.y < 40; }); await s.wait(3.6); s.sound()?.on('ko'); await s.talk.fade('#fff', 0.9);
   s.rumble = 0; s.music('names'); s.brawl.clear(); s.rival.group.visible = false; s.rival.sword.ready = false; s.dropProps(); s.weather(0);
   await s.talk.letters(['Ren. Genzo. O-Kiku.', 'Daigo. Tetsu. Nami.', 'Iwao...', 'Forty-one.', 'Forty-two.', 'Forty-three.', 'Who is missing?', 'Somebody is missing.', 'Then it isn\'t over yet.', 'Again.'], 15); await s.wait(2.6);
 }
