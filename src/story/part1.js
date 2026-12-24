@@ -14,10 +14,9 @@ function lanterns(n) { const k = new Kit(); k.add(new THREE.CylinderGeometry(0.0
 function bundle() { const k = new Kit(); k.add(new THREE.BoxGeometry(0.62, 0.34, 0.36), { color: '#6b5a46', id: ID.WOOD, pos: [0, 0.18, 0] }); for (const x of [-0.18, 0.18]) k.add(new THREE.BoxGeometry(0.04, 0.37, 0.39), { color: '#b8321f', id: ID.WOOD, pos: [x, 0.18, 0] }); k.add(new THREE.SphereGeometry(0.07, 8, 6), { color: '#b8321f', id: ID.WOOD, pos: [0, 0.38, 0] }); return k; }
 // The mountain that has been falling for ten years.
 export function mountain() {
-  const g = new THREE.IcosahedronGeometry(1, 13), p = g.attributes.position, v = new THREE.Vector3(), n = (a, b, c) => Math.sin(a * 3.1 + b * 1.7) * Math.cos(c * 2.9 - a) + 0.5 * Math.sin(b * 7.3 + c * 5.1) + 0.25 * Math.sin(a * 15 + c * 13);
+  const g = new THREE.IcosahedronGeometry(1, 13), p = g.attributes.position, v = new THREE.Vector3(), n = (a, b, c) => Math.sin(a * 3.1 + b * 1.7) * Math.cos(c * 2.9 - a) + 0.5 * Math.sin(b * 7.3 + c * 5.1) + 0.3 * Math.sin(a * 15 + c * 13) * Math.cos(b * 11) + 0.16 * Math.sin(a * 31 + b * 27) + 0.1 * Math.sin(c * 47 - a * 39);
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const r = 1 + 0.16 * n(v.x, v.y, v.z); p.setXYZ(i, v.x * r * 95, v.y * r * 46 * (v.y < 0 ? 0.75 : 1), v.z * r * 62); }
-  g.computeVertexNormals(); return new Kit().add(g, { id: ID.BODY, // drawn like a person: with light, a rim and a contour, untouched by the fog
-    color: (x, y) => new THREE.Color('#4d4a74').lerp(new THREE.Color('#2b2450'), Math.min(1, Math.max(0, 0.5 - y / 60))).multiplyScalar(0.75 + 0.5 * Math.abs(Math.sin(x * 0.21 + y * 0.5))) });
+  g.computeVertexNormals(); return new Kit().add(g, { id: ID.RIDGE, color: (x, y) => new THREE.Color('#7d7690').lerp(new THREE.Color('#4a4460'), Math.min(1, Math.max(0, 0.5 - y / 60))).multiplyScalar(0.75 + 0.5 * Math.abs(Math.sin(x * 0.21 + y * 0.5))) });
 }
 
 async function road(s) {
@@ -35,6 +34,7 @@ async function road(s) {
   let looked = false; const hut = { x: -5.4, z: 107, r: 2.2, label: 'Look around', done: async () => { if (looked) return; looked = true; s.near.splice(s.near.indexOf(hut), 1); await s.note('One bed. A cold stove. Two cups on the table. One of them has never been used.'); await s.note('The wall is covered in small scratches, in groups of five. There are thousands.'); s.go('Walk into the mist'); } }; s.near.push(hut);
   await s.reach(1, 91, 5, 'Walk into the mist'); if (!looked) s.near.splice(s.near.indexOf(hut), 1); s.music('street'); s.talk.goal('');
   await s.until(() => s.samurai.position.z < 86.5); s.hold(); s.melting = false; s.mist = 0; s.weather(0);
+  s.show.petals = 0.35; s.music('street'); await s.fly([[1, 3.2, 90], [1, 9, 82], [3, 19, 70], [6, 23, 52]], [[1, 3.2, 70], [1, 4, 60], [0, 4, 30], [0, 6, -30]], 9.5, { fov: 46, to: 58 }); await s.wait(0.4); s.show.petals = 0.08;
   await s.talk.card('影', 'Kage', 'The first circle: Three crows');
 }
 
@@ -118,8 +118,8 @@ async function supper(s) {
 
 async function bell(s) {
   s.dropProps(); s.clearPeople(); street(s); s.gone('Setsu'); s.person('Ren', 10.4, 41.2, -PI / 2); s.hero(9.2, 39.8, -PI / 2); s.samurai.resting = false; s.weather(0, 0.18); s.music('street'); s.zones = [...VILLAGE, ...TO_BELL]; s.edges = HOME; await s.talk.clear(0.9);
-  await s.reach(0.6, 27, 6, 'Walk through the lanterns to the arena'); s.music(null); s.sound()?.on('quake'); s.rumble = 1; s.talk.murmur('The ground. It hums.'); await s.wait(1.6); s.rumble = 0.25; s.weather(0, 0.35); s.talk.goal('Run to the bell tower');
-  await s.until(() => Math.hypot(s.samurai.position.x + 12, s.samurai.position.z + 38) < 6.5); s.hold(); s.rumble = 0; s.music('frost');
+  await s.reach(0.6, 27, 6, 'Walk through the lanterns to the arena'); s.music(null); s.sound()?.on('quake'); s.rumble = 1; s.talk.murmur('The ground. It hums.'); await s.wait(1.6); s.rumble = 0.25; s.weather(0, 0.35); s.talk.goal('Run to the bell tower'); s.marks = [[-12, 7, -38]];
+  await s.until(() => Math.hypot(s.samurai.position.x + 12, s.samurai.position.z + 38) < 6.5); s.hold(); s.marks = []; s.rumble = 0; s.music('frost');
   const y = s.solid.floor(-18.5, -41.5, 7), foe = s.frost = s.brawl.add({ body: s.rival, x: -18.5, z: -41.5, yaw: Math.atan2(6.5, 3.5), health: 900, skill: 1, power: 0.75, wall: 0.7, iron: 7, name: '?' }); foe.aura = 0.9; const h = s.samurai.position; s.samurai.yaw = Math.atan2(-18.5 - h.x, -41.5 - h.z);
   s.cut({ eye: [-15.6, y + 0.5, -38.9], look: [-18.5, y + 1.35, -41.5], fov: 36, drift: [-0.08, 0.05, -0.05] }); for (let i = 1; i <= 10; i++) { s.weather(0, 0.35 + i * 0.05); await s.wait(0.12); }
   await s.say('Frost', 'Not the bell.', { still: true, as: 'The Frost' }); s.cut({ eye: [h.x - 1.6, h.y + 1.4, h.z - 1.2], look: [h.x, h.y + 1.5, h.z], fov: 28 }); await s.wait(1); await s.say('Kage', '(very quietly) ...Yuki.', { still: true });

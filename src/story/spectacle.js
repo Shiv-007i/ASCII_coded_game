@@ -376,28 +376,30 @@ export class Spectacle {
   }
 
   flames(list) {
-    const n = list.length, geo = makeCards();
+    // Every fire is a handful of tongues that always face the camera, each with a rhythm of its own.
+    const r = rng(4242); list = list.flatMap(([x, y, z, s = 1]) => Array.from({ length: 6 }, (_, i) => { const a = r() * 6.28, d = i ? 0.55 * s : 0; return [x + Math.cos(a) * d, y - 0.05, z + Math.sin(a) * d, s * (i ? 0.45 + r() * 0.55 : 1.05)]; }));
+    const n = list.length, geo = new THREE.PlaneGeometry(1.5, 2.2).translate(0, 1.1, 0);
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...U, uPower: { value: 1 } }, side: THREE.DoubleSide,
       vertexShader: COMMON + /* glsl */ `
         uniform float uPower; varying vec2 vUv; varying float vSeed;
         void main(){
-          vUv = uv;
-          vSeed = hash(instanceMatrix[3].xz) * 19.7;
-          vec3 p = position; p.y *= uPower;
-          p.x += sin(uTime * 5.2 + vSeed + uv.y * 4.) * .08 * uv.y * uPower;
-          gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(p, 1.);
+          vUv = uv; vec3 at = instanceMatrix[3].xyz; vSeed = hash(at.xz) * 19.7; float size = instanceMatrix[0].x;
+          vec3 right = normalize(vec3(viewMatrix[0].x, 0., viewMatrix[2].x));
+          vec3 p = at + right * position.x * size + vec3(0., position.y * size * uPower * (.85 + .15 * sin(uTime * 7. + vSeed * 3.)), 0.);
+          p.xz += vec2(.83, .55) * uv.y * uv.y * .35 * size;
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
         }`,
       fragmentShader: COMMON + /* glsl */ `
         varying vec2 vUv; varying float vSeed;
         void main(){
-          float u = vUv.x * 2. - 1., v = vUv.y, t = uTime;
-          float n1 = vnoise(vec2(u * 2.1 + vSeed, v * 3.1 - t * 5.4));
-          float n2 = vnoise(vec2(u * 4.4 - vSeed * 1.4, v * 5.8 - t * 8.6));
-          float env = pow(max(1. - v, 0.), .72) * smoothstep(0., .13, v);
-          float h = env * 1.38 - abs(u) * (.92 + v * .42) + (n1 * .46 + n2 * .26) * (.32 + v * .88) - .16;
-          if (h < .08) discard;
-          vec3 col = h < .26 ? vec3(.451, .014, .004) : h < .48 ? vec3(1., .144, .01) : h < .72 ? vec3(1., .54, .063) : vec3(1., .896, .552);
+          float u = vUv.x * 2. - 1., v = vUv.y, t = uTime * 1.25;
+          float a = vnoise(vec2(u * 1.6 + vSeed, v * 2.2 - t * 2.6)), b = vnoise(vec2(u * 3.7 - vSeed, v * 4.6 - t * 4.4)), c = vnoise(vec2(u * 8. + vSeed * 2., v * 8. - t * 6.));
+          u += (a - .5) * .9 * v + (b - .5) * .35 * v; // it licks from side to side
+          float body = (1. - v) * .62 * smoothstep(0., .1, v + .04) * (.6 + .8 * a) - abs(u) * .72;
+          float h = body + (b - .42) * .5 * v + (c - .5) * .22 * (.3 + v) - smoothstep(.45, 1., v) * .16;
+          if (h < .03) discard;
+          vec3 col = h < .11 ? vec3(.62, .05, .012) : h < .23 ? vec3(1.15, .22, .02) : h < .37 ? vec3(1.35, .62, .09) : vec3(1.4, 1.12, .62);
           gl_FragColor = vec4(col, 9.);
         }`,
     });
@@ -421,14 +423,16 @@ export class Spectacle {
   }
 
   lanternGlow(list) {
-    const n = Math.min(list.length, 60), geo = new THREE.BoxGeometry(0.36, 0.52, 0.36);
+    const n = Math.min(list.length, 60), geo = new THREE.LatheGeometry([[0.001, -0.27], [0.1, -0.27], [0.105, -0.235], [0.155, -0.2], [0.188, -0.08], [0.192, 0.04], [0.165, 0.18], [0.11, 0.235], [0.1, 0.27], [0.001, 0.27]].map(([a, b]) => new THREE.Vector2(a, b)), 18);
     const r = rng(707), seeds = new Float32Array(Math.max(1, n)), on = new Float32Array(Math.max(1, n));
     for (let i = 0; i < n; i++) { seeds[i] = r(); on[i] = 1; }
     geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
     const onAttr = new THREE.InstancedBufferAttribute(on, 1);
     geo.setAttribute('aOn', onAttr);
+    // A name in black ink on every one of them.
+    if (!this.names) { const c = document.createElement('canvas'); c.width = 1024; c.height = 128; const x = c.getContext('2d'); x.font = '700 58px "M PLUS 1 Code", serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; ['蓮', '玄蔵', '菊', '大悟', '鉄', '波', '八', '巌', '平', '梅', '健', '花', '五郎', '静', '春', '雪'].forEach((n, i) => [...n].forEach((ch, k) => x.fillText(ch, i * 64 + 32, n.length === 1 ? 64 : 34 + k * 60))); this.names = new THREE.CanvasTexture(c); }
     const mat = new THREE.ShaderMaterial({
-      uniforms: U,
+      uniforms: { ...U, tNames: { value: this.names } },
       vertexShader: COMMON + /* glsl */ `
         attribute float aSeed, aOn; varying vec2 vUv; varying vec3 vN; varying float vSeed, vOn;
         void main(){
@@ -439,15 +443,15 @@ export class Spectacle {
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: COMMON + /* glsl */ `
-        varying vec2 vUv; varying vec3 vN; varying float vSeed, vOn;
+        uniform sampler2D tNames; varying vec2 vUv; varying vec3 vN; varying float vSeed, vOn;
         void main(){
           float fl = .86 + .14 * sin(uTime * 6.5 + vSeed * 31.) * sin(uTime * 11. + vSeed * 17.);
-          float cap = abs(vN.y);
-          float frame = max(step(.9, abs(vUv.y - .5) * 2.), step(.9, abs(vUv.x - .5) * 2.)) * (1. - cap);
-          float d = length((vUv - vec2(.5, .38 + (fl - .86) * .25)) * vec2(1.25, 1.));
-          vec3 core = mix(vec3(1., .36, .08), vec3(1., .92, .62), exp(-d * d * 7.5)) * fl * (1. - cap * .55);
-          vec3 paper = mix(vec3(.18, .15, .13), core * 1.15, vOn);
-          vec3 col = mix(paper, vec3(.06, .04, .03), max(frame, cap * .75));
+          float cap = step(.8, abs(vUv.y - .5) * 2.) , frame = 0.;
+          float d = abs(vUv.y - .42 - (fl - .86) * .2) * 1.3, side = fract(vUv.x * 2.), rib = smoothstep(.30, .5, abs(fract(vUv.y * 13.) - .5));
+          float ink = texture2D(tNames, vec2((floor(vSeed * 15.99) + clamp((side - .5) * 2.1 + .5, .02, .98)) / 16., clamp((vUv.y - .5) * 1.75 + .5, 0., 1.))).a * step(abs(side - .5), .235);
+          vec3 core = mix(vec3(1., .36, .08), vec3(1., .92, .62), exp(-d * d * 7.5)) * fl * (1. - rib * .28);
+          vec3 paper = mix(vec3(.18, .15, .13), core * 1.05, vOn) * (1. - ink * .88);
+          vec3 col = mix(paper, vec3(.06, .04, .03), max(frame, cap));
           gl_FragColor = vec4(col, 9.);
         }`,
     });

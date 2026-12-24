@@ -35,11 +35,12 @@ function snowfall() {
 
 const CHAPTERS = [...part1, ...part2, ...part3, ...part4, ...part5];
 const DAWN = { uSun: c('#ffc98a', 2.7), uSky: c('#a9b4dc', 0.62), uBounce: c('#d09a80', 0.4), uFog: c('#f6b48c', 0.72), uZenith: c('#6d8fc9', 0.7), uRim: c('#ffe6c0', 1.5) };
-const DAY = { uSun: c('#fff0d8', 2.9), uSky: c('#b8d0f2', 0.85), uBounce: c('#b8b08a', 0.42), uFog: c('#cfe0ee', 0.8), uZenith: c('#5a92d8', 0.9), uRim: c('#ffffff', 1.1) };
+const DAY = { uSun: c('#fff0d8', 2.1), uSky: c('#b8d0f2', 0.62), uBounce: c('#b8b08a', 0.42), uFog: c('#cfe0ee', 0.8), uZenith: c('#5a92d8', 0.9), uRim: c('#ffffff', 1.1) };
 const RED = { uSun: c('#ff6a3a', 2.4), uSky: c('#6a3f62', 0.42), uBounce: c('#8a2f1e', 0.4), uFog: c('#c2452a', 0.55), uZenith: c('#3a1f4a', 0.5), uRim: c('#ffb27a', 1.6) };
 const MOODS = { winter: WINTER, night: NIGHT, dawn: DAWN, day: DAY, red: RED }, SUNSET = U.uSunDir.value.clone();
 
 export class Story {
+  bright = 0; // 1: broad daylight, the letters no longer have to give light
   data = { done: [], eye: false }; marks = []; truth = 0; #flight = null; #clear = 0;
   folk = new Map(); near = []; zones = []; clock = 0; free = false; winter = 0; night = 0; mist = 0; #timers = []; #held = 0; #shot = null; #last = null; #blend = 0; #said = -9; #watch = []; #act = ''; #lead = null;
 
@@ -66,12 +67,18 @@ export class Story {
 
   keep(id) { try { if (id) localStorage.setItem(SAVE, id); localStorage.setItem(`${SAVE}-data`, JSON.stringify(this.data)); } catch { /* not remembered */ } }
   // Every scene begins on a clean stage.
-  reset() { const s = this.show; for (const k of ['letters', 'stars', 'rain', 'embers', 'fireflies', 'petals', 'rays']) s[k] = 0; this.rumble = 0; this.curtain.mono = 0; this.curtain.shafts = 0.55; this.mood = null; this.sun(0); this.brawl.lights = null; this.marks = []; this.near = []; this.ghost = this.tail = this.standing = null; this.base = 3; this.seeing = false; this.rival.group.visible = false; for (const f of this.fires ?? []) f.remove(); this.fires = []; this.ink(0.62);
+  reset() { const s = this.show; for (const k of ['letters', 'stars', 'rain', 'embers', 'fireflies', 'petals', 'rays']) s[k] = 0; this.rumble = 0; this.curtain.mono = 0; this.curtain.shafts = 0.55; this.mood = null; this.bright = 0; this.sun(0); this.brawl.lights = null; this.marks = []; this.near = []; this.zones = []; this.edges = null; this.ghost = this.tail = this.standing = null; this.base = 3; this.seeing = false; this.rival.group.visible = false; for (const f of this.fires ?? []) f.remove(); this.fires = []; this.ink(0.62);
     const { done } = this.data, b = this.brawl; b.most = done.includes('O-Kiku') ? 210 : 180; b.sharp = done.includes('Tetsu') ? 1.25 : 1; b.patient = done.includes('Iwao') ? 0.36 : 0.26; b.steady = done.includes('Daigo'); this.samurai.group.visible = true; this.#lead = null; }
 
   // ---- what a scene can ask for ----
   wait(seconds) { return new Promise((done) => this.#timers.push({ at: this.clock + seconds, done })); }
   until(test) { return new Promise((done) => this.#watch.push({ test, done })); }
+  // Paper lanterns that really give light. strength: how much each of them warms the people around it.
+  glow(list, strength = 0.5) {
+    const g = this.show.lanternGlow(list), own = list.map(([x, y, z]) => ({ x, y, z, d: 0, strength, story: true })); this.lamps.push(...own); this.fires.push({ remove: () => { g.remove(); for (const l of own) this.lamps.splice(this.lamps.indexOf(l), 1); } });
+    return { mesh: g.mesh, light: (i, on) => { g.light(i, on); own[i].strength = on ? strength : 0; }, move: (i, x, y, z) => { g.move(i, x, y, z); Object.assign(own[i], { x, y, z }); } };
+  }
+  burn(list) { const f = this.show.flames(list), own = list.filter((_, i) => i % 3 === 0).map(([x, y, z, k]) => ({ x, y: y + 1, z, d: 0, strength: 0.32 * k, story: true })); this.lamps.push(...own); this.fires.push({ remove: () => { f.remove(); for (const l of own) this.lamps.splice(this.lamps.indexOf(l), 1); } }); return f; }
   // An enemy from the wardrobe: bodies are kept and dressed again, because sewing new clothes takes a moment.
   enemy(look, opts) {
     const rack = ((this.rack ??= new Map()).get(look.name) ?? this.rack.set(look.name, []).get(look.name)); let body = rack.find((b) => !this.brawl.foes.some((f) => f.body === b));
@@ -101,9 +108,10 @@ export class Story {
   // He may walk again. goal: the quiet line in the corner.
   go(goal = '') { this.talk.goal(goal); this.free = true; this.player.frozen = false; this.cut(null); this.samurai.gaze = null; }
   hold() { this.free = false; if (this.truth && !this.seeing) this.see(false); this.player.frozen = true; this.#prompt(''); this.talk.goal(''); }
-  async reach(x, z, r = 2, goal) { this.go(goal); await this.until(() => Math.hypot(this.samurai.position.x - x, this.samurai.position.z - z) < r); }
+  #mark(x, z) { if (!this.marks.length) this.marks = [[x, this.solid.floor(x, z, this.base + 4) + 2.6, z]]; }
+  async reach(x, z, r = 2, goal) { this.go(goal); this.#mark(x, z); await this.until(() => Math.hypot(this.samurai.position.x - x, this.samurai.position.z - z) < r); this.marks = []; }
   // Something to press at: ends when it was pressed.
-  async use(x, z, label, { r = 2, goal, y = 1 } = {}) { this.go(goal); const spot = { x, z, r, label }; this.near.push(spot); await new Promise((done) => { spot.done = done; }); this.near.splice(this.near.indexOf(spot), 1); this.hold(); }
+  async use(x, z, label, { r = 2, goal, y = 1 } = {}) { this.go(goal); const spot = { x, z, r, label }; this.near.push(spot); if (r < 6) this.#mark(x, z); await new Promise((done) => { spot.done = done; }); this.near.splice(this.near.indexOf(spot), 1); this.marks = []; this.hold(); }
   // Somebody stays close behind him.
   follow(name) { this.tail = name; }
   // Somebody walks ahead and waits when he falls behind.
@@ -140,11 +148,15 @@ export class Story {
     const eye = a.clone().addScaledVector(best, far); eye.y += low - 0.06; const look = a.clone(); look.y -= 0.13; look.addScaledVector(V(best.z, 0, -best.x), -0.16);
     this.cut({ eye: eye.toArray(), look: look.toArray(), fov: 34, drift: best.clone().multiplyScalar(-0.03).toArray() }); this.#shot.key = key;
   }
-  film(real) {
-    const cam = this.camera; U.uStill.value = this.#shot ? 1 : 0; this.snow.visible = this.winter > 0.02 || this.truth > 0;
+  film(real) { // whoever stands right in front of the lens steps out of the picture
+    this.#roll(real); if (this.wasClose) { this.samurai.group.visible = true; this.wasClose = false; } if (!this.#shot || this.ghost) return; const c = this.camera.position, h = this.samurai; const at = this.#shot.look, lx = at.x - c.x, lz = at.z - c.z, far = Math.hypot(lx, lz), close = (p) => { const x = p.x - c.x, z = p.z - c.z, d = Math.hypot(x, z); return Math.abs(p.y + 1.2 - c.y) < 1.7 && (d < 0.95 || (d < 2.4 && d < far - 0.35 && (x * lx + z * lz) / (d * far) > 0.86)); };
+    this.wasClose = close(h.position) && h.group.visible; if (this.wasClose) h.group.visible = false; for (const f of this.folk.values()) if (Math.hypot(f.position.x - c.x, f.position.z - c.z) < 0.95 && Math.abs(f.position.y + 1.2 - c.y) < 1.7) f.group.visible = false;
+  }
+  #roll(real) {
+    const cam = this.camera; this.lens ??= new THREE.Vector3(); this.lens.copy(this.#shot?.path ? this.#shot.path.getPoint(clamp(this.#shot.t / this.#shot.seconds)) : this.#shot?.eye ?? cam.position); U.uStill.value = this.#shot ? 1 : 0; this.snow.visible = this.winter > 0.02 || this.truth > 0;
     if (this.#shot?.path) { const s = this.#shot; s.t += real; const q = clamp(s.t / s.seconds), k = s.ease ? q * q * (3 - 2 * q) : q; cam.position.copy(s.path.getPoint(k)); cam.position.y = Math.max(cam.position.y, this.solid.floor(cam.position.x, cam.position.z, cam.position.y + 1) + 0.25); s.look.copy(s.aim.getPoint(k)); cam.lookAt(s.look); if (this.rumble) cam.position.y += Math.sin(this.clock * 47) * 0.05 * this.rumble; cam.fov = lerp(s.fov, s.to, k); cam.updateProjectionMatrix(); if (q >= 1 && s.done) { s.done(); s.done = null; } return; }
     if (this.#shot) { const s = this.#shot; s.t += real; const eye = s.eye.clone().addScaledVector(V(...s.drift), Math.min(s.t, 12)), n = this.clock; cam.position.copy(eye).add(V(Math.sin(n * 0.7) * 0.006, Math.sin(n * 0.9) * 0.006 + (this.rumble ?? 0) * Math.sin(n * 47) * 0.04, 0)); cam.lookAt(s.look); cam.fov = s.fov; cam.updateProjectionMatrix(); return; }
-    if (this.rumble) { cam.position.y += Math.sin(this.clock * 47) * 0.05 * this.rumble; cam.position.x += Math.sin(this.clock * 39) * 0.04 * this.rumble; }
+    if (!this.#shot && this.rumble) { cam.position.y += Math.sin(this.clock * 47) * 0.05 * this.rumble; cam.position.x += Math.sin(this.clock * 39) * 0.04 * this.rumble; }
     if (this.#blend > 0) { this.#blend = Math.max(0, this.#blend - real / 0.9); const k = smooth(0, 1, this.#blend); cam.position.lerp(this.#last[0], k); cam.quaternion.slerp(this.#last[1], k); cam.fov = lerp(cam.fov, this.#last[2], k); cam.updateProjectionMatrix(); }
   }
 
@@ -154,7 +166,7 @@ export class Story {
   // The colour of the hour: name of a mood and how much of it. Lies over the evening until the scene ends.
   tint(name, share = 1) { this.mood = name && share > 0 ? [MOODS[name], share] : null; this.weather(this.winter, this.night); }
   // 0: where the sun stands in the endless evening. Below 0 it sinks. 'east': it rises there, k from 0 to 1.
-  sun(k, east = false) { const d = U.uSunDir.value; if (east) d.set(1, lerp(-0.12, 0.34, k), lerp(-0.1, 0.12, k)).normalize(); else d.copy(SUNSET).setY(SUNSET.y + k * 0.42).normalize(); }
+  sun(k, east = false) { const d = U.uSunDir.value; if (east) d.set(1, lerp(-0.12, 0.3, k), lerp(-0.36, -0.28, k)).normalize(); else d.copy(SUNSET).setY(SUNSET.y + k * 0.42).normalize(); this.show?.rayFrom.copy(d); }
   // The Clear Eye: the curtain lifts, and one sees what is really there.
   see(on) { if (on === !!this.truth) return; this.truth = on ? 1 : 0; U.uTruth.value = this.truth; U.uLantern.value = on ? 0 : 0.62; this.sound()?.on(on ? 'uncurtain' : 'curtain'); for (const f of this.folk.values()) f.unseen = on; this.kept ??= this.curtain.text; this.curtain.text = on ? 0.02 : this.kept; if (!on) this.kept = undefined; this.weather(this.winter, this.night); this.curtain.pulse(this.samurai.position.x, this.samurai.position.z, 1); }
   // Small signs in the air where something waits: [x, y, z].
@@ -162,8 +174,8 @@ export class Story {
     vertexShader: 'uniform float uTime; varying float vFar; void main(){ vec4 e = viewMatrix * vec4(position + vec3(0., sin(uTime * 1.7 + position.x) * .08, 0.), 1.); vFar = -e.z; gl_Position = projectionMatrix * e; gl_PointSize = clamp(260. / max(vFar, 1.), 13., 34.); }',
     fragmentShader: 'uniform float uTime; varying float vFar; void main(){ vec2 q = abs(gl_PointCoord - .5); float d = q.x + q.y, core = smoothstep(.2, .16, d), ring = smoothstep(.04, .0, abs(d - .3)) * .8, halo = exp(-d * 7.) * .5; gl_FragColor = vec4(vec3(1., .46, .2) * (core * 1.4 + ring + halo) * (.75 + .25 * sin(uTime * 3.)) * smoothstep(2.2, 4.5, vFar), 1.); }' })); this.sign.frustumCulled = false; this.curtain.overlay.add(this.sign); }
   weather(winter, night = 0) {
-    this.winter = winter; this.night = night; this.dusk ??= this.curtain.dusk; this.curtain.dusk = lerp(this.dusk, 0.3, winter); U.uWinter.value = Math.max(winter, this.truth);
-    for (const k of KEYS) { U[k].value.copy(EVENING[k]).lerp(WINTER[k], Math.max(winter, this.truth)).lerp(NIGHT[k], this.truth ? 0.55 : night); if (this.mood && !this.truth) U[k].value.lerp(this.mood[0][k], this.mood[1]); }
+    this.winter = winter; this.night = night; this.dusk ??= this.curtain.dusk; this.curtain.dusk = lerp(lerp(this.dusk, 0.3, winter), 0.06, this.bright); U.uWinter.value = Math.max(winter, this.truth);
+    for (const k of KEYS) { U[k].value.copy(EVENING[k]).lerp(WINTER[k], Math.max(winter, this.truth)).lerp(NIGHT[k], this.truth ? 0.3 : night); if (this.mood && !this.truth) U[k].value.lerp(this.mood[0][k], this.mood[1]); }
     U.uFogDensity.value = lerp(lerp(0.0062, 0.026, winter), 0.007, night) + this.mist * 0.06; this.grass.group.visible = Math.max(winter, this.truth) < 0.6;
   }
 
@@ -194,7 +206,7 @@ export class Story {
     if (l) { const far = l.f.position.distanceTo(hero); if (!l.f.walking) { if (!l.points.length) { this.#lead = null; l.done(); } else if (far < 6.5) l.f.walk([l.points.shift()], l.speed); else l.f.gaze = hero; } }
     if (this.tail) { const f = this.folk.get(this.tail); if (!f) this.tail = null; else if (!f.walking && f.position.distanceTo(hero) > 2.8) f.walk([[hero.x - Math.sin(this.samurai.yaw) * 1.3, hero.z - Math.cos(this.samurai.yaw) * 1.3]], 4.4); }
     if (this.ghost) { const g = this.folk.get(this.ghost), h = this.samurai; h.group.visible = false; g.puppet(h.position, h.yaw, h.speed); } // the player is somebody else for a while
-    const eye = this.camera.position, floor = (x, z, from) => this.solid.floor(x, z, from);
+    const eye = this.#shot ? this.lens ?? this.camera.position : this.camera.position, floor = (x, z, from) => this.solid.floor(x, z, from);
     for (const f of this.folk.values()) { f.update(dt, this.clock, floor, eye); f.block.x = f.position.x; f.block.z = f.position.z; if (f.struck && f.position.distanceTo(hero) < 22) this.sound()?.anvil(f.position.distanceTo(hero)); if (this.free && !f.walking && f !== l?.f && f.position.distanceTo(hero) < 4) f.gaze = hero; }
   }
   // How far he may go: inside any of these capsules. Before he touches the edge he says why himself.

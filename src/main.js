@@ -99,7 +99,7 @@ const PAGE = /^\/(story|multiplayer|demo)$/.exec(location.pathname)?.[1];
 function leave() { location.href = '/'; }
 addEventListener('popstate', () => location.reload()); // the browser's own back button
 async function enter(what) {
-  if (what === 'story') { document.body.classList.add('intro-on'); const { Story } = await import('./story/story.js'); story = new Story({ scene, camera, curtain, fx, input, player, samurai, rival, solid, grass, sound: () => sound, leave }); story.play(); }
+  if (what === 'story') { document.body.classList.add('intro-on'); const { Story } = await import('./story/story.js'); story = new Story({ scene, camera, curtain, fx, input, player, samurai, rival, solid, grass, lamps, sound: () => sound, leave }); story.play(); }
   else if (what === 'multiplayer') { document.body.classList.add('intro-on'); duel.open(await phone); }
   else { player.frozen = false; document.body.classList.remove('intro-on'); ui.hint(true); }
 }

@@ -31,13 +31,16 @@ All numbers are in `src/rules.js`.
 
 ## The story (`/story`)
 
-Kasumi, a village that lives one evening again and again. Part one is playable: the road, three crows, the street, supper, the Frost, and again (10 to 15 minutes). It saves by itself after every scene.
+Kasumi, a village that lives one evening again and again. A complete story from the first snow to the last sunrise, an hour or more long. It saves by itself after every scene.
 
 - Text only. ✕, □, Enter, Space or a click goes on; ▲ and ▼ choose an answer.
+- Five circles: the rescue, five neighbours in an open village, two bosses, the long night, Lantern Night, and an epilogue.
 - The village has natural edges: bamboo, stone and mist. Kage says himself why he will not go further.
+- **The Clear Eye:** hold △ (I) and the curtain lifts. You see what is really there.
+- In a fight, hold ○ to guard, tap it at the last moment to parry, ✕ with a direction rolls. Every defeat makes the next try a little kinder.
 - On the phone the story has its own controller: a camera stick between the four buttons.
-- Nobody draws a sword in the street. In a fight, hold ○ to guard, tap it at the last moment to parry, ✕ with a direction rolls.
-- The scenes are plain async functions in `src/story/part1.js`; `story.js` runs them, `folk.js` builds the villagers, `brawl.js` fights one against several, `themes.js` holds the music as notes. All of the music is original.
+
+How it is built, all in `src/story/`: the scenes are plain async functions (`part1.js` to `part5.js`), `story.js` runs them (camera flights, light, borders, saving), `folk.js` builds the villagers (thirteen bones, painted faces), `brawl.js` fights one against several, `spectacle.js` makes fire, stars, rain and falling letters, `props.js` the small things, `talk.js` the words. `src/themes.js` holds the music as notes. Everything is original and made in code.
 
 ## Your phone as the controller
 

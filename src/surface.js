@@ -201,7 +201,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false) => new THREE.S
         lit += rim * .8 * mix(mix(vec3(.3, .62, 1.2), vec3(1.4, .62, .22), smoothstep(-.4, .4, dot(N, side))), uAura.rgb * 1.5 + .12, min(uAura.w, 1.)) * (id == 11. ? .5 : .95);
         vec3 lamps = vec3(0.); // right beside a lantern a face is warm, not white
         for (int i = 0; i < 8; i++) { vec3 d = uLights[i].xyz - vP; float r2 = dot(d, d); lamps += vec3(1., .55, .2) * uLights[i].w * max(dot(N, d) / sqrt(r2 + .01), 0.) * 5. / (1. + r2 * .4); }
-        lit += dye * lamps / (1. + lamps.r * .75);
+        lit += dye * lamps / (1. + lamps.r * 1.2);
         lit += dye * thread * 1.15; // the gold glows by itself
         c = mix(c, lit * 1.4 + dye * vec3(.03, .035, .06), uSpirit);
       }
@@ -214,7 +214,8 @@ export const makeSurface = (pattern, own = NOBODY, solid = false) => new THREE.S
         c = vCol * (c * .25 + env * 1.1) + uSun * (pow(max(dot(R, uSunDir), 0.), 90.) * 3. + pow(max(dot(R, uSunDir), 0.), 8.) * .25);
       }
       if (uFade > 0.) c += vec3(1.5, 1.05, .55) * smoothstep(.16, 0., gone);
-      if (!hero) c = atmosphere(c, vP);
+      if (id == 15.) c = mix(c * 2.4 + vCol * (.13 + .4 * uTruth), uFog, .2); // the falling mountain: far away and still not hidden by the mist
+      else if (!hero) c = atmosphere(c, vP);
       gl_FragColor = vec4(c, id);
     }`,
 });

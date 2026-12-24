@@ -10,6 +10,8 @@ const { Folk, FOLK } = await import('../src/story/folk.js');
 const { createStreet } = await import('../src/world/street.js');
 const { STREET } = await import('../src/world/terrain.js');
 
+const PARTS = [1, 2, 3, 4, 5], read = (n) => fs.readFileSync(new URL(`../src/story/part${n}.js`, import.meta.url), 'utf8');
+
 test('every villager has a body whose bones stay in one piece, walking, working and kneeling', () => {
   for (const name of Object.keys(FOLK).filter((n) => FOLK[n].kind)) {
     const f = new Folk(name, 0, 60, 0); f.walk([[2, 64], [0, 66]], 2); let steps = 0;
@@ -23,8 +25,15 @@ test('every villager has a body whose bones stay in one piece, walking, working 
   }
 });
 test('everybody who speaks exists', () => {
-  const code = fs.readFileSync(new URL('../src/story/part1.js', import.meta.url), 'utf8'), known = new Set([...Object.keys(FOLK), 'Kage', 'Crow', 'Frost']);
-  const names = [...code.matchAll(/s\.say\('([^']+)'/g)].map((m) => m[1]); assert.ok(names.length > 50); for (const n of names) assert.ok(known.has(n), n);
+  const code = PARTS.map(read).join('\n'), known = new Set([...Object.keys(FOLK), 'Kage', 'Crow', 'Frost']);
+  const names = [...code.matchAll(/s\.say\('([^']+)'/g)].map((m) => m[1]); assert.ok(names.length > 200, `${names.length}`); for (const n of names) assert.ok(known.has(n), n);
+  for (const [, n] of code.matchAll(/s\.person\('([^']+)'/g)) assert.ok(FOLK[n]?.kind, n);
+});
+test('every piece of music and every small thing the scenes ask for exists, and every chapter can be continued', async () => {
+  const code = PARTS.map(read).join('\n'), props = await import('../src/story/props.js');
+  for (const [, n] of code.matchAll(/s\.music\('([^']+)'\)/g)) assert.ok(THEMES[n], n);
+  for (const [, n] of code.matchAll(/(?<!s\.)props\.(\w+)\(/g)) assert.ok(props[n](4, 4).build().attributes.position.count > 0, n);
+  const ids = [...code.matchAll(/export const part\d = (\[.*\]);/g)].flatMap(([, list]) => [...list.matchAll(/\['(\w+)',/g)].map((m) => m[1])); assert.equal(ids.length, 21); assert.equal(new Set(ids).size, ids.length);
 });
 test('nothing solid stands in the middle of the street', () => {
   for (const { solid } of createStreet().blocks) { const p = solid.attributes.position; for (let i = 0; i < p.count; i += 3) { const at = (get) => (p[get](i) + p[get](i + 1) + p[get](i + 2)) / 3, x = at('getX'), y = at('getY'), z = at('getZ'); assert.ok(!(x > -3.1 && x < 5.1 && y < 3.2 && z > STREET.from && z < STREET.to), `${x} ${y} ${z}`); } }
