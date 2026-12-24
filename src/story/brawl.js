@@ -89,6 +89,9 @@ export class Brawl {
     const mine = this.#turn <= 0 || this.turnOf === f, attack = f.wait <= 0 && mine;
     if (h.attacking && far < 2.8 && f.reads !== h.sword.move) { f.reads = h.sword.move; f.blocks = Math.random() < f.wall; if (Math.random() < f.skill * 0.35) { f.plan = [[0.28, B.left | B.cross]]; return; } } else if (!h.attacking) f.reads = null;
     if (f.gentle) { read.bits = B.circle | (far > 2.6 ? B.right : 0); return; }
+    // Something in the way? Whoever gets nowhere goes around it, and tries the other side if that does not help.
+    if (far > 3.6) { f.from ??= p.clone(); f.stuckFor = (f.stuckFor ?? 0) + real; if (f.stuckFor > 0.9) { if (f.from.distanceTo(p) < 0.7) { f.around = 1.5; f.side = f.side === B.up ? B.down : B.up; } f.from.copy(p); f.stuckFor = 0; } } else f.around = 0;
+    if (f.around > 0) { f.around -= real; read.bits = f.side | (f.around < 0.5 ? B.right : 0); return; }
     if (far > (attack ? 2.35 * f.long : 3.6)) read.bits = B.right;
     else if (!attack && far < 2.6) read.bits = B.left;
     else if (!attack) { f.way ??= Math.random() < 0.5 ? B.up : B.down; if (Math.random() < real * 0.5) f.way = f.way === B.up ? B.down : B.up; read.bits = Math.sin(performance.now() * 0.0011 + p.x) > -0.2 ? f.way : 0; }

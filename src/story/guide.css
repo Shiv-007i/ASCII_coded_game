@@ -1,0 +1,307 @@
+.guide-root {
+  --guide-ink: rgba(8, 7, 12, 0.76);
+  --guide-cream: #f3e6cf;
+  --guide-vermilion: #ff4d1f;
+  --guide-gold: #f0b23e;
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  overflow: hidden;
+  color: var(--guide-cream);
+  font-family: 'M PLUS 1 Code', monospace;
+  opacity: 1;
+  transition: opacity 200ms ease;
+}
+
+.guide-root.is-hidden {
+  opacity: 0;
+}
+
+.guide-root *,
+.guide-root *::before,
+.guide-root *::after {
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+/* Top-left round mini map */
+.guide-map {
+  position: fixed;
+  top: 22px;
+  left: 22px;
+  width: 168px;
+  height: 168px;
+  display: block;
+  border-radius: 50%;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.58));
+}
+
+/* Quest panel under the mini map */
+.guide-quest {
+  position: fixed;
+  top: 204px;
+  left: 22px;
+  width: max-content;
+  max-width: 260px;
+  padding: 6px 12px 7px 10px;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+/* Soft ink wash behind text keeps cream legible over bright skies without a heavy box */
+.guide-quest::before {
+  content: '';
+  position: absolute;
+  inset: -4px -18px -6px -10px;
+  z-index: -1;
+  background: linear-gradient(
+    90deg,
+    rgba(8, 7, 12, 0.72) 0%,
+    rgba(8, 7, 12, 0.42) 72%,
+    rgba(8, 7, 12, 0) 100%
+  );
+  border-radius: 2px;
+}
+
+.guide-quest.is-showing {
+  opacity: 1;
+}
+
+.guide-quest-title {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-caps: small-caps;
+  letter-spacing: 0.1em;
+  line-height: 1.25;
+  color: var(--guide-gold);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+}
+
+.guide-quest-line {
+  width: 100%;
+  height: 1px;
+  margin: 4px 0 5px;
+  background: linear-gradient(90deg, var(--guide-gold) 0%, rgba(240, 178, 62, 0.18) 100%);
+  transform-origin: left center;
+  transform: scaleX(1);
+}
+
+.guide-quest-step {
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--guide-cream);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.95);
+}
+
+.guide-quest-hint {
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--guide-cream);
+  opacity: 0.7;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.92);
+}
+
+.guide-quest.is-anim {
+  animation: guide-quest-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.guide-quest.is-anim .guide-quest-line {
+  animation: guide-line-draw 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* World-space markers (moved by transform only) */
+.guide-markers {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.guide-marker {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  will-change: transform, opacity;
+  transition: opacity 220ms ease;
+}
+
+.guide-marker-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+}
+
+/* Inner 13px square rotated 45deg spans ~18px corner to corner */
+.guide-marker-diamond {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 13px;
+  height: 13px;
+  background: var(--guide-vermilion);
+  border: 1px solid rgba(8, 7, 12, 0.75);
+  box-shadow: 0 0 10px rgba(255, 77, 31, 0.55);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.guide-marker-core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  background: var(--guide-cream);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.guide-marker:not(.is-main) .guide-marker-diamond {
+  width: 10px;
+  height: 10px;
+  background: var(--guide-gold);
+  box-shadow: 0 0 8px rgba(240, 178, 62, 0.45);
+}
+
+.guide-marker:not(.is-main) .guide-marker-core {
+  width: 4px;
+  height: 4px;
+}
+
+.guide-marker-flash {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--guide-cream);
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(45deg) scale(1);
+}
+
+.guide-marker.is-pulse .guide-marker-flash {
+  animation: guide-marker-pulse 560ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.guide-marker.is-pulse .guide-marker-diamond {
+  animation: guide-marker-pop 380ms ease-out forwards;
+}
+
+/* Directional arrow shown only when clamped to the screen-edge ellipse */
+.guide-marker-arrow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  opacity: 0;
+  background: var(--guide-vermilion);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  transform-origin: center;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.85));
+}
+
+.guide-marker:not(.is-main) .guide-marker-arrow {
+  background: var(--guide-gold);
+}
+
+.guide-marker.is-clamped .guide-marker-arrow {
+  opacity: 1;
+}
+
+.guide-marker-dist {
+  position: absolute;
+  top: 13px;
+  left: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+  color: var(--guide-cream);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.96), 0 0 10px rgba(0, 0, 0, 0.72);
+}
+
+/* Keep distance clear of the downward edge arrow when clamped at bottom */
+.guide-marker.is-clamped .guide-marker-dist {
+  transform: translate(-50%, 6px);
+}
+
+.guide-marker-label {
+  position: absolute;
+  bottom: 14px;
+  left: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+  color: var(--guide-cream);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.96), 0 0 10px rgba(0, 0, 0, 0.78);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.guide-marker.is-labeled .guide-marker-label {
+  opacity: 1;
+}
+
+@keyframes guide-quest-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes guide-line-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes guide-marker-pulse {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) rotate(45deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(45deg) scale(2.8);
+  }
+}
+
+@keyframes guide-marker-pop {
+  0% {
+    filter: brightness(1.85);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guide-quest.is-anim,
+  .guide-quest.is-anim .guide-quest-line,
+  .guide-marker.is-pulse .guide-marker-flash,
+  .guide-marker.is-pulse .guide-marker-diamond {
+    animation: none;
+  }
+  .guide-marker.is-pulse .guide-marker-diamond {
+    filter: brightness(1.5);
+  }
+}

@@ -326,7 +326,7 @@ export function createPetals(trees) {
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms: U,
     vertexShader: COMMON + /* glsl */ `
-      attribute vec3 aSeed, aDye; uniform sampler2D uMap; varying float vTurn, vTint; varying vec3 vDye;
+      attribute vec3 aSeed, aDye; uniform sampler2D uMap; uniform float uRuin; varying float vTurn, vTint; varying vec3 vDye;
       void main(){
         float life = fract(uTime * (.045 + aSeed.x * .03) + aSeed.y), fall = min(life / .72, 1.), t = fall * (9. + aSeed.z * 5.);
         vec3 p = position; float swing = uTime * (1.1 + aSeed.x) + aSeed.z * 40.;
@@ -334,7 +334,7 @@ export function createPetals(trees) {
         float ground = texture2D(uMap, p.xz / 340. + .5).r + .05;
         p.y = mix(position.y, ground, fall * fall * .35 + fall * .65);
         vec4 e = viewMatrix * vec4(p, 1.); float d = max(-e.z, .1);
-        vTurn = fall < 1. ? swing * 1.6 : aSeed.z * 9.; vTint = aSeed.x; vDye = aDye;
+        vTurn = fall < 1. ? swing * 1.6 : aSeed.z * 9.; vTint = aSeed.x; vDye = aDye; if (uRuin > .5) { gl_Position = vec4(2., 2., 2., 1.); return; }
         gl_Position = projectionMatrix * e;
         gl_PointSize = d > 70. ? 0. : clamp(62. / d, 1.5, 11.) * smoothstep(1., .93, life) * smoothstep(0., .04, life);
       }`,

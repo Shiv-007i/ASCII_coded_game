@@ -52,7 +52,8 @@ export class Sewing {
 }
 
 // How fine everything is: one number for all grids. The eye needs the outline, the shader does the rest.
-const FINE = 0.7, count = (n) => Math.max(2, Math.round(n * FINE));
+let FINE = 0.7; const count = (n) => Math.max(2, Math.round(n * FINE));
+export const fine = (k) => { FINE = k; };
 // A surface over a grid: f(u, v) -> Vector3, both 0 to 1. The normals come from the surface itself.
 export function sheet(nu, nv, f, flip = false) {
   if (nu > 6) nu = count(nu); if (nv > 6) nv = count(nv); const g = new THREE.BufferGeometry(), pos = [], uv = [], index = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const p = f(i / nu, j / nv); pos.push(p.x, p.y, p.z); uv.push(i / nu, j / nv); }
@@ -136,6 +137,7 @@ export function sew(L) {
 // Five fingers that can close: the first finger on its own, the other three together, the thumb across.
 function hand(S, i, s, wrist, y, L, slim) {
   const skin = { color: L.skin, wear: [0, 0, 0, 0] }, glove = { ...skin, color: L.glove ?? L.skin }, k = 0.9 * slim ** 0.5 * 1.04, cap = (r, l, c = 7) => new THREE.CapsuleGeometry(r * k, l * k, 3, c), out = [0, 0, -s * PI / 2], place = (x, dy, z, rot = out, scale = 1) => new THREE.Matrix4().compose(V(s * (wrist + x), y + dy, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), Array.isArray(scale) ? V(...scale) : V(scale, scale, scale));
+  if (FINE < 0.3) { S.add(new THREE.SphereGeometry(0.05, 7, 5), `hand${i}`, { ...glove, at: place(0.07, 0, 0.002, [0, 0, 0], [1.5, 0.42, 0.85]) }); return; } // too far to count fingers
   S.add(new THREE.SphereGeometry(0.045, 18, 12), `hand${i}`, { ...glove, at: place(0.052, 0, 0.004, [0, 0, 0], [1.12, 0.36, 0.9 * k]) }); S.add(new THREE.SphereGeometry(0.02, 12, 8), `hand${i}`, { ...glove, at: place(0.035, -0.008, 0.026, [0, s * 0.4, 0], [1.35, 0.75, 0.9]) }); S.add(new THREE.SphereGeometry(0.021, 12, 8), `hand${i}`, { ...glove, at: place(0.006, 0, 0, [0, 0, 0], [1.1, 0.72, 0.95]) });
   [[0.028, 0.044, 0.035, 'index', 'indexTip'], [0.0095, 0.049, 0.039, 'fingers', 'tips'], [-0.0085, 0.046, 0.037, 'fingers', 'tips'], [-0.0255, 0.036, 0.029, 'fingers', 'tips']].forEach(([z, a, b, first, second], f) => { const r = f === 3 ? 0.0074 : 0.0086, fan = (z - 0.001) * 1.6, x = 0.086 - Math.abs(f - 1.3) * 0.0035; for (const [from, len, n, thin] of [[0, a, first, 1], [a, b, second, 0.9]]) S.add(cap(r * thin, len - r), `${n}${i}`, { ...(n === first ? glove : skin), at: place(x + (from + len / 2) * k, 0.003, z * k + (from + len / 2) * fan * 0.5, [0, 0, -s * PI / 2]) }); S.add(new THREE.SphereGeometry(0.0056, 8, 6), `${second}${i}`, { color: L.nail ?? '#e9b8a4', wear: [0, 0, 0, 0], at: place(x + (a + b * 0.86) * k, 0.009, z * k + (a + b) * fan * 0.5, [0, 0, 0], [1.25, 0.4, 0.95]) }); });
   S.pin(cap(0.0112, 0.034), `thumb${i}`, { ...glove, pos: [0, 0.022, 0] }); S.pin(cap(0.0098, 0.022), `thumb${i}`, { ...skin, pos: [0, 0.055, 0.003], rot: [0.18, 0, 0] });

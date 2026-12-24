@@ -18,12 +18,13 @@ const RIFF = [[0, null, 0, 1, null, 0, 3, null, 0, null, 4, 3, 1, null, 0, null]
 const LEAD = [[[0, 5, 6], [6, 6, 4], [10, 8, 6]], [[0, 7, 12]], [[0, 9, 6], [6, 8, 4], [10, 7, 6]], [[0, 6, 8], [8, 5, 8]]];
 
 import { Ambience } from './ambience.js';
+import { Orchestra } from './orchestra.js';
 import { THEMES } from './themes.js';
-const hz = (n) => 440 * 2 ** ((n - 69) / 12), BEAT = 8; // steps in one beat of the story's music
+const midi = (f) => 69 + 12 * Math.log2(f / 440);
 
 export class Sound {
   theme = null; #playing = null; #since = 0; // theme: a name from themes.js while the story runs
-  battle = 0; #next = 0; #step = 0; #strings = new Map(); #calmNow = true; #levels = { music: 0.6, sounds: 0.8 }; #call = 9; #bell = 16;
+  battle = 0; #next = 0; #step = 0; #calmNow = true; #levels = { music: 0.6, sounds: 0.8 }; #call = 9; #bell = 16;
 
   constructor(ctx = new AudioContext()) {
     this.ctx = ctx;
@@ -34,17 +35,19 @@ export class Sound {
     const glue = ctx.createDynamicsCompressor(); Object.entries({ threshold: -16, ratio: 3.5, attack: 0.006, release: 0.16, knee: 8 }).forEach(([k, v]) => { glue[k].value = v; }); glue.connect(soft);
     this.master = gain(0.95, glue); this.music = gain(0.6, this.master); this.sounds = gain(0.8, this.master);
     // A hall of stone: dark, wide, long.
-    const hall = ctx.createConvolver(); hall.buffer = this.#hall(3.8); const wet = filter('lowpass', 5200, 0.4, this.master); hall.connect(wet);
+    const hall = ctx.createConvolver(); hall.buffer = this.#hall(1.4); const wet = filter('lowpass', 5200, 0.4, this.master); hall.connect(wet);
     this.room = gain(0.5, hall);
     // Echo that jumps from side to side, in time with the music.
     const left = ctx.createDelay(1), right = ctx.createDelay(1), back = gain(0.42), panL = ctx.createStereoPanner(), panR = ctx.createStereoPanner();
     left.delayTime.value = right.delayTime.value = STEP * 3; panL.pan.value = -0.75; panR.pan.value = 0.75;
     this.echo = ctx.createGain(); const thin = filter('highpass', 320, 0.5, left); this.echo.connect(thin); left.connect(panL).connect(this.master); left.connect(right); right.connect(panR).connect(this.master); right.connect(back).connect(left); left.connect(gain(0.25, this.room));
-    this.calm = gain(1, this.music); this.war = gain(0, this.music);
+    this.calm = gain(1, this.music); this.war = gain(0, this.music); this.stage = gain(0.68, this.music); // stage: pieces that play through a fight or a feast
     // Voices and bass step aside for every big drum.
     this.duck = gain(1, this.war); this.calm.connect(gain(0.4, this.room)); this.war.connect(gain(0.1, this.room));
-    const amp = ctx.createWaveShaper(); amp.curve = this.#curve(7); amp.oversample = '2x'; this.amp = gain(1, amp); // the shamisen's amplifier
-    const bite = filter('peaking', 1500, 0.9, gain(0.3, this.war)); bite.gain.value = 7; amp.connect(filter('lowpass', 5200, 0.6, bite)); amp.connect(gain(0.07, this.echo));
+    this.crowd = gain(0, this.sounds); this.crowd.connect(gain(0.5, this.room)); // people talking somewhere, too far to understand
+    // The players sit in the calm part of the music; the fight has its own seats. A better room arrives as soon as it is worked out.
+    this.band = new Orchestra(ctx, this.calm, this.room); this.band.onkeep = (key, b) => { if (key.startsWith('babble')) { const q = ctx.createBufferSource(); q.buffer = b; q.loop = true; q.connect(this.crowd); q.start(); } if (key === 'room') { hall.normalize = true; hall.buffer = b; } }; this.band.ask('room'); this.band.ask('babble', 0);
+    for (let k = 0; k < 4; k++) this.band.ask('drum', k); for (let k = 0; k < 5; k++) { for (const g of ['dirt', 'grass', 'wood', 'stone', 'snow']) this.band.ask('step', k, g); this.band.ask('clash', k); this.band.ask('hit', k); } for (const n of ['koto', 'piano', 'strings', 'shamisen']) for (let k = 42; k <= 82; k += 2) this.band.ask(n, k);
     this.noise = this.#make(2, (t, i, r) => r());
     this.don = this.#drum(1.5, 150, 47, 24, 2.4, 0.55); this.do = this.#drum(0.8, 210, 88, 34, 1.7, 0.45); this.sub = this.#make(1.7, (t) => Math.tanh(Math.sin(2 * Math.PI * (36.7 * t + 1.35 * (1 - Math.exp(-t * 30)))) * 1.9) * Math.exp(-t * 1.7) * Math.min(1, t * 400));
     this.snap = this.#make(0.34, (t, i, r) => (r() * Math.exp(-t * 19) * 0.75 + Math.sin(t * 2 * Math.PI * (185 + 90 * Math.exp(-t * 60))) * Math.exp(-t * 22) * 0.8) * Math.min(1, t * 2500));
@@ -75,20 +78,6 @@ export class Sound {
       return Math.tanh((Math.sin(a) * Math.exp(-t * 3.4) + Math.sin(a * 1.593) * 0.32 * Math.exp(-t * 8) + Math.sin(a * 2.136) * 0.2 * Math.exp(-t * 11) + low * skin * 2.4 * Math.exp(-t * 42) + r() * 0.3 * Math.exp(-t * 260)) * drive) * 0.8;
     });
   }
-  // Plucked string (Karplus-Strong). hard: struck with a plectrum and short, else long and round.
-  #string(freq, hard) {
-    const key = freq.toFixed(1) + hard;
-    if (!this.#strings.has(key)) {
-      const loop = new Float32Array(Math.max(2, Math.round(this.ctx.sampleRate / freq))); let last = 0;
-      this.#strings.set(key, this.#make(hard ? 0.6 : 3.4, (t, i, r) => {
-        const at = i % loop.length; if (i < loop.length) { last = last * (hard ? 0.1 : 0.55) + r() * (hard ? 0.9 : 0.45); loop[at] = last; }
-        const out = loop[at]; loop[at] = (out + loop[(at + 1) % loop.length]) * 0.5 * (hard ? 0.984 : 0.9988);
-        return out * Math.min(1, t * 1500) * Math.exp(-t * (hard ? 5.5 : 0.9)) * 1.3;
-      }));
-    }
-    return this.#strings.get(key);
-  }
-
   // ---- players ----
   #play(buffer, t, volume, to, { rate = 1, pan = 0, send = 0 } = {}) {
     const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = buffer; s.playbackRate.value = rate; g.gain.value = volume; s.connect(g); let out = g;
@@ -115,13 +104,6 @@ export class Sound {
   }
   // A falling low note: weight.
   #drop(t, from, to, seconds, volume) { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + seconds * 0.7); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(volume, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds); o.connect(g).connect(this.sounds); o.start(t); o.stop(t + seconds + 0.02); }
-  #flute(t, freq, seconds, volume, to) {
-    const { ctx } = this, out = ctx.createGain(), tail = ctx.createGain(), sway = ctx.createOscillator(), depth = ctx.createGain(); sway.frequency.value = 4.7; depth.gain.setValueAtTime(0, t + 0.25); depth.gain.linearRampToValueAtTime(freq * 0.016, t + Math.min(1.3, seconds)); sway.connect(depth);
-    for (const [k, v, type] of [[1, 1, 'sine'], [2, 0.16, 'sine'], [3, 0.09, 'triangle']]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; g.gain.value = v; o.frequency.setValueAtTime(freq * k * 0.93, t); o.frequency.exponentialRampToValueAtTime(freq * k, t + 0.16); depth.connect(o.frequency); o.connect(g).connect(out); o.start(t); o.stop(t + seconds + 0.35); }
-    out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(volume, t + 0.13); out.gain.setValueAtTime(volume, t + Math.max(0.14, seconds * 0.55)); out.gain.exponentialRampToValueAtTime(0.0001, t + seconds + 0.3);
-    out.connect(to); tail.gain.value = 0.55; out.connect(tail).connect(this.room); out.connect(this.echo); sway.start(t); sway.stop(t + seconds + 0.35);
-    this.#whoosh(t, 0.24, volume * 1.5, [freq * 3, freq * 2, freq * 1.6], { q: 1.5, to, send: 0.3 }); this.#whoosh(t, seconds, volume * 0.45, [freq * 2, freq * 2.03, freq * 2], { q: 6, to, send: 0.2 });
-  }
   // Voices: many slightly different saws through the shape of an open mouth.
   #voices(t, notes, seconds, volume, to, attack = 0.5) {
     const { ctx } = this, out = ctx.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(volume, t + attack); out.gain.setValueAtTime(volume, t + Math.max(attack, seconds - 0.4)); out.gain.exponentialRampToValueAtTime(0.0001, t + seconds + 0.3);
@@ -130,24 +112,21 @@ export class Sound {
     out.connect(to); const w = ctx.createGain(); w.gain.value = 0.5; out.connect(w).connect(this.room);
   }
 
-  // Strings: slow bows, dark and wide.
-  #pad(t, notes, seconds, volume) {
-    const { ctx } = this, out = ctx.createGain(), soft = ctx.createBiquadFilter(), w = ctx.createGain(); soft.type = 'lowpass'; soft.Q.value = 0.3; soft.frequency.setValueAtTime(420, t); soft.frequency.linearRampToValueAtTime(1500, t + seconds * 0.45); soft.frequency.linearRampToValueAtTime(500, t + seconds + 0.8);
-    out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(volume, t + 0.9); out.gain.setValueAtTime(volume, t + seconds - 0.2); out.gain.linearRampToValueAtTime(0.0001, t + seconds + 1); w.gain.value = 0.55; soft.connect(out).connect(this.calm); out.connect(w).connect(this.room);
-    notes.forEach((n, k) => [-7, 6].forEach((cents, i) => { const o = ctx.createOscillator(), p = ctx.createStereoPanner(); o.type = 'sawtooth'; o.frequency.value = hz(n); o.detune.value = cents + k * 1.5; p.pan.value = (i - 0.5) * 1.1 * (k ? 1 : 0.2); o.connect(p).connect(soft); o.start(t); o.stop(t + seconds + 1.05); }));
-  }
-  // One step of a piece from themes.js.
+  // One step of a piece from themes.js. People play it: nobody is exactly on the beat, phrases breathe, and a tune leans into its top.
   #sing(step, t) {
-    const T = THEMES[this.#playing], bar = Math.floor(step / (BEAT * 4)), at = (step % (BEAT * 4)) / BEAT, n = bar % 8, round = Math.floor(bar / 8), chord = T.chords[n], by = T.by[round % T.by.length], long = STEP * BEAT, to = T.loud ? this.music : this.calm;
-    if (at === 0 && chord) this.#pad(t, chord, long * (T.chords[(n + 1) % 8] ? 4 : 8), T.pad);
-    if (T.drum && (at === 0 || (at === 2.5 && bar % 2))) this.#play(this.don, t, T.drum * (at ? 0.55 : 1), to, { rate: 0.8, send: 0.35 });
-    if (T.pluck && chord && Number.isInteger(at * 2)) { const k = T.pluck[at * 2]; if (k !== null) this.#play(this.#string(hz(chord[k % chord.length] + (k ? 12 : 12)), false), t, 0.085, this.calm, { pan: 0.35 - k * 0.22, send: 0.5 }); }
-    for (const [b, note, beats] of T.tune[n]) if (b === at) {
-      if (by === 'koto' || by === 'both') { this.#play(this.#string(hz(note), false), t, 0.3, to, { pan: -0.12, send: 0.45 }); if (beats >= 1.5) this.#play(this.#string(hz(note), false), t + 0.09, 0.07, this.echo); }
-      if (by === 'flute' || by === 'both') this.#flute(t, hz(note), beats * long * 0.96, by === 'both' ? 0.06 : 0.075, to);
-      if (by === 'voices') { this.#voices(t, [hz(note - 24), hz(note - 12)], beats * long, 0.07, to, 0.18); }
-      if (by === 'bell') this.#steel(t, hz(note), 3.2, 0.035, { send: 0.9, to });
-    }
+    const T = THEMES[this.#playing], B = T.beat, bars = T.sections.map((q) => q.chords.length), whole = bars.reduce((a, b) => a + b), bar = Math.floor(step / (B * 4)); let n = bar % whole, k = 0; while (n >= bars[k]) n -= bars[k++];
+    const P = T.sections[k], at = (step % (B * 4)) / B, long = STEP * B, band = this.band, to = T.loud ? this.stage : this.calm, chord = P.chords[n] ?? P.chords.slice(0, n).findLast((c) => c), late = () => (Math.random() + Math.random() - 1) * 0.014, arc = 0.84 + 0.2 * Math.sin(Math.PI * ((n % 4) + at / 4) / 4), next = P.chords[(n + 1) % P.chords.length];
+    if (at === 0 && P.chords[n]) { const hold = long * (next || n === P.chords.length - 1 ? 4 : 8); if (P.pad) chord.slice(chord.length > 3 ? 1 : 0).forEach((c, i) => band.bow(c, t + i * 0.03, hold, P.pad * arc, { pan: (i - 1) * 0.35, to, open: 1500, attack: Math.min(1.2, hold * 0.3) })); if (P.bass) { band.strike('piano', chord[0] < 40 ? chord[0] + 12 : chord[0], t, P.bass * 1.1 * arc, { to, send: 0.25, dark: 0.7 }); band.bow(chord[0] < 40 ? chord[0] + 12 : chord[0], t, hold * 0.9, P.bass * 0.26, { to, open: 700, attack: 0.35 }); } }
+    if (P.drum) { if (at === 0) band.strike('drum', 0, t + late() * 0.4, P.drum, { to, send: 0.4 }); if (at === 2.5 && n % 2) band.strike('drum', 0, t + late(), P.drum * 0.6, { to, send: 0.4 }); if (P.dance) { if (at === 2 || at === 3.5) band.strike('drum', 1, t + late(), P.drum * 0.62, { to, pan: -0.25 }); if (Number.isInteger(at * 2) && at % 1) band.strike('drum', 2, t + late(), P.drum * (at === 1.5 ? 0.5 : 0.36), { to, pan: 0.35 }); if (n % 4 === 3 && at >= 3 && Number.isInteger(at * 2)) band.strike('drum', 3, t, P.drum * 0.5, { to, pan: 0.2 }); } }
+    if (P.under && Number.isInteger(at * 2)) { const q = P.under[1][at * 2]; if (q !== null) { const c = chord[q % chord.length] + (q ? 12 : chord[0] < 45 ? 24 : 12); band.strike(P.under[0], c, t + late(), (P.under[0] === 'piano' ? 0.25 : 0.38) * arc * (at % 1 ? 0.82 : 1) * (0.9 + Math.random() * 0.2), { pan: 0.42 - q * 0.2, send: 0.42, to }); } }
+    const bar_ = P.tune[n]; bar_.forEach(([b, note, beats], i) => { if (Math.abs(b - at) > 1e-6) return; const from = bar_[i - 1]?.[1] ?? P.tune[n - 1]?.at(-1)?.[1] ?? null, lean = arc * (0.92 + 0.16 * Math.min(1, Math.max(0, (note - 69) / 14))), w = t + late();
+      for (const [who, v] of [[P.lead, 1], [P.second, 0.62]]) {
+        if (who === 'koto' || who === 'shamisen') { band.strike(who, note, w, 0.66 * v * lean, { pan: -0.14, send: 0.42, to, bend: beats >= 1.5 && who === 'koto' ? -0.35 : 0 }); if (beats >= 3) band.strike(who, note - 12, w + 0.05, 0.26 * v, { pan: -0.2, send: 0.5, to }); }
+        if (who === 'piano') { band.strike('piano', note, w, 0.4 * v * lean, { pan: 0.05, send: 0.45, to }); if (beats >= 2) band.strike('piano', note - 12, w, 0.24 * v, { pan: -0.1, send: 0.45, to }); }
+        if (who === 'flute') { if (beats >= 2 && Math.random() < 0.5) band.blow(note + 2, w - 0.02, 0.07, 0.07 * v, { to }); band.blow(note, w, beats * long * 0.95, 0.18 * v * lean, { from, to }); }
+        if (who === 'strings') { band.bow(note, w, beats * long * 0.97, 0.17 * v * lean, { to, attack: Math.min(0.28, beats * long * 0.3), open: 3400, pan: -0.1 }); band.bow(note - 12, w, beats * long * 0.97, 0.11 * v * lean, { to, attack: Math.min(0.3, beats * long * 0.3), open: 2600, pan: 0.2 }); }
+        if (who === 'bell') band.strike('bell', note, w, 0.3 * v, { send: 0.8, to });
+      } });
   }
 
   // ---- the piece ----
@@ -155,24 +134,23 @@ export class Sound {
     const at = step % 16, bar = Math.floor(step / 16), four = bar % 4, eight = bar % 8, war = this.battle, story = this.theme !== undefined && this.story;
     if (story) { if (this.theme !== this.#playing) { this.#playing = this.theme; this.#since = step; } if (this.#playing && (war < 0.5 || THEMES[this.#playing].loud)) this.#sing(step - this.#since, t); if (war < 0.03) return; }
     if (at === 0 && !story) { // the ground everything stands on
-      this.#voices(t, [tone(ROOTS[eight], -2), tone(ROOTS[eight] === 0 ? 3 : ROOTS[eight], -2)], 16 * STEP, 0.05, this.music, 0.7);
-      if (eight === 0 || eight === 4) this.#play(this.sub, t, 0.3, this.calm, { rate: 1 });
+      this.band.bow(midi(tone(ROOTS[eight], -1)), t, 16 * STEP, 0.09, { to: this.music, open: 800 }); this.band.bow(midi(tone(ROOTS[eight] === 0 ? 3 : ROOTS[eight], -1)), t, 16 * STEP, 0.06, { to: this.music, open: 700, pan: 0.3 });
     }
     // Wandering: a slow heart, a few drops of koto, a flute far away.
     if (war < 0.5 && !story) {
-      if (bar % 2 === 0 && (at === 0 || at === 3)) this.#play(this.don, t, at ? 0.12 : 0.2, this.calm, { rate: 0.8, send: 0.3 });
-      for (const [s, d] of KOTO[eight]) if (s === at) for (const p of [-0.3, 0.3]) { this.#play(this.#string(tone(d, 0), false), t + (p + 0.3) * 0.012, 0.3, this.calm, { pan: p, rate: 1 + p * 0.004, send: 0.35 }); this.#play(this.#string(tone(d, 0), false), t, 0.09, this.echo); }
-      for (const [s, d, n] of FLUTE[eight] ?? []) if (s === at) this.#flute(t, tone(d, 0), n * STEP * 1.1, 0.085, this.calm);
+      if (bar % 2 === 0 && (at === 0 || at === 3)) this.band.strike('drum', 0, t, at ? 0.22 : 0.32, { send: 0.4 });
+      for (const [s, d] of KOTO[eight]) if (s === at) this.band.strike('koto', midi(tone(d, 0)), t + Math.random() * 0.02, 0.46 + Math.random() * 0.1, { pan: -0.15, send: 0.45 });
+      for (const [s, d, n] of FLUTE[eight] ?? []) if (s === at) this.band.blow(midi(tone(d, 0)), t, n * STEP * 1.1, 0.14);
     }
     if (war < 0.03) return;
     const hit = (pattern) => pattern[four][at] !== '.';
-    if (hit(DON)) { this.#play(this.don, t, at === 0 ? 0.62 : 0.46, this.war, { send: 0.12 }); this.duck.gain.cancelScheduledValues(t); this.duck.gain.setValueAtTime(0.3, t); this.duck.gain.linearRampToValueAtTime(1, t + 0.2); }
-    if (at === 8) { this.#play(this.snap, t, 0.62, this.war, { send: 0.3 }); this.#play(this.rim, t, 0.35, this.war, { pan: -0.2 }); }
-    if (war > 0.35 && hit(HAT)) this.#play(this.tick, t, 0.2 + 0.1 * (at % 4 === 2), this.war, { pan: at % 8 < 4 ? 0.35 : -0.35, rate: 1.1 });
-    if (hit(SUB)) this.#play(this.sub, t, 0.42, this.duck, { rate: tone(ROOTS[eight], -2) / 36.7 });
-    const note = RIFF[four][at]; if (note !== null) this.#play(this.#string(tone(note, 0), true), t, at % 4 === 0 ? 1 : 0.72, this.amp);
-    if (at === 0 && war > 0.4) this.#voices(t, [tone(ROOTS[eight], 0), tone(ROOTS[eight] + 3, 0), tone(ROOTS[eight] + 5, 0)], 7 * STEP, 0.06, this.duck, 0.05);
-    if (war > 0.65 && bar % 8 >= 4) for (const [s, d, n] of LEAD[four]) if (s === at) this.#flute(t, tone(d, 1), n * STEP, 0.075, this.war);
+    if (hit(DON)) { this.band.strike('drum', 0, t, at === 0 ? 0.95 : 0.78, { to: this.war, send: 0.3 }); this.duck.gain.cancelScheduledValues(t); this.duck.gain.setValueAtTime(0.3, t); this.duck.gain.linearRampToValueAtTime(1, t + 0.2); }
+    if (at === 8) { this.band.strike('drum', 1, t, 0.9, { to: this.war, send: 0.3, pan: -0.2 }); this.band.strike('drum', 3, t, 0.5, { to: this.war, pan: 0.25 }); }
+    if (war > 0.35 && hit(HAT)) this.band.strike('drum', 2, t, 0.36 + 0.14 * (at % 4 === 2) + Math.random() * 0.06, { to: this.war, pan: at % 8 < 4 ? 0.35 : -0.35 });
+    if (hit(SUB)) this.band.bow(midi(tone(ROOTS[eight], -1)), t, 0.26, 0.3, { to: this.duck, attack: 0.02, open: 1100, send: 0.15 });
+    const note = RIFF[four][at]; if (note !== null) this.band.strike('shamisen', midi(tone(note, 0)), t, at % 4 === 0 ? 0.72 : 0.55, { to: this.war, send: 0.18, pan: 0.1 });
+    if (at === 0 && war > 0.4) for (const d of [0, 3, 5]) this.band.bow(midi(tone(ROOTS[eight] + d, 0)), t, 7 * STEP, 0.13, { to: this.duck, attack: 0.04, open: 3200, pan: d * 0.12 - 0.3 });
+    if (war > 0.65 && bar % 8 >= 4) for (const [s, d, n] of LEAD[four]) if (s === at) this.band.blow(midi(tone(d, 1)), t, n * STEP, 0.16, { to: this.war });
     if (four === 3 && at === 8) this.#whoosh(t, 8 * STEP, 0.22, [400, 1800, 9000], { q: 0.8, peak: 0.96, to: this.war });
   }
   schedule(until) { while (this.#next < until) { this.#compose(this.#step++, this.#next); this.#next += STEP; } }
@@ -185,11 +163,11 @@ export class Sound {
     for (const [d, o, v] of [[0, 1, 0.022], [3, 1, 0.017], [6, 1, 0.012], [9, 1, 0.008]]) { const a = ctx.createOscillator(), l = ctx.createOscillator(), g = gain(v, this.spirit), m = gain(v * 0.8, g.gain); a.frequency.value = tone(d, o); l.frequency.value = 0.06 + d * 0.013; l.connect(m); a.connect(g); a.start(); l.start(); }
   }
   // Every frame. wind 0..1, fight: is a blade out, spirit: curtain 0..1, water, bell, fire: metres away.
-  update(dt, { wind, fight, spirit, water, bell, fire, indoor }) {
+  update(dt, { wind, fight, spirit, water, bell, fire, indoor, life = 0 }) {
     const { ctx } = this, now = ctx.currentTime; if (ctx.state !== 'running') return;
     const ease = (p, v, time = 0.25) => p.setTargetAtTime(v, now, time);
     ease(this.wind.g.gain, (0.03 + wind * 0.2) * (1 - indoor * 0.75)); ease(this.wind.f.frequency, 220 + wind * 460); ease(this.leaves.g.gain, wind * wind * 0.05 * (1 - indoor * 0.8));
-    ease(this.water.g.gain, 0.08 * Math.max(0, 1 - water / 22) ** 2); ease(this.fire.g.gain, 0.045 * Math.max(0, 1 - fire / 12) ** 2 * (0.6 + 0.4 * Math.random()), 0.05); ease(this.spirit.gain, this.story ? 0 : spirit * (1 - this.battle * 0.6), 0.8);
+    ease(this.crowd.gain, fight ? 0 : life * 0.34, 0.8); ease(this.water.g.gain, 0.08 * Math.max(0, 1 - water / 22) ** 2); ease(this.fire.g.gain, 0.045 * Math.max(0, 1 - fire / 12) ** 2 * (0.6 + 0.4 * Math.random()), 0.05); ease(this.spirit.gain, this.story ? 0 : spirit * (1 - this.battle * 0.6), 0.8);
     this.battle = Math.max(0, Math.min(1, this.battle + (fight ? dt / 2.5 : -dt / 9)));
     if (fight && this.#calmNow && this.battle > 0) { // one held breath, then everything
       this.#calmNow = false; this.battle = Math.max(this.battle, 0.4);
@@ -209,9 +187,7 @@ export class Sound {
   }
 
   // ---- the story ----
-  // A word appears: a small soft drum, a different one for everybody.
-  word(name) { const t = this.ctx.currentTime + 0.001; let n = 0; for (const ch of name) n = (n * 31 + ch.charCodeAt(0)) % 97; this.#play(this.do, t, 0.075, this.sounds, { rate: 1.5 + n / 60 + Math.random() * 0.12, send: 0.12 }); }
-  anvil(far) { const v = 0.09 * Math.max(0, 1 - far / 22) ** 2, t = this.ctx.currentTime + 0.001; if (v > 0.002) { this.#steel(t, 1320, 1.1, v, { send: 0.5 }); this.#play(this.rim, t, v * 3, this.sounds, { rate: 0.8, send: 0.2 }); } }
+  anvil(far) { const near = Math.max(0, 1 - far / 22) ** 2, v = 0.02 * near, t = this.ctx.currentTime + 0.001; if (v > 0.0005) { this.band.foley('clash', t, 0.3 * near, { rate: 0.8, send: 0.5, to: this.sounds }); this.#steel(t, 1320, 1.1, v, { send: 0.5 }); this.#play(this.rim, t, v * 3, this.sounds, { rate: 0.8, send: 0.2 }); } }
   // A small bell. high: 0 to 1.
   chime(high = 0.7) { const t = this.ctx.currentTime + 0.001; this.#steel(t, 1180 + high * 900, 3.4, 0.07, { send: 0.9 }); this.#steel(t + 0.02, 2360 + high * 1800, 1.8, 0.025, { send: 0.9 }); }
   // The great bell of Kasumi.
@@ -228,17 +204,15 @@ export class Sound {
     const t = this.ctx.currentTime + 0.001, r = 0.94 + Math.random() * 0.12, pan = left ? -0.12 : 0.12;
     // The upper notes are there for small speakers, which cannot play the deep one.
     if (ground === 'drum') { this.#play(this.don, t, 0.62 * force, this.sounds, { rate: left ? 0.92 : 1.12, pan, send: 0.3 }); this.#play(this.do, t, 0.36 * force, this.sounds, { rate: left ? 1 : 1.2, pan }); this.#play(this.snap, t, 0.1 * force, this.sounds, { rate: 0.55, pan }); return; }
-    if (ground === 'wood') { this.#play(this.do, t, 0.34 * force, this.sounds, { rate: 1.9 * r, pan, send: 0.1 }); this.#play(this.rim, t, 0.06 * force, this.sounds, { rate: 0.5 * r, pan }); }
-    else if (ground === 'water') { this.#whoosh(t, 0.3, 0.4 * force, [700, 1900 * r, 380], { q: 0.8, peak: 0.2 }); this.#whoosh(t + 0.06, 0.22, 0.2 * force, [2400, 3600, 1200], { q: 2, peak: 0.2 }); }
-    else if (ground === 'grass') { this.#whoosh(t, 0.15, 0.2 * force, [2600, 4400 * r, 1900], { q: 0.7, peak: 0.25, send: 0 }); this.#play(this.do, t, 0.07 * force, this.sounds, { rate: 1.1 * r }); }
-    else { this.#whoosh(t, 0.1, 0.24 * force, [900, 1500 * r, 420], { q: 0.8, peak: 0.15, send: 0 }); this.#play(this.do, t, 0.13 * force, this.sounds, { rate: 1.35 * r }); }
+    if (ground === 'water') { this.#whoosh(t, 0.3, 0.34 * force, [700, 1900 * r, 380], { q: 0.8, peak: 0.2 }); this.#whoosh(t + 0.06, 0.22, 0.16 * force, [2400, 3600, 1200], { q: 2, peak: 0.2 }); return; }
+    this.band.foley('step', t, 0.62 * force, { kind: this.winter && ground !== 'wood' ? 'snow' : ground, pan, send: 0.06, to: this.sounds, rate: left ? 0.96 : 1.03 });
   }
 
   // ---- things that happen ----
   on(event, move) {
     const t = this.ctx.currentTime + 0.001, r = 0.93 + Math.random() * 0.15, side = Math.random() < 0.5 ? -1 : 1;
-    const swing = (v, s = 0.2, hi = 3400) => { this.#whoosh(t, s, v, [260, hi * r, 520], { pan: [-0.6 * side, 0.6 * side], q: 0.9, peak: 0.42 }); this.#whoosh(t + s * 0.18, s * 0.6, v * 0.55, [3200, 9000, 4200], { pan: [-0.4 * side, 0.5 * side], q: 1.4 }); this.#drop(t, 130, 58, s * 1.2, v * 0.3); };
-    const blow = (v, rate = 0.62) => { this.#drop(t, 95, 27, 1.1, v * 0.75); this.#play(this.don, t, v * 0.8, this.sounds, { rate, send: 0.5 }); this.#play(this.snap, t, v * 0.55, this.sounds, { rate: 0.6, send: 0.4 }); this.#whoosh(t, 0.9, v * 0.5, [2600, 700, 90], { type: 'lowpass', q: 0.5, peak: 0.03, send: 0.4 }); };
+    const swing = (v, s = 0.2, hi = 3400) => { this.#whoosh(t, s, v, [260, hi * r, 520], { pan: [-0.6 * side, 0.6 * side], q: 0.9, peak: 0.42 }); this.#whoosh(t + s * 0.18, s * 0.6, v * 0.55, [3200, 9000, 4200], { pan: [-0.4 * side, 0.5 * side], q: 1.4 }); };
+    const blow = (v, rate = 0.62) => { this.#drop(t, 95, 30, 0.8, v * 0.4); this.band.strike('drum', 0, t, Math.min(1.1, v), { to: this.sounds, send: 0.5 }); this.band.foley('hit', t, v * 0.6, { rate: 0.7 * rate / 0.62, send: 0.4, to: this.sounds }); this.#whoosh(t, 0.9, v * 0.5, [2600, 700, 90], { type: 'lowpass', q: 0.5, peak: 0.03, send: 0.4 }); };
     if (event === 'start') {
       if (move === 'draw' || move === 'flash') { this.#whoosh(t, 0.26, 0.6, [1800, 5200, 9500], { q: 2.4, peak: 0.8, pan: [-0.5, 0.4] }); this.#steel(t + 0.1, 1720 * r, 1.5, 0.1, { bend: 1.02 }); }
       if (move === 'sheathe') this.#whoosh(t + 0.7, 0.72, 0.18, [6200, 4200, 2200], { q: 3.5, peak: 0.6 });
@@ -258,16 +232,16 @@ export class Sound {
     if (event === 'dash') { swing(1.3, 0.3, 6800); this.#drop(t, 170, 40, 0.5, 0.5); this.#play(this.snap, t, 0.6, this.sounds, { rate: 0.8, send: 0.4 }); }
     if (event === 'click') { this.#play(this.rim, t, 0.9, this.sounds, { rate: 0.75, send: 0.4 }); this.#steel(t, 2600, 0.7, 0.09); }
     if (event === 'bloom') { blow(0.7, 0.7); for (let i = 0; i < 9; i++) { this.#whoosh(t + i * 0.034, 0.11, 0.55, [5000, 9500, 3600], { q: 1.3, pan: [i % 2 ? 0.8 : -0.8, i % 2 ? -0.4 : 0.4], peak: 0.2 }); this.#steel(t + i * 0.034, 1300 + i * 170, 0.9, 0.035); } }
-    if (event === 'guard') { this.#steel(t, 2050 * r, 0.6, 0.07); this.#whoosh(t, 0.12, 0.4, [900, 3200, 1500], { peak: 0.3 }); }
-    if (event === 'parry') { this.#steel(t, 1880 * r, 1.9, 0.24, { send: 0.6 }); this.#steel(t, 2690 * r, 0.9, 0.12); this.#play(this.rim, t, 1.3, this.sounds, { send: 0.4 }); this.#play(this.snap, t, 0.7, this.sounds, { rate: 1.2, send: 0.3 }); this.#drop(t, 120, 45, 0.5, 0.5); }
+    if (event === 'guard') { this.band.foley('clash', t, 0.16, { rate: 1.25, to: this.sounds }); this.#whoosh(t, 0.12, 0.4, [900, 3200, 1500], { peak: 0.3 }); }
+    if (event === 'parry') { this.band.foley('clash', t, 0.85, { rate: 1.12, send: 0.6, to: this.sounds }); this.band.foley('clash', t + 0.012, 0.4, { rate: 0.7, send: 0.6, to: this.sounds }); this.#drop(t, 120, 45, 0.5, 0.5); }
     if (event === 'roll') { this.#whoosh(t, 0.45, 0.6, [260, 1050, 300], { q: 0.8, pan: [-0.4 * side, 0.4 * side] }); this.#play(this.do, t + 0.15, 0.5, this.sounds, { rate: 0.8, send: 0.15 }); this.#play(this.do, t + 0.31, 0.3, this.sounds, { rate: 0.95 }); }
     if (event === 'jump') this.#whoosh(t, 0.2, 0.3, [320, 1100, 500], { q: 0.8 });
     if (event === 'curtain') { [0, 3, 5, 8, 10].forEach((d, i) => this.#steel(t + i * 0.08, tone(d, 1), 2.2, 0.05, { send: 0.9 })); this.#whoosh(t, 1, 0.3, [200, 1400, 6500], { peak: 0.7 }); this.#drop(t, 60, 40, 1.2, 0.3); }
     if (event === 'uncurtain') { [10, 8, 5, 3, 0].forEach((d, i) => this.#steel(t + i * 0.07, tone(d, 1), 1.2, 0.035, { send: 0.7 })); this.#whoosh(t, 0.8, 0.25, [5200, 1200, 220], { peak: 0.2 }); }
     // The duel.
-    if (event === 'wound') { this.#play(this.snap, t, 0.8, this.sounds, { rate: 0.85 * r, send: 0.2 }); this.#drop(t, 150, 48, 0.3, 0.6); this.#whoosh(t, 0.16, 0.5, [5200, 2400, 700], { q: 0.9, peak: 0.08 }); }
-    if (event === 'crush') { blow(0.9, 0.7); this.#whoosh(t, 0.2, 0.6, [6200, 2600, 500], { q: 0.9, peak: 0.08 }); }
-    if (event === 'clash') { this.#steel(t, 2150 * r, 0.8, 0.13, { send: 0.4 }); this.#play(this.rim, t, 1, this.sounds, { rate: 0.9 * r, send: 0.2 }); }
+    if (event === 'wound') { this.band.foley('hit', t, 0.85, { send: 0.22, to: this.sounds }); this.#whoosh(t, 0.16, 0.5, [5200, 2400, 700], { q: 0.9, peak: 0.08 }); }
+    if (event === 'crush') { this.band.foley('hit', t, 1.1, { rate: 0.8, send: 0.35, to: this.sounds }); this.band.strike('drum', 0, t, 0.8, { to: this.sounds, send: 0.5 }); this.#whoosh(t, 0.2, 0.6, [6200, 2600, 500], { q: 0.9, peak: 0.08 }); }
+    if (event === 'clash') this.band.foley('clash', t, 0.6, { send: 0.35, to: this.sounds });
     if (event === 'round') { this.#play(this.don, t, 1, this.sounds, { rate: 0.7, send: 0.6 }); this.#play(this.don, t + 0.16, 0.7, this.sounds, { rate: 0.85, send: 0.5 }); }
     if (event === 'draw') { this.#whoosh(t, 0.24, 0.7, [1800, 5200, 9500], { q: 2.6, peak: 0.85, pan: [-0.4, 0.3] }); this.#steel(t + 0.12, 1760 * r, 2.4, 0.13, { send: 0.7, bend: 1.02 }); }
     if (event === 'fight') { blow(0.8, 0.8); this.#steel(t, 1480, 2.2, 0.14, { send: 0.8 }); }

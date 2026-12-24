@@ -580,3 +580,9 @@
 .talk-credits-end p { margin: 0; font-size: clamp(16px, 1.5vw, 21px); line-height: 1.7; }
 @keyframes talk-rise { to { transform: translateY(calc(-100% - 100vh)); } }
 @keyframes talk-appear { to { opacity: 1; } }
+
+/* People calling as he passes: life.js. The goal stands under the map: guide.js. */
+#guide { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
+.life-line { position: absolute; left: 0; top: 0; max-width: 240px; padding: 5px 11px 6px; font: 13.5px/1.4 'M PLUS 1 Code', monospace; color: #f7ecd8; text-align: center; background: rgba(8, 7, 12, 0.66); border-radius: 12px; opacity: 0; transition: opacity 220ms ease; will-change: transform; }
+.life-line.is-on { opacity: 1; }
+.talk-goal { display: none !important; }

@@ -23,6 +23,10 @@ export const PLACES = {
   terrace:{ x: 57,  z: 21,  y: 1.6, flat: 16, rot: -Math.PI / 2 },
   mill:   { x: -24, z: 28,  y: 1.0, flat: 5,  rot: Math.PI, blend: 9 },
   hut:    { x: -6,  z: 107, y: 1.0, flat: 6,  rot: Math.PI / 2 },
+  camp:   { x: -13, z: 90,  y: 1.0, flat: 7,  rot: 0, blend: 5 },
+  yard:   { x: 15.5, z: 92, y: 1.0, flat: 6,  rot: -Math.PI / 2, blend: 5 },
+  bath:   { x: -10, z: 28,  y: 1.0, flat: 8,  rot: Math.PI / 2, blend: 4 },
+  inn:    { x: 11.5, z: 27.5, y: 1.0, flat: 8, rot: -Math.PI / 2, blend: 4 },
   arena:  { x: 0,   z: -9,  y: 0.1, flat: 19, rot: 0, blend: 4 }, // last, so no neighbouring hill reaches into it
 };
 
@@ -32,7 +36,7 @@ export const POND = { x: -24, z: 10, rx: 8.5, rz: 13, level: 0.55, depth: 0.95, 
 export const pondDistance = (x, z) => Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz) + n2(x / 5, z / 5, 5) * 0.09;
 
 const ROADS = [
-  [[3, 122], [-1, 100], [1, 80], [1, 62], [1, 44], [0, 26], [1, 6], [-3, -12], [1, -30], [0, -46]],
+  [[6, 142], [3, 122], [-1, 100], [1, 80], [1, 62], [1, 44], [0, 26], [1, 6], [-3, -12], [1, -30], [0, -46]],
   [[-3, -11], [14, -15], [32, -13], [47, -21]],
   [[-2, -9], [-16, -7], [-29, -15], [-40, -16]],
   [[0, 12], [-7, 9.5], [-14.5, 9], [-33.5, 9], [-39, 10.5]],

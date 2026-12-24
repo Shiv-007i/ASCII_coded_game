@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { aim, clamp, ID, Kit, lerp, smooth } from '../kit.js';
 import { arm, joint } from '../samurai.js';
 import { makeSurface } from '../surface.js';
-import { ARM, band, bones, closeHand, FORE, GESTURES, HIP, LEG, LIVELY, PALM, QUIET, sew, Sewing, sheet, UPPER, V } from './body.js';
+import { ARM, band, bones, closeHand, fine, FORE, GESTURES, HIP, LEG, LIVELY, PALM, QUIET, sew, Sewing, sheet, UPPER, V } from './body.js';
 
 // The people of Kasumi. One body (body.js), one shader (people.js); here is only what makes each of them somebody.
 const B = ID.BODY, PI = Math.PI, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), hex = (c, k = 1) => { const q = new THREE.Color(c); return V(q.r * k, q.g * k, q.b * k); };
@@ -106,6 +106,7 @@ class Face {
 const HOLD = {
   brush(k) { k.add(cyl(0.008, 0.008, 0.22, 6), { color: '#5a3a24', id: B, pos: [0, 0.33, 0.05], rot: [1.1, 0, 0] }); k.add(new THREE.ConeGeometry(0.014, 0.06, 7), { color: '#0d0b10', id: B, pos: [0, 0.39, 0.165], rot: [1.1, 0, 0] }); },
   hammer(k) { k.add(cyl(0.013, 0.013, 0.36, 6), { color: '#6b4a2c', id: B, pos: [0, 0.31, 0.1], rot: [PI / 2, 0, 0] }); k.add(box(0.07, 0.13, 0.07), { color: '#4d525c', id: B, pos: [0, 0.31, 0.28] }); },
+  rod(k) { k.add(cyl(0.004, 0.013, 2.7, 6), { color: '#a98a4c', id: B, pos: [0, 0.62, 1.2], rot: [1.3, 0, 0] }); k.add(cyl(0.0022, 0.0022, 1.5, 4), { color: '#d8d2c2', id: B, pos: [0, 0.72, 2.5] }); },
   spear(k) { k.add(cyl(0.014, 0.014, 2.2, 7), { color: '#3a2018', id: B, pos: [0, 0.3, 0.35], rot: [PI / 2, 0, 0] }); k.add(new THREE.ConeGeometry(0.03, 0.26, 5), { color: '#c9ced8', id: B, pos: [0, 0.3, -0.86], rot: [-PI / 2, 0, 0] }); },
   kettle(k) { k.add(sph(0.085), { color: '#2a2b33', id: B, pos: [0, 0.34, 0.16], scale: [1, 0.85, 1] }); k.add(new THREE.TorusGeometry(0.07, 0.008, 6, 14, PI), { color: '#b07a3a', id: B, pos: [0, 0.34, 0.09], rot: [-PI / 2, 0, 0] }); k.add(cyl(0.01, 0.02, 0.1, 6), { color: '#2a2b33', id: B, pos: [0, 0.42, 0.16], rot: [-0.5, 0, 0] }); },
   broom(k) { k.add(cyl(0.012, 0.012, 1.3, 6), { color: '#8a6a3e', id: B, pos: [0, 0.31, 0.28], rot: [PI / 2, 0, 0] }); k.add(new THREE.ConeGeometry(0.11, 0.36, 8), { color: '#a98a4c', id: B, pos: [0, 0.31, 1.02], rot: [-PI / 2, 0, 0], scale: [1, 1, 0.5] }); },
@@ -162,9 +163,12 @@ function dress(S, L, { at, outward, waist, wrap: legs }) {
   if (L.bucket) S.kit(new Kit().add(cyl(0.12, 0.1, 0.17, 18), { color: '#7a5a34', id: B, pos: [0, 0.31, 0.3], rot: [-PI / 2, 0, 0] }).add(new THREE.TorusGeometry(0.115, 0.006, 6, 22, PI), { color: '#c4ab72', id: B, pos: [0, 0.31, 0.2], rot: [-PI / 2, 0, 0] }), 'hand1', FIST);
 }
 const patterns = new Map(); // the same person is sewn only once
-function tailor(name) {
-  if (!patterns.has(name)) { const L = { ...FOLK[name] }; L.hem ??= HEM[L.kind]; L.sleeveColor ??= L.robe; L.collar = `#${new THREE.Color(L.robe).multiplyScalar(0.62).getHexString()}`; if (L.coat) { L.sleeveColor = L.coat; L.sleevePattern = [PLAIN, 0]; L.lining = L.coatLining; } const { S, ...rest } = sew(L.plainKnot ? { ...L, kind: 'woman', plain: true } : L); dress(S, L, rest); crown(S, L); patterns.set(name, [L, S.geometry()]); }
-  return patterns.get(name);
+// far: the same person seen from a distance, without fingers and with a third of the stitches.
+function tailor(name, far = false) {
+  const id = name + (far ? '~' : '');
+  if (!patterns.has(id)) { const L = { ...FOLK[name] }; fine(far ? 0.24 : L.extra ? 0.46 : 0.7); // whoever only walks by is sewn with a wider needle
+    L.hem ??= HEM[L.kind]; L.sleeveColor ??= L.robe; L.collar = `#${new THREE.Color(L.robe).multiplyScalar(0.62).getHexString()}`; if (L.coat) { L.sleeveColor = L.coat; L.sleevePattern = [PLAIN, 0]; L.lining = L.coatLining; } const { S, ...rest } = sew(L.plainKnot ? { ...L, kind: 'woman', plain: true } : L); dress(S, L, rest); crown(S, L); patterns.set(id, [L, S.geometry()]); }
+  return patterns.get(id);
 }
 // Only the head: face and hair as one group, for a fighter who takes his mask off.
 export function head(name, own) {
@@ -182,6 +186,8 @@ export class Folk {
     this.root.add(this.mesh); this.group.add(this.root); this.root.scale.setScalar(L.size); this.off = (name.length * 1.7 + name.charCodeAt(0) * 0.31) % 5; this.lively = ['Daigo', 'Hachi', 'Ren', 'Tetsu', 'O-Kiku', 'Girl'].includes(name) ? 1 : 0;
     this.update(0.016, 0, () => 1, null);
   }
+  // Near: every stitch, and drawn a second time in full sharpness. Far: the simple body behind the letters.
+  #dress(far) { const simple = far > (this.simple ? 13 : 15); if (simple === this.simple) return; this.simple = simple; this.mesh.geometry = tailor(this.name, simple)[1]; if (simple) this.mesh.layers.disable(2); else this.mesh.layers.enable(2); }
   // Walks there by himself. Returns a promise that ends when he has arrived.
   walk(points, speed = 1.35) { return new Promise((done) => { this.#goal = { points: points.map((p) => [...p]), speed, done }; }); }
   // Comes apart into light, or comes back. seconds: how long it takes.
@@ -205,7 +211,7 @@ export class Folk {
     if (!this.led) { this.position.x += Math.sin(this.yaw) * this.speed * dt; this.position.z += Math.cos(this.yaw) * this.speed * dt; }
     if (this.free !== true && !this.led) this.position.y = lerp(this.position.y || 1, floorAt(this.position.x, this.position.z, (this.position.y || 1) + 1.2), this.position.y ? 1 - Math.exp(-dt * 14) : 1);
     this.root.rotation.y = this.yaw; this.talking = Math.max(0, this.talking - dt);
-    if (eye) { const far = Math.hypot(eye.x - this.position.x, eye.z - this.position.z); this.group.visible = far < 75 && this.own.uFade.value < 0.995 && !this.unseen; if (far > 45 || !this.group.visible) return; this.#late += dt; if (far > 14 && ++this.#skip % (far > 26 ? 4 : 2)) return; dt = this.#late; this.#late = 0; }
+    if (eye) { const far = Math.hypot(eye.x - this.position.x, eye.z - this.position.z); this.group.visible = far < (this.look.extra ? 55 : 75) && this.own.uFade.value < 0.995 && !this.unseen; this.#dress(far); if (far > 45 || !this.group.visible) return; this.#late += dt; if (far > 14 && ++this.#skip % (far > 26 ? 4 : 2)) return; dt = this.#late; this.#late = 0; }
     this.#move(dt, time);
   }
 
@@ -249,7 +255,7 @@ export class Folk {
       if (woman && !L.hold) { const k = stand * (1 - move); to(s * 0.028, 1.01, 0.21, k); palmTo(V(0, -0.25, -1), k); curl = lerp(curl, 0.3, k); } // hands laid over each other
       else if (!L.hold && !L.bucket) { const k = stand * (1 - move) * (L.kind === 'man' ? 0.55 : 0.25); to(s * 0.24, 0.95, 0.09, k); }
       if (L.hold === 'kettle') { to(s > 0 ? 0.09 : -0.17, s > 0 ? 1.0 : 1.09, 0.27, 1 - move * 0.5); if (!right) { palmTo(V(0, 1, -0.2), 0.8); curl = 0.35; } }
-      if (L.hold === 'spear') to(-0.31, 1.13, 0.15, i); if (L.hold === 'broom') { to(s * 0.05 - 0.05, right ? 1.16 : 0.97, 0.27, 1 - move * 0.35); grip = 1; } if (L.hold === 'hammer' && right) to(-0.27, 0.92, 0.12, 1 - hammer); if (L.hold === 'brush' && right) to(-0.2, 1.08, 0.25, 1 - write);
+      if (L.hold === 'rod') to(right ? -0.16 : 0.02, right ? 1.02 : 0.98, right ? 0.3 : 0.36, 1 - move); if (L.hold === 'spear') to(-0.31, 1.13, 0.15, i); if (L.hold === 'broom') { to(s * 0.05 - 0.05, right ? 1.16 : 0.97, 0.27, 1 - move * 0.35); grip = 1; } if (L.hold === 'hammer' && right) to(-0.27, 0.92, 0.12, 1 - hammer); if (L.hold === 'brush' && right) to(-0.2, 1.08, 0.25, 1 - write);
       to(s * 0.1, 0.8, 0.22, sit); if (sit > 0.3) { palmTo(V(0, -1, -0.1), sit); curl = lerp(curl, 0.25, sit); } to(s * 0.03, 1.02, 0.19, sad); if (sad > 0.3) palmTo(V(-s * 0.4, -0.2, -1), sad);
       if (right) { to(-0.1 + Math.sin(t * 2.2) * 0.05, 1.42 + Math.sin(t * 3.1) * 0.045, 0.36, write); to(-0.2 + blow * -0.05, lerp(1.0, 1.66, blow), lerp(0.4, 0.08, blow), hammer); to(-0.17, 1.27, 0.38, point); if (point > 0.3) { first = 0; curl = lerp(curl, 1.45, point); } } else { to(0.16, 1.18, 0.3, write); to(0.12, 0.98, 0.36, hammer); if (write > 0.3) palmTo(V(0, 1, -0.3), write); }
       to(s * 0.06 + Math.sin(t * 1.3) * 0.14, i ? 1.1 : 0.9, 0.31, sweep); to(i ? -0.1 : 0.05, i ? 1.18 : 1.0, 0.36, pour); to(s * 0.06, 1.05, 0.22, hold); if (hold > 0.3) palmTo(V(-s, 0.3, 0), hold); to(s * 0.3, 1.68 + Math.sin(t * 9 + i) * 0.05, 0.06, cheer); if (cheer > 0.3) { curl = lerp(curl, 1.3, cheer); first = curl; }

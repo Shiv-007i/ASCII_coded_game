@@ -1019,14 +1019,14 @@ export function createScenery() {
   const moving = new THREE.Group();
   const lights = [];
 
-  const towerStatics = buildTowers(moving);
+  void buildTowers; // the stone pillars are gone: they looked like lumps in the sky
   const terraceStatics = buildTerraces(lights);
   const { staticEntry: millStatic, updateMill } = buildWaterMill(lights, moving);
 
   updateMill(0);
 
   return {
-    statics: [...towerStatics, ...terraceStatics, millStatic],
+    statics: [...terraceStatics, millStatic],
     moving,
     update: updateMill,
     lights,

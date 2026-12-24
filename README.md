@@ -40,7 +40,7 @@ Kasumi, a village that lives one evening again and again. A complete story from 
 - In a fight, hold ○ to guard, tap it at the last moment to parry, ✕ with a direction rolls. Every defeat makes the next try a little kinder.
 - On the phone the story has its own controller: a camera stick between the four buttons.
 
-How it is built, all in `src/story/`: the scenes are plain async functions (`part1.js` to `part5.js`), `story.js` runs them (camera flights, light, borders, saving), `body.js` sews one body with finger, sleeve and hair bones, `folk.js` dresses it as twelve different people and moves them, `src/people.js` paints their faces and woven patterns in the shader, `brawl.js` fights one against several, `spectacle.js` makes fire, stars, rain and falling letters, `props.js` the small things, `talk.js` the words. `src/themes.js` holds the music as notes. Everything is original and made in code.
+The story lasts about half an hour: a wanderer saves a boy on a snowy road, comes to a village on its feast day, helps five neighbours, and learns what became of them. How it is built, all in `src/story/`: the scenes are plain async functions (`tale.js`, the five neighbours in `part2.js`, the last duel in `part5.js`), `story.js` runs them (camera flights, light, borders, saving), `guide.js` is the round map with the quest and the markers, `life.js` the people who fish, walk, play and sit around the fire, `body.js` sews one body with finger, sleeve and hair bones, `folk.js` dresses it as everybody and moves them, `src/people.js` paints their faces and woven patterns in the shader, `brawl.js` fights one against several, `spectacle.js` makes fire, stars, rain and falling letters, `props.js` the small things, `talk.js` the words. Everything is original and made in code.
 
 ## Your phone as the controller
 
@@ -113,7 +113,9 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 | `src/samurai.js` | Body and its animations |
 | `src/cloth.js` | Cloak and scarf sheets, soft trousers and sleeves, springs |
 | `src/fx.js` | Hit stop, slow motion, slashes, sparks, fox fires, ink frame |
-| `src/sound.js` | All music and sound, made in code |
+| `src/sound.js` | Plays music and sound |
+| `src/orchestra.js` | The instruments: koto, shamisen, felt piano, ten strings, bamboo flute, drums, steel and footsteps, worked out from how the real ones move, on another core |
+| `src/themes.js` | The music as notes: one village tune in many clothes |
 | `src/ambience.js` | The village itself: crickets, wind chimes, mill, owls, shutters, and small sounds of hands and feet |
 | `src/sword.js` | Sword motions, blade, scabbard and light trail |
 | `src/intro.js`, `src/title.worker.js` | The title page and the loading |

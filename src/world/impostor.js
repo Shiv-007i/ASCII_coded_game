@@ -165,6 +165,7 @@ export function createImpostors(geometries, max = 2400) {
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
       }`,
     fragmentShader: COMMON + LIGHTING + /* glsl */ `
+      uniform float uRuin;
       uniform sampler2D uAtlas, uNormalAtlas;
       uniform vec4 uGrid;
       uniform float uMaxLod;
@@ -199,6 +200,7 @@ export function createImpostors(geometries, max = 2400) {
           dye = mix(dye, vTint.rgb * lum * 2.4, vTint.a);
         }
         dye = mix(dye, vec3(.74, .79, .92), uWinter * (leaf ? .45 : .15) * smoothstep(.3, .75, N.y + (vnoise(vP.xz * 3.) - .5) * .5));
+        if (uRuin > 0. && leaf) { if (vnoise(vP.xz * 2.6 + vP.y * 3.1) > 1. - .75 * uRuin) discard; dye = mix(dye, vec3(dot(dye, vec3(.3, .59, .11))) * vec3(.62, .55, .46), uRuin * .9); }
         vec3 c = shade(dye, N, vP, leaf ? .5 : .15, leaf ? .9 : 0., .1);
         if (leaf) c += dye * vTint.a * dot(vTint.rgb, vec3(.3, .59, .11)) * .1 * mix(.5, 2.6, clamp(uLantern, 0., 1.)); // as in surface.js
         c = atmosphere(c, vP);

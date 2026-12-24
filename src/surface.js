@@ -11,6 +11,8 @@ export const U = {
   uStill: { value: 0 }, // 1 during a film shot: nothing dissolves in front of the camera
   uTruth: { value: 0 }, // 1: the Clear Eye is open. No roofs, no lanterns, ten years of snow
   uWinter: { value: 0 }, // 1: the snowy road before the village
+  uRuin: { value: 0 }, // 1: ten years have come over the houses. Roofs broken, wood grey, moss
+  uOut: { value: 0 }, // 0..1: how many lanterns have gone out, one by one
   uFogDensity: { value: 0.01 }, uLantern: { value: 0 }, uDisc: { value: 0.1 },
   uLights: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 0, 0)) },
   uShadow: { value: null }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowHim: { value: null }, uShadowHimMatrix: { value: new THREE.Matrix4() }, uShadowPass: { value: 0 },
@@ -106,7 +108,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
   vertexColors: true,
   side: THREE.DoubleSide,
   vertexShader: COMMON + /* glsl */ `
-    attribute vec3 aMat;
+    attribute vec3 aMat; uniform float uRuin;
     varying vec3 vCol, vN, vP; varying vec3 vMat;
     #ifdef PATTERN
       varying vec2 vUv;
@@ -141,6 +143,9 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
         vRight = normalize(pose * vec3(1., 0., 0.)); vAhead = normalize(pose * vec3(0., 0., 1.));
       #endif
       vec4 w = modelMatrix * p;
+      #if !defined(USE_SKINNING) && !defined(USE_INSTANCING)
+        if (uRuin > 0. && (aMat.x == 6. || aMat.x == 7. || aMat.x == 9.)) { float sag = smoothstep(2.2, 6.5, w.y - 1.); w.y -= uRuin * sag * (.35 + 1.5 * vnoise(w.xz * .16)); w.xz += uRuin * sag * (vec2(vnoise(w.xz * .11 + 5.), vnoise(w.xz * .11 + 9.)) - .5) * 1.1; } // roofs sink
+      #endif
       #ifdef SOLID
         float g = 0.;
       #else
@@ -166,7 +171,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
     #ifdef PATTERN
       uniform sampler2D uPattern; varying vec2 vUv;
     #endif
-    uniform float uFade, uTruth;
+    uniform float uFade, uTruth, uRuin, uOut;
     #ifdef PEOPLE
       ${PEOPLE}
     #endif
@@ -179,6 +184,14 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
       float id = floor(vMat.x + .5);
       bool hero = vMat.x > 9.5 && vMat.x < 11.5, leaf = id == 4.;
       if (!hero && hides(vP)) discard;
+      if (uRuin > 0. && leaf) { if (vnoise(vP.xz * 2.6 + vP.y * 3.1) > 1. - .9 * uRuin) discard; dye = mix(dye, vec3(dot(dye, vec3(.3, .59, .11))) * vec3(.62, .55, .46), uRuin * .9); } // the blossoms are gone
+      // Time breaks a house from the top: big holes in roofs, bites out of walls, and the wood around them black.
+      if (uRuin > 0. && !hero && (id == 6. || id == 7. || id == 9.)) {
+        float up = vP.y - 1., n = vnoise(vP.xz * .42 + 3.7) * .62 + vnoise(vP.xz * 1.9 + vP.y * 1.3) * .28 + vnoise(vP.xy * 6.) * .1, lost = uRuin * (id == 7. ? .56 : id == 9. ? .62 : .43) * smoothstep(1.1, id == 9. ? 1.6 : 3.6, up);
+        if (n < lost) discard;
+        float worn = dot(dye, vec3(.3, .59, .11)); dye = mix(dye, vec3(worn) * vec3(.72, .74, .78) * .8, uRuin * .82); dye *= mix(1., .28, uRuin * smoothstep(.09, .0, n - lost) * step(.001, lost));
+        dye = mix(dye, vec3(.1, .13, .07), uRuin * .6 * smoothstep(.45, .8, normalize(vN).y) * smoothstep(.45, .6, vnoise(vP.xz * 1.4)));
+      }
       if (uTruth > .5 && (id == 7. || (id == 9. && vMat.y > .05))) discard;
       float gone = 1.; if (uFade > 0.) { gone = vnoise(vP.xz * 11. + vP.y * 5.) * .55 + vnoise(vP.xy * 23. + vP.z * 19.) * .45 - uFade * 1.15 + .08; if (gone < 0.) discard; } // somebody leaves: he comes apart into light
       if (!hero && id != 9.) dye = mix(dye, vec3(.74, .79, .92), uWinter * (id == 5. ? .15 : leaf ? .45 : 1.) * smoothstep(.3, .75, normalize(vN).y * (gl_FrontFacing ? 1. : -1.) + (vnoise(vP.xz * 3.) - .5) * .5));
@@ -255,7 +268,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
       // In a duel each fighter glows in his own colour, and flashes when he is struck.
       if (hero) { float edge = 1. - max(dot(N, normalize(uEye - vP)), 0.); c += uAura.rgb * uAura.w * edge * edge * edge * .6 + mix(vec3(1.), uAura.rgb, .3) * uHit * (.5 + edge); }
       if (vMat.y < -.5) c = vCol * mix(.55, 1.5, clamp(normalize(vN).y * .5 + .5 + dot(normalize(vN), uSunDir) * .25, 0., 1.)) * (vec3(.75, .75, .95) + uFog * .9) * (1. + uTruth * .5); // the falling mountain: matte rock that no mist can hide
-      c += vCol * max(vMat.y, 0.) * mix(.5, 2.6, clamp(uLantern, 0., 1.));
+      c += vCol * max(vMat.y, 0.) * mix(.5, 2.6, clamp(uLantern, 0., 1.)) * (hero || leaf ? 1. : step(uOut, hash(floor(vP.xz * .7) + 3.) * .97 + .02)); // every lantern has its own moment to go out
       if (id == 12. || id == 18.) { // polished metal: mirrors sky, ground and sun
         vec3 R = reflect(normalize(vP - uEye), N);
         vec3 env = mix(mix(uFog, uZenith, smoothstep(0., .6, R.y)), uFog * .18, smoothstep(.05, -.25, R.y));
