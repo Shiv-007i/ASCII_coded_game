@@ -243,11 +243,11 @@ export function createMotes() {
           vec2 drift = windDir * (uGust * 0.35)
                      + vec2(sin(uTime * 0.7 + phase * 6.283), cos(uTime * 0.6 + phase * 6.283)) * 0.55;
           vec2 xz = uHero.xz + mod(position.xz + drift - uHero.xz + 20.0, 40.0) - 20.0;
-          float yRel = mod(position.y * 9.0 + uTime * 0.55 * spd, 9.0);
+          float yRel = mod(position.y * 9.0 + uTime * mix(0.55, -1.25, uWinter) * spd, 9.0); // in winter it is snow, and falls
           worldPos = vec3(xz.x, uHero.y + yRel, xz.y);
 
           float originDist = length(xz);
-          if (originDist < 85.0 || originDist > 150.0) {
+          if (uWinter < 0.05 && (originDist < 85.0 || originDist > 150.0)) {
             vVis = 0.0;
           }
         }
@@ -296,10 +296,10 @@ export function createMotes() {
             : vSeed < 0.72
               ? mix(gold, rust, tone * 0.22)
               : mix(pink, gold, tone * 0.20);
-          col *= 0.90 + 0.15 * (1.0 - leafDist);
+          col = mix(col, vec3(1.0, 1.05, 1.2), uWinter) * (0.90 + 0.15 * (1.0 - leafDist));
         } else {
           if (length(gl_PointCoord - 0.5) > 0.5) discard;
-          col = vec3(0.26, 0.24, 0.22) + uRim * (0.7 + 0.25 * vSeed);
+          col = mix(vec3(0.26, 0.24, 0.22) + uRim * (0.7 + 0.25 * vSeed), vec3(1.0, 1.06, 1.2), uWinter);
         }
 
         gl_FragColor = vec4(col, 13.0);

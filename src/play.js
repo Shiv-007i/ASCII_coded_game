@@ -13,6 +13,10 @@ const BUZZ_KEY = 'kage-buzz';
 const DOUBLE_TAP_MS = 320;
 const RECENTER_PULSE_MS = 60;
 const CAM_DRAG_THRESHOLD = 6;
+const CAM_STICK_DEAD_ZONE = 0.12;
+const CAM_STICK_YAW_RATE = 1.15;
+const CAM_STICK_PITCH_RATE = 0.75;
+const CAM_STICK_MAX_DT = 0.05;
 const DIRS = [B.right, B.down | B.right, B.down, B.down | B.left, B.left, B.up | B.left, B.up, B.up | B.right];
 const SHOULDER_BITS = { l2: B.cross | B.circle, l1: B.circle, r1: B.square | B.triangle, r2: RUN };
 const END_EVENTS = ['pointerup', 'pointercancel', 'lostpointercapture'];
@@ -69,6 +73,8 @@ function initController() {
   const cameraPad = $('camera-pad'), statusEl = $('status'), startBtn = $('start');
   const tellEl = $('tell'), tellKanjiEl = $('tell-kanji'), tellNameEl = $('tell-name');
   const cap = $('stick-cap'), gearBtn = $('gear'), settingsEl = $('settings'), settingsClose = $('settings-close');
+  const camStick = $('cam-stick'), camStickCap = $('cam-stick-cap');
+  const storyActEl = $('story-act'), storyActTextEl = $('story-act-text');
   const sizeBtns = [...settingsEl.querySelectorAll('[data-size]')];
   const buzzBtns = [...settingsEl.querySelectorAll('[data-buzz]')];
   const dpadArms = [...dpadEl.querySelectorAll('.dpad-arm')].map((el) => ({ el, bit: Number(el.dataset.bit) }));
@@ -81,12 +87,19 @@ function initController() {
   const activeShoulders = new Map();
   let dpadPointerId = null, onStick = false;
   let dpadBitsState = 0, rightBitsState = 0, shoulderBitsState = 0, currentBits = 0;
-  let dpadGeom = null, rightLayout = null;
+  let dpadGeom = null, rightLayout = null, camStickGeom = null;
   let tellTimer = 0, recenterTimer = 0, recenterGlowTimer = 0, buzzOn = true;
   let camPointerId = null, camStartX = 0, camStartY = 0, camLastX = 0, camLastY = 0;
   let camAccX = 0, camAccY = 0, camRaf = 0, camMoved = false, camLastTap = 0;
+  let camStickPointerId = null, camStickStartX = 0, camStickStartY = 0;
+  let camStickX = 0, camStickY = 0, camStickRaf = 0, camStickLastTime = 0, camStickMoved = false;
 
   const setStatus = (text) => { statusEl.textContent = text; };
+  function setAct(text) {
+    const clean = text.trim();
+    storyActTextEl.textContent = clean;
+    storyActEl.hidden = !clean;
+  }
   function buzz(ms = 8) {
     if (!buzzOn || typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
     try { navigator.vibrate(ms); } catch { /* ignore */ }
@@ -121,6 +134,10 @@ function initController() {
       }),
     };
     for (const item of shoulderButtons) item.rect = item.el.getBoundingClientRect();
+    const sRect = camStick.getBoundingClientRect();
+    camStickGeom = sRect.width > 0
+      ? { cx: sRect.left + sRect.width / 2, cy: sRect.top + sRect.height / 2, r: sRect.width / 2 }
+      : null;
   }
 
   function renderActiveStates() {
@@ -149,6 +166,14 @@ function initController() {
     renderActiveStates();
   }
 
+  function stopCamStick() {
+    camStickPointerId = null;
+    if (camStickRaf) { cancelAnimationFrame(camStickRaf); camStickRaf = 0; }
+    camStickX = camStickY = 0;
+    camStickCap.style.transform = '';
+    camStick.classList.remove('is-active');
+  }
+
   function releaseAll() {
     dpadPointerId = null;
     if (onStick) { onStick = false; tilt(0, 0); }
@@ -156,6 +181,7 @@ function initController() {
     if (camRaf) { cancelAnimationFrame(camRaf); camRaf = 0; }
     camAccX = camAccY = 0;
     cameraPad.classList.remove('is-active');
+    stopCamStick();
     if (recenterTimer) { clearTimeout(recenterTimer); recenterTimer = 0; pad.press(RECENTER, false); }
     dpadBitsState = rightBitsState = shoulderBitsState = 0;
     activeRight.clear();
@@ -254,6 +280,26 @@ function initController() {
     for (const ev of END_EVENTS) item.el.addEventListener(ev, endShoulder);
   }
 
+  // Shared double-tap recenter pulse for camera pad and story camera stick
+  function tapRecenter(el) {
+    const now = performance.now();
+    if (now - camLastTap <= DOUBLE_TAP_MS) {
+      camLastTap = 0;
+      buzz(8);
+      pad.press(RECENTER, true);
+      clearTimeout(recenterTimer);
+      recenterTimer = setTimeout(() => { recenterTimer = 0; pad.press(RECENTER, false); }, RECENTER_PULSE_MS);
+      el.classList.add('is-recentering');
+      clearTimeout(recenterGlowTimer);
+      recenterGlowTimer = setTimeout(() => {
+        cameraPad.classList.remove('is-recentering');
+        camStick.classList.remove('is-recentering');
+      }, 180);
+    } else {
+      camLastTap = now;
+    }
+  }
+
   // Camera drag pad: accumulated delta in fractions of screen height + double tap recenter
   function flushCamera() {
     camRaf = 0;
@@ -290,21 +336,69 @@ function initController() {
     camAccX = camAccY = 0;
     cameraPad.classList.remove('is-active');
     if (e.type !== 'pointerup' || camMoved) return;
-    const now = performance.now();
-    if (now - camLastTap <= DOUBLE_TAP_MS) {
-      camLastTap = 0;
-      buzz(8);
-      pad.press(RECENTER, true);
-      clearTimeout(recenterTimer);
-      recenterTimer = setTimeout(() => { recenterTimer = 0; pad.press(RECENTER, false); }, RECENTER_PULSE_MS);
-      cameraPad.classList.add('is-recentering');
-      clearTimeout(recenterGlowTimer);
-      recenterGlowTimer = setTimeout(() => cameraPad.classList.remove('is-recentering'), 180);
-    } else {
-      camLastTap = now;
-    }
+    tapRecenter(cameraPad);
   }
   for (const ev of END_EVENTS) cameraPad.addEventListener(ev, endCamera);
+
+  // Story camera stick: owns its pointer independently of the face buttons, turns camera via rAF
+  function updateCamStick(clientX, clientY) {
+    if (!camStickGeom) measureZones();
+    if (!camStickGeom || camStickGeom.r <= 0) return;
+    const rx = (clientX - camStickGeom.cx) / camStickGeom.r;
+    const ry = (clientY - camStickGeom.cy) / camStickGeom.r;
+    const mag = Math.hypot(rx, ry);
+    const clamped = Math.max(1, mag);
+    const nx = rx / clamped, ny = ry / clamped;
+    camStickCap.style.transform = `translate(${nx * 55}%, ${ny * 55}%)`;
+    if (mag < CAM_STICK_DEAD_ZONE) {
+      camStickX = camStickY = 0;
+    } else {
+      camStickX = nx;
+      camStickY = ny;
+    }
+    if (!camStickMoved && Math.hypot(clientX - camStickStartX, clientY - camStickStartY) > CAM_DRAG_THRESHOLD) {
+      camStickMoved = true;
+    }
+  }
+  function stepCamStick(now) {
+    camStickRaf = 0;
+    if (camStickPointerId === null) return;
+    const dt = Math.min(CAM_STICK_MAX_DT, Math.max(0, (now - camStickLastTime) / 1000));
+    camStickLastTime = now;
+    if ((camStickX !== 0 || camStickY !== 0) && dt > 0) {
+      pad.look(
+        camStickX * Math.abs(camStickX) * CAM_STICK_YAW_RATE * dt,
+        camStickY * Math.abs(camStickY) * CAM_STICK_PITCH_RATE * dt,
+      );
+    }
+    camStickRaf = requestAnimationFrame(stepCamStick);
+  }
+  camStick.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (camStickPointerId !== null) return;
+    camStickPointerId = e.pointerId;
+    try { camStick.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    measureZones();
+    camStickStartX = e.clientX;
+    camStickStartY = e.clientY;
+    camStickMoved = false;
+    camStick.classList.add('is-active');
+    updateCamStick(e.clientX, e.clientY);
+    camStickLastTime = performance.now();
+    camStickRaf = requestAnimationFrame(stepCamStick);
+  });
+  camStick.addEventListener('pointermove', (e) => {
+    e.stopPropagation();
+    if (e.pointerId === camStickPointerId) updateCamStick(e.clientX, e.clientY);
+  });
+  function endCamStick(e) {
+    e.stopPropagation();
+    if (e.pointerId !== camStickPointerId) return;
+    const wasTap = e.type === 'pointerup' && !camStickMoved;
+    stopCamStick();
+    if (wasTap) tapRecenter(camStick);
+  }
+  for (const ev of END_EVENTS) camStick.addEventListener(ev, endCamStick);
 
   // Settings sheet
   function setSettingsOpen(open) {
@@ -332,7 +426,20 @@ function initController() {
   pad.addEventListener('full', () => { releaseAll(); setStatus('Someone else is playing'); });
   pad.addEventListener('lost', (e) => { releaseAll(); setStatus(e.detail?.replaced ? 'Playing in another tab' : 'Reconnecting…'); });
   pad.addEventListener('tell', (e) => {
-    const { kanji = '', name = '', fighter } = e.detail ?? {};
+    const { kanji = '', name = '', fighter, mode, act } = e.detail ?? {};
+    if (mode === 'story' || mode === 'fight') {
+      const story = mode === 'story';
+      document.body.classList.toggle('story', story);
+      if (!story) setAct('');
+      camLastTap = 0;
+      releaseAll();
+      measureZones();
+      return;
+    }
+    if (typeof act === 'string') {
+      setAct(act);
+      return;
+    }
     if (fighter) {
       document.documentElement.style.setProperty('--aura', fighter.aura);
       document.body.classList.add('has-aura');

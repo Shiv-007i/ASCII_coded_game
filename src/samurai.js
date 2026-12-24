@@ -15,7 +15,7 @@ const TAU = Math.PI * 2;
 const lathe = (pts, seg = 16) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
 
 // Two bones from a to target: returns the joint between them, bent towards `pole`. Pulls target into reach.
-function joint(a, target, l1, l2, pole, out) {
+export function joint(a, target, l1, l2, pole, out) {
   const d = V().subVectors(target, a);
   const L = clamp(d.length(), 0.05, (l1 + l2) * 0.999);
   d.normalize(); target.copy(a).addScaledVector(d, L);
@@ -90,7 +90,8 @@ export class Samurai {
     this.rig = new Rig(armour(look), look, hard);
     for (const name of ['hips', 'chest', 'head', 'upper', 'fore', 'thigh', 'shin', 'foot']) this[name] = this.rig[name];
     // Behind the scarf's tails: the scarf itself, wound twice.
-    if (!C.armoured) this.chest.add(mesh(k().add(new THREE.TorusGeometry(0.098, 0.05, 12, 26), { color: C.red, id: ID.SCARF, pos: [0, 0.455, 0], rot: [Math.PI / 2 + 0.15, 0, 0], scale: [1.1, 1, 1.15] })
+    // plain: a man in simple clothes, without cloak, coat and scarf. Three of them cost as much as one hero.
+    if (!C.armoured && !C.plain) this.chest.add(mesh(k().add(new THREE.TorusGeometry(0.098, 0.05, 12, 26), { color: C.red, id: ID.SCARF, pos: [0, 0.455, 0], rot: [Math.PI / 2 + 0.15, 0, 0], scale: [1.1, 1, 1.15] })
       .add(new THREE.TorusGeometry(0.088, 0.036, 10, 26), { color: C.deep, id: ID.SCARF, pos: [0, 0.505, 0.005], rot: [Math.PI / 2 - 0.12, 0.1, 0], scale: [1.08, 1, 1.1] })));
     this.head.add(mesh(C.mask(), hard));
     if (C.hat) {
@@ -121,15 +122,15 @@ export class Samurai {
     this.sleeves = [0, 1].map(() => new Tube({ rings: 10, sides: 16, sag: 0.03, loose: 0.05, color: C.robe, id: B, own, pattern: clouds, radius: (u) => lerp(0.082, 0.07, u) }));
     const pinned = (local) => (c, out) => this.chest.localToWorld(local(c, out));
     const at = (bone, local) => (c, out) => bone.localToWorld(local(c, out));
-    this.cloak = new Sheet({ cols: 13, rows: 14, width: 0.66, flare: 1.95, length: 1.04, color: C.cloak, id: B, own, pattern: C.back(), lift: 0.85, gravity: 7.5, float: 3.2, flutter: 0.24, drag: 0.987, pad: 0.018, stiff: 6,
+    this.cloak = C.plain ? null : new Sheet({ cols: 13, rows: 14, width: 0.66, flare: 1.95, length: 1.04, color: C.cloak, id: B, own, pattern: C.back(), lift: 0.85, gravity: 7.5, float: 3.2, flutter: 0.24, drag: 0.987, pad: 0.018, stiff: 6,
       pin: pinned((c, out) => { const a = lerp(-1.8, 1.8, c / 12); return out.set(Math.sin(a) * 0.25, 0.405 - Math.abs(a) * 0.012, -Math.cos(a) * 0.185); }) });
-    this.tails = (C.armoured ? [1] : [0, 1]).map((i) => new Sheet({ cols: 4, rows: 20, width: 0.15, flare: 1.5, length: i ? 1.6 : 2.15, color: C.red, id: ID.SCARF, skin, lift: 1.75, gravity: 3.4, float: 2.2, flutter: 0.6, drag: 0.985, pad: 0.045, stiff: 4,
+    this.tails = (C.plain ? [] : C.armoured ? [1] : [0, 1]).map((i) => new Sheet({ cols: 4, rows: 20, width: 0.15, flare: 1.5, length: i ? 1.6 : 2.15, color: C.red, id: ID.SCARF, skin, lift: 1.75, gravity: 3.4, float: 2.2, flutter: 0.6, drag: 0.985, pad: 0.045, stiff: 4,
       pin: pinned((c, out) => out.set(-0.055 + i * 0.11 + (c - 1.5) * 0.034, 0.49 + (c - 1.5) * 0.02, -0.15)) }));
     // Long kimono sleeves hang from the forearms, coat tails from the belt, and she wears her hair long: all of it drifts.
-    this.drapes = (C.armoured ? [] : [0, 1]).map((i) => new Sheet({ cols: 7, rows: 9, width: 0.27, flare: 1.35, length: 0.62, color: C.robe, id: B, own, pattern: clouds, lift: 0.9, gravity: 6.5, float: 2.4, flutter: 0.3, drag: 0.985, pad: 0.012, stiff: 5, pin: at(this.fore[i], (c, out) => out.set(0, -0.03 + (c / 6) * 0.27, 0)) }));
-    this.coat = (C.armoured ? [] : [-1, 1]).map((q) => new Sheet({ cols: 6, rows: 9, width: 0.27, flare: 1.7, length: 0.7, color: C.cloak, id: B, own, pattern: waves, lift: 0.8, gravity: 6.5, float: 2.6, flutter: 0.26, drag: 0.986, pad: 0.03, stiff: 5, pin: at(this.hips, (c, out) => { const a = q * lerp(0.75, 2.2, c / 5); return out.set(Math.sin(a) * 0.205, 0.08, Math.cos(a) * 0.17); }) }));
+    this.drapes = (C.armoured || C.plain ? [] : [0, 1]).map((i) => new Sheet({ cols: 7, rows: 9, width: 0.27, flare: 1.35, length: 0.62, color: C.robe, id: B, own, pattern: clouds, lift: 0.9, gravity: 6.5, float: 2.4, flutter: 0.3, drag: 0.985, pad: 0.012, stiff: 5, pin: at(this.fore[i], (c, out) => out.set(0, -0.03 + (c / 6) * 0.27, 0)) }));
+    this.coat = (C.armoured || C.plain ? [] : [-1, 1]).map((q) => new Sheet({ cols: 6, rows: 9, width: 0.27, flare: 1.7, length: 0.7, color: C.cloak, id: B, own, pattern: waves, lift: 0.8, gravity: 6.5, float: 2.6, flutter: 0.26, drag: 0.986, pad: 0.03, stiff: 5, pin: at(this.hips, (c, out) => { const a = q * lerp(0.75, 2.2, c / 5); return out.set(Math.sin(a) * 0.205, 0.08, Math.cos(a) * 0.17); }) }));
     this.locks = C.hair ? [-2, -1, 0, 1, 2].map((q) => new Sheet({ cols: 3, rows: 13, width: 0.075, flare: 0.45, length: 1.1 - Math.abs(q) * 0.16, color: C.hair, id: B, skin, lift: 1.1, gravity: 4.6, float: 2.4, flutter: 0.4, drag: 0.985, pad: 0.03, stiff: 4, pin: at(this.head, (c, out) => { const a = q * 0.36 + (c - 1) * 0.2; return out.set(Math.sin(a) * 0.13, 0.215 - Math.abs(q) * 0.012, -Math.cos(a) * 0.158); }) })) : [];
-    this.cloths = [...this.legs, ...this.sleeves, this.cloak, ...this.tails, ...this.drapes, ...this.coat, ...this.locks];
+    this.cloths = [...this.legs, ...this.sleeves, ...(this.cloak ? [this.cloak] : []), ...this.tails, ...this.drapes, ...this.coat, ...this.locks];
     this.bodies = Array.from({ length: 11 }, () => ({ a: V(), b: V(), r: 0.1 }));
     this.brim = { c: V(), n: V(), R: C.hat ? 0.47 : 0 }; this.front = { c: V(), n: V() };
     this.group.add(this.root, ...this.cloths.map((c) => c.mesh));
@@ -303,7 +304,7 @@ export class Samurai {
     set(10, W(neck), W(neck.clone().add(V(0, 0.14, 0))), 0.12);
     this.hat.localToWorld(this.brim.c.set(0, -0.055, 0)); this.brim.n.set(0, 1, 0).transformDirection(this.hat.matrixWorld);
     this.chest.localToWorld(this.front.c.set(0, 0.2, 0.09)); this.front.n.set(0, 0, 1).transformDirection(this.chest.matrixWorld);
-    this.cloak.update(dt, wind.clone().lerp(felt, 0.6), body, this.brim, this.floor, this.front);
+    this.cloak?.update(dt, wind.clone().lerp(felt, 0.6), body, this.brim, this.floor, this.front);
     for (const t of [...this.tails, ...this.drapes, ...this.coat]) t.update(dt, felt, body, this.brim, this.floor);
     if (this.locks.length) { // the mane falls over the helmet, not through it
       const helm = { a: W(neck.clone().add(V(0, -0.02, 0))), b: W(neck.clone().add(V(0, 0.12, -0.01))), r: 0.17 }, skirt = { a: W(neck.clone().add(V(0, 0.0, -0.02))), b: W(neck.clone().add(V(0, 0.01, -0.02))), r: 0.25 };

@@ -106,7 +106,7 @@ export class Player {
       const at = { air: !this.#grounded && this.#air > 0.05, roll: s.rolling || this.#sinceRoll < 0.25, guard: s.guarding, busy: s.sword.busy && !s.guarding };
       const hit = this.combos.press(button, call, t, at);
       if (hit) {
-        this.#aim = bits & 15 || this.foe ? this.yaw : null; // called moves face where the camera looks
+        this.#aim = this.#towards ?? (bits & 15 || this.foe ? this.yaw : null); // called moves face where the camera looks
         s.attack(hit.move, hit.urgent); this.combo = hit.combo; this.#hopAt = 0;
       } else if (button === B.circle) this.#guardAt = t;
       else if (button === B.cross) { if (bits & 15) this.#roll(bits); else this.#hopAt = t + 0.07; } // waits a moment: it may be half of a pair
@@ -124,9 +124,12 @@ export class Player {
   // What his body would do about a cut he did not see coming: as in Tekken, standing still or stepping back blocks high and middle
   // cuts, back and down together block low ones, and whoever walks forward or acts is open.
   get instinct() { const b = this.#now, s = this.samurai; return !this.foe || s.attacking || s.hurt || s.rolling || !this.#grounded || this.#dash || b & B.up || (this.#walk && this.#walk[1] < -0.3) ? null : (b & B.down || (this.#walk && this.#walk[1] > 0.3)) && this.#low ? 'low' : 'high'; }
+  // In the story: the enemy he is dealing with. Cuts turn towards that one, the camera and the feet stay free.
+  target = null;
+  get #towards() { const t = this.target?.position, p = this.samurai.position; return t && Math.hypot(t.x - p.x, t.z - p.z) < 6 ? Math.atan2(t.x - p.x, t.z - p.z) : null; }
   get backing() { return !!(this.#now & B.down) || (!!this.#walk && this.#walk[1] > 0.3); }
   // Turns with the other while a cut is still on its way.
-  track() { if (this.#aim !== null) this.#aim = this.yaw; }
+  track() { if (this.#aim !== null) this.#aim = this.#towards ?? this.yaw; }
   struck() { this.combos.reset(); this.#dash = false; this.#aim = null; this.#hopAt = 0; }
 
   // In a duel the screen decides: towards him is forward, away is back, up and down step around him.

@@ -23,6 +23,9 @@ import { createGround } from './world/ground.js';
 import { renderShadow } from './world/shadow.js';
 import { createPond } from './world/pond.js';
 import { createShrines } from './world/shrines.js';
+import { createGrove } from './world/grove.js';
+import { createScenery } from './world/scenery.js';
+import { createStreet } from './world/street.js';
 import { createMotes, createPetals, createSky } from './world/sky.js';
 import { height, PLACES, POND, pondDistance, road, START } from './world/terrain.js';
 import { gust } from './wind.js';
@@ -33,7 +36,7 @@ const canvas = document.getElementById('view');
 const state = { curtain: true, text: 0.6, size: 11, glow: 0.8, dusk: 0.8, music: 0.6, sounds: 0.8 };
 const ui = createUI({ onCurtain: setCurtain, onChange: change });
 
-let renderer;
+let story = null, renderer; // story: only at /story, see src/story
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 } catch {
@@ -59,24 +62,27 @@ const samurai = new Samurai(START.x, START.z);
 await loading(0.17, 'Waking the second blade');
 const rival = new Samurai(START.x + 3, START.z, LOOKS[1]); rival.group.visible = false;
 await loading(0.25, 'Raising the shrines');
-const arena = createArena(), shrines = createShrines(), village = createVillage(), pond = createPond();
+const arena = createArena(), shrines = createShrines(), village = createVillage(), pond = createPond(), street = createStreet(), scenery = createScenery();
+// Bamboo behind the houses, on both sides of the street: where the land ends, one can see why.
+const groves = [[[-17, 86], [-17.5, 58], [-17, 33], [-12, 24]], [[27, 30], [28, 50], [20, 62], [18, 86]]].map(createGrove);
 await loading(0.45, 'Waiting for the cherry trees');
 const trees = createTrees();
 await loading(0.65, 'Sowing the grass');
 const grass = createGrass();
-scene.add(createSky(), createGround(), grass.group, trees.group, pond.group, samurai.group, rival.group, createMotes(), createPetals(trees.sakura));
+scene.add(createSky(), createGround(), grass.group, trees.group, pond.group, samurai.group, rival.group, scenery.moving, ...groves.map((g) => g.group), createMotes(), createPetals(trees.sakura));
 const fx = new Effects();
 curtain.overlay.add(samurai.arc, rival.arc, fx.group);
-for (const { geometry } of [arena, shrines, village]) {
+for (const { geometry } of [arena, shrines, village, ...street.blocks, ...scenery.statics]) {
   const mesh = new THREE.Mesh(geometry, surface);
   mesh.layers.enable(1);
   scene.add(mesh);
 }
 await loading(0.8, 'Laying the stones');
-const solid = new Solid([arena.solid, shrines.solid, village.solid, pond.solid, trees.solid]);
+const solid = new Solid([arena.solid, shrines.solid, village.solid, pond.solid, trees.solid, ...street.blocks.map((b) => b.solid), ...scenery.statics.map((b) => b.solid).filter(Boolean)]);
 const input = new Input(canvas);
 const player = new Player(canvas, camera, samurai, solid, trees.trunks, input);
 const phone = input.connectPhone();
+input.addEventListener('phone', ({ detail: { seat, on } }) => { if (on && !story) input.phone.tell(seat, { mode: 'fight' }); }); // the story has a controller of its own
 phone.then((links) => {
   if (!links) return;
   ui.phone(links, false);
@@ -89,11 +95,12 @@ curtain.overlay.add(duel.group);
 
 // ---- the main menu: over the living world, once he has landed ----
 // Each mode is a page of its own. Leaving one loads a fresh page, so nothing of a fight can follow him into the next.
-const PAGE = /^\/(multiplayer|demo)$/.exec(location.pathname)?.[1];
+const PAGE = /^\/(story|multiplayer|demo)$/.exec(location.pathname)?.[1];
 function leave() { location.href = '/'; }
 addEventListener('popstate', () => location.reload()); // the browser's own back button
 async function enter(what) {
-  if (what === 'multiplayer') { document.body.classList.add('intro-on'); duel.open(await phone); }
+  if (what === 'story') { document.body.classList.add('intro-on'); const { Story } = await import('./story/story.js'); story = new Story({ scene, camera, curtain, fx, input, player, samurai, rival, solid, grass, sound: () => sound, leave }); story.play(); }
+  else if (what === 'multiplayer') { document.body.classList.add('intro-on'); duel.open(await phone); }
   else { player.frozen = false; document.body.classList.remove('intro-on'); ui.hint(true); }
 }
 let choosing = false, held = 0;
@@ -109,7 +116,7 @@ addEventListener('keydown', (e) => { if (e.code !== 'Escape' || choosing || open
 const floorAt = (x, z, from) => solid.floor(x, z, from);
 
 // Many lanterns, but only the eight nearest light the scene. They fade with distance, so none pops.
-const lamps = [...arena.lights.map((l) => ({ ...l, strength: 0.6 })), ...shrines.lights, ...village.lights].map((l) => ({ ...l, d: 0 }));
+const lamps = [...arena.lights.map((l) => ({ ...l, strength: 0.6 })), ...shrines.lights, ...village.lights, ...street.lights, ...scenery.lights].map((l) => ({ ...l, d: 0 }));
 function lightLamps() {
   for (const l of lamps) l.d = Math.hypot(l.x - samurai.position.x, l.z - samurai.position.z);
   lamps.sort((p, q) => p.d - q.d);
@@ -149,13 +156,13 @@ function listen(dt) {
   const s = samurai, p = s.position; tread(s); if (duel.on) tread(rival);
   for (const [e, move] of fx.heard.splice(0)) {
     sound?.on(e, move);
-    if (!duel.on && (e === 'parry' || e === 'quake' || e === 'slam')) input.phone?.buzz(0, e === 'parry' ? [20, 30, 50] : 90); // felt in the hand
+    if (!duel.on && !story && (e === 'parry' || e === 'quake' || e === 'slam')) input.phone?.buzz(0, e === 'parry' ? [20, 30, 50] : 90); // felt in the hand
   }
   for (const bits of player.log.splice(0)) if (!duel.on) ui.press(bits);
   second.log.length = 0; if (duel.on) for (const [i, q] of [player, second].entries()) if (q.combo) { const { name, kanji } = q.combo; input.phone?.tell(i, { name, kanji }); q.combo = null; }
-  if (player.combo) { const { name, kanji } = player.combo; ui.perform(player.combo); input.phone?.tell(0, { name, kanji }); player.combo = null; }
+  if (player.combo) { const { name, kanji } = player.combo; if (!story) ui.perform(player.combo); input.phone?.tell(0, { name, kanji }); player.combo = null; }
   for (const [x, z, power] of fx.pulses.splice(0)) curtain.pulse(x, z, power);
-  sound?.update(dt, { wind: gust(p.x, p.z), fight: duel.on ? duel.state === 'ready' || duel.state === 'fight' : s.sword.busy && !choosing, spirit: 1 - curtain.wipe, indoor: player.indoor,
+  sound?.update(dt, { wind: gust(p.x, p.z), fight: story ? story.brawl.fighting : duel.on ? duel.state === 'ready' || duel.state === 'fight' : s.sword.busy && !choosing, spirit: 1 - curtain.wipe, indoor: player.indoor,
     fire: Math.min(...lamps.slice(0, 8).map((l) => l.d)), water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, bell: Math.hypot(p.x - PLACES.bell.x, p.z - PLACES.bell.z) });
 }
 
@@ -211,7 +218,8 @@ function measure(real) {
 
 let call = 6, time = 0, last = performance.now(), walked = 0;
 function step(real) {
-  const cast = duel.on ? [samurai, rival] : [samurai];
+  if (sound) sound.story = !!story; story?.before(real);
+  const cast = story ? story.cast : duel.on ? [samurai, rival] : [samurai];
   if (duel.on) duel.update(real); else if (choosing) choose();
   const dt = real * fx.update(real, cast, camera);
   time += dt;
@@ -220,9 +228,11 @@ function step(real) {
   U.uTime.value = time; U.uGust.value += dt * (2.2 + U.uWind.value * 3.4);
   player.update(dt, real, fx);
   if (duel.on) { second.update(dt, real, fx); duel.settle(dt); }
+  story?.after(dt, real);
   samurai.shelter = player.indoor;
   for (const s of cast) s.update(dt, time, floorAt);
-  if (duel.on) duel.film(real);
+  if (duel.on) duel.film(real); else story?.film(real);
+  scenery.update(time);
   pond.update(dt, time, samurai.position);
   lightLamps();
   trail(dt);
@@ -243,7 +253,7 @@ let odd = false, opening = null, landed = false;
 function draw() {
   camera.updateMatrixWorld();
   odd = !odd;
-  grass.update(samurai.position); trees.update(camera, samurai.position);
+  grass.update(samurai.position); for (const g of groves) g.update(camera); trees.update(camera, samurai.position);
   // Every second frame is enough for a shadow.
   if (odd) renderShadow(renderer, scene);
   if (opening) opening.draw(scene, camera, U.uSunDir.value); else curtain.render(scene, camera, U.uSunDir.value);
@@ -274,4 +284,4 @@ export const game = {
   begin(poster, bare, brief) { landed = true; opening = new Opening({ renderer, curtain, samurai, player, fx, camera, sound: () => sound }, poster, bare, brief); opening.update(0); step(0.001); draw(); },
 };
 player.waiting = () => game.onButton?.();
-if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, input, get sound() { return sound; } };
+if (import.meta.env.DEV) window.kage = { state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, get story() { return story; }, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, input, get sound() { return sound; } };

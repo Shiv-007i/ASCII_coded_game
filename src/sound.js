@@ -17,7 +17,11 @@ const HAT = ['..h...h...h...h.', '..h...h...h.hhh.', '..h...h...h...h.', '..h.hh
 const RIFF = [[0, null, 0, 1, null, 0, 3, null, 0, null, 4, 3, 1, null, 0, null], [0, null, 0, 1, null, 0, 5, null, 4, 3, null, 1, 3, 1, 0, null], [4, null, 4, 5, null, 4, 6, null, 5, null, 4, 3, 1, null, 3, null], [1, null, 1, 3, null, 1, 5, 4, 3, null, 1, 0, 1, 3, 4, 5]];
 const LEAD = [[[0, 5, 6], [6, 6, 4], [10, 8, 6]], [[0, 7, 12]], [[0, 9, 6], [6, 8, 4], [10, 7, 6]], [[0, 6, 8], [8, 5, 8]]];
 
+import { THEMES } from './themes.js';
+const hz = (n) => 440 * 2 ** ((n - 69) / 12), BEAT = 8; // steps in one beat of the story's music
+
 export class Sound {
+  theme = null; #playing = null; #since = 0; // theme: a name from themes.js while the story runs
   battle = 0; #next = 0; #step = 0; #strings = new Map(); #calmNow = true; #levels = { music: 0.6, sounds: 0.8 }; #call = 9; #bell = 16;
 
   constructor(ctx = new AudioContext()) {
@@ -125,15 +129,36 @@ export class Sound {
     out.connect(to); const w = ctx.createGain(); w.gain.value = 0.5; out.connect(w).connect(this.room);
   }
 
+  // Strings: slow bows, dark and wide.
+  #pad(t, notes, seconds, volume) {
+    const { ctx } = this, out = ctx.createGain(), soft = ctx.createBiquadFilter(), w = ctx.createGain(); soft.type = 'lowpass'; soft.Q.value = 0.3; soft.frequency.setValueAtTime(420, t); soft.frequency.linearRampToValueAtTime(1500, t + seconds * 0.45); soft.frequency.linearRampToValueAtTime(500, t + seconds + 0.8);
+    out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(volume, t + 0.9); out.gain.setValueAtTime(volume, t + seconds - 0.2); out.gain.linearRampToValueAtTime(0.0001, t + seconds + 1); w.gain.value = 0.55; soft.connect(out).connect(this.calm); out.connect(w).connect(this.room);
+    notes.forEach((n, k) => [-7, 6].forEach((cents, i) => { const o = ctx.createOscillator(), p = ctx.createStereoPanner(); o.type = 'sawtooth'; o.frequency.value = hz(n); o.detune.value = cents + k * 1.5; p.pan.value = (i - 0.5) * 1.1 * (k ? 1 : 0.2); o.connect(p).connect(soft); o.start(t); o.stop(t + seconds + 1.05); }));
+  }
+  // One step of a piece from themes.js.
+  #sing(step, t) {
+    const T = THEMES[this.#playing], bar = Math.floor(step / (BEAT * 4)), at = (step % (BEAT * 4)) / BEAT, n = bar % 8, round = Math.floor(bar / 8), chord = T.chords[n], by = T.by[round % T.by.length], long = STEP * BEAT, to = T.loud ? this.music : this.calm;
+    if (at === 0 && chord) this.#pad(t, chord, long * (T.chords[(n + 1) % 8] ? 4 : 8), T.pad);
+    if (T.drum && (at === 0 || (at === 2.5 && bar % 2))) this.#play(this.don, t, T.drum * (at ? 0.55 : 1), to, { rate: 0.8, send: 0.35 });
+    if (T.pluck && chord && Number.isInteger(at * 2)) { const k = T.pluck[at * 2]; if (k !== null) this.#play(this.#string(hz(chord[k % chord.length] + (k ? 12 : 12)), false), t, 0.085, this.calm, { pan: 0.35 - k * 0.22, send: 0.5 }); }
+    for (const [b, note, beats] of T.tune[n]) if (b === at) {
+      if (by === 'koto' || by === 'both') { this.#play(this.#string(hz(note), false), t, 0.3, to, { pan: -0.12, send: 0.45 }); if (beats >= 1.5) this.#play(this.#string(hz(note), false), t + 0.09, 0.07, this.echo); }
+      if (by === 'flute' || by === 'both') this.#flute(t, hz(note), beats * long * 0.96, by === 'both' ? 0.06 : 0.075, to);
+      if (by === 'voices') { this.#voices(t, [hz(note - 24), hz(note - 12)], beats * long, 0.07, to, 0.18); }
+      if (by === 'bell') this.#steel(t, hz(note), 3.2, 0.035, { send: 0.9, to });
+    }
+  }
+
   // ---- the piece ----
   #compose(step, t) {
-    const at = step % 16, bar = Math.floor(step / 16), four = bar % 4, eight = bar % 8, war = this.battle;
-    if (at === 0) { // the ground everything stands on
+    const at = step % 16, bar = Math.floor(step / 16), four = bar % 4, eight = bar % 8, war = this.battle, story = this.theme !== undefined && this.story;
+    if (story) { if (this.theme !== this.#playing) { this.#playing = this.theme; this.#since = step; } if (this.#playing && (war < 0.5 || THEMES[this.#playing].loud)) this.#sing(step - this.#since, t); if (war < 0.03) return; }
+    if (at === 0 && !story) { // the ground everything stands on
       this.#voices(t, [tone(ROOTS[eight], -2), tone(ROOTS[eight] === 0 ? 3 : ROOTS[eight], -2)], 16 * STEP, 0.05, this.music, 0.7);
       if (eight === 0 || eight === 4) this.#play(this.sub, t, 0.3, this.calm, { rate: 1 });
     }
     // Wandering: a slow heart, a few drops of koto, a flute far away.
-    if (war < 0.5) {
+    if (war < 0.5 && !story) {
       if (bar % 2 === 0 && (at === 0 || at === 3)) this.#play(this.don, t, at ? 0.12 : 0.2, this.calm, { rate: 0.8, send: 0.3 });
       for (const [s, d] of KOTO[eight]) if (s === at) for (const p of [-0.3, 0.3]) { this.#play(this.#string(tone(d, 0), false), t + (p + 0.3) * 0.012, 0.3, this.calm, { pan: p, rate: 1 + p * 0.004, send: 0.35 }); this.#play(this.#string(tone(d, 0), false), t, 0.09, this.echo); }
       for (const [s, d, n] of FLUTE[eight] ?? []) if (s === at) this.#flute(t, tone(d, 0), n * STEP * 1.1, 0.085, this.calm);
@@ -163,7 +188,7 @@ export class Sound {
     const { ctx } = this, now = ctx.currentTime; if (ctx.state !== 'running') return;
     const ease = (p, v, time = 0.25) => p.setTargetAtTime(v, now, time);
     ease(this.wind.g.gain, (0.03 + wind * 0.2) * (1 - indoor * 0.75)); ease(this.wind.f.frequency, 220 + wind * 460); ease(this.leaves.g.gain, wind * wind * 0.05 * (1 - indoor * 0.8));
-    ease(this.water.g.gain, 0.08 * Math.max(0, 1 - water / 22) ** 2); ease(this.fire.g.gain, 0.045 * Math.max(0, 1 - fire / 12) ** 2 * (0.6 + 0.4 * Math.random()), 0.05); ease(this.spirit.gain, spirit * (1 - this.battle * 0.6), 0.8);
+    ease(this.water.g.gain, 0.08 * Math.max(0, 1 - water / 22) ** 2); ease(this.fire.g.gain, 0.045 * Math.max(0, 1 - fire / 12) ** 2 * (0.6 + 0.4 * Math.random()), 0.05); ease(this.spirit.gain, this.story ? 0 : spirit * (1 - this.battle * 0.6), 0.8);
     this.battle = Math.max(0, Math.min(1, this.battle + (fight ? dt / 2.5 : -dt / 9)));
     if (fight && this.#calmNow && this.battle > 0) { // one held breath, then everything
       this.#calmNow = false; this.battle = Math.max(this.battle, 0.4);
@@ -181,6 +206,13 @@ export class Sound {
     o.frequency.setValueAtTime(3900, t); o.frequency.linearRampToValueAtTime(3300, t + 2.4); l.frequency.setValueAtTime(17, t); l.frequency.linearRampToValueAtTime(8, t + 2.4); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.4); g.gain.linearRampToValueAtTime(0, t + 2.4); m.gain.setValueAtTime(v, t); m.gain.linearRampToValueAtTime(0, t + 2.4);
     l.connect(m).connect(g.gain); o.connect(g).connect(p).connect(this.room); o.start(t); l.start(t); o.stop(t + 2.5); l.stop(t + 2.5);
   }
+
+  // ---- the story ----
+  // A word appears: a small soft drum, a different one for everybody.
+  word(name) { const t = this.ctx.currentTime + 0.001; let n = 0; for (const ch of name) n = (n * 31 + ch.charCodeAt(0)) % 97; this.#play(this.do, t, 0.075, this.sounds, { rate: 1.5 + n / 60 + Math.random() * 0.12, send: 0.12 }); }
+  anvil(far) { const v = 0.09 * Math.max(0, 1 - far / 22) ** 2, t = this.ctx.currentTime + 0.001; if (v > 0.002) { this.#steel(t, 1320, 1.1, v, { send: 0.5 }); this.#play(this.rim, t, v * 3, this.sounds, { rate: 0.8, send: 0.2 }); } }
+  // Very far away, behind the mist: somebody laughs.
+  laugh() { const t = this.ctx.currentTime + 0.05; [0, 0.17, 0.33, 0.48, 0.66].forEach((d, i) => { const { ctx } = this, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(430 - i * 24, t + d); o.frequency.linearRampToValueAtTime(330 - i * 20, t + d + 0.12); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 2.5; g.gain.setValueAtTime(0.0001, t + d); g.gain.linearRampToValueAtTime(0.05, t + d + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.14); o.connect(f).connect(g).connect(this.room); o.start(t + d); o.stop(t + d + 0.16); }); }
 
   level(name, v) { this.#levels[name] = v; if (!this.muted) this[name].gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
   mute() { this.muted = !this.muted; for (const n of ['music', 'sounds']) this[n].gain.setTargetAtTime(this.muted ? 0 : this.#levels[n], this.ctx.currentTime, 0.05); return this.muted; }

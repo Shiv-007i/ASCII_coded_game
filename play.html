@@ -135,6 +135,14 @@
                 <rect x="27" y="27" width="46" height="46" rx="4" />
               </svg>
             </div>
+            <div
+              id="cam-stick"
+              class="stick cam-stick"
+              role="application"
+              aria-label="Camera stick, double tap to recenter"
+            >
+              <div id="cam-stick-cap" class="stick-cap"></div>
+            </div>
           </div>
         </div>
 
@@ -150,6 +158,12 @@
             </span>
           </div>
           <p id="status" class="status" aria-live="polite">Tap to begin</p>
+          <p id="story-act" class="story-act" aria-live="polite" hidden>
+            <svg class="story-act-cross" viewBox="0 0 100 100" aria-hidden="true">
+              <path d="M30 30 L70 70 M70 30 L30 70" />
+            </svg>
+            <span id="story-act-text" class="story-act-text"></span>
+          </p>
           <div
             id="camera-pad"
             class="camera-pad"

@@ -16,7 +16,7 @@ const PUBLIC = process.env.PUBLIC === '1';
 const PORT = Number(process.env.PORT) || 3220; // this laptop: plain http, localhost counts as secure
 const PHONE_PORT = Number(process.env.PHONE_PORT) || 8444; // phones: https, or tilt stays silent
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json' };
-const PAGES = { '/': '/index.html', '/multiplayer': '/index.html', '/demo': '/index.html', '/play': '/play.html' };
+const PAGES = { '/': '/index.html', '/multiplayer': '/index.html', '/demo': '/index.html', '/story': '/index.html', '/play': '/play.html' };
 
 const vite = DEV && await (await import('vite')).createServer({ root: ROOT, appType: 'mpa', server: { middlewareMode: true, hmr: false, allowedHosts: true, fs: { deny: ['.certs/**', '.env*', '.git/**', '.gemini-team/**'] } } });
 

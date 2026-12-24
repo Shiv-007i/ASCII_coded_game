@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ID } from '../kit.js';
 import { U, COMMON, LIGHTING } from '../surface.js';
-import { WORLD, height, road, grassDensity, emptiness } from './terrain.js';
+import { WORLD, height, road, grassDensity, emptiness, STREET } from './terrain.js';
 
 const MAP_SIZE = 384;
 const GRID_SEGS = 220;
@@ -80,7 +80,7 @@ export function createGround() {
         vec4 m = texture2D(uMap, uv);
         float rd = m.g;
         float density = m.b;
-        float empty = m.a;
+        float empty = m.a * (1. - uWinter);
         float id = rd > 0.5 ? ${roadId} : ${groundId};
 
         float camDist = distance(vP, uEye);
@@ -147,6 +147,15 @@ export function createGround() {
         vec3 stoneCol = mix(vec3(0.24, 0.21, 0.18), vec3(0.35, 0.30, 0.24), hash(stoneCell + 19.7));
         albedo = mix(albedo, stoneCol, stoneMask * 0.82);
 
+        // The village street: pale slabs laid in uneven rows, worn smooth in the middle, petals in the joints.
+        float mid = abs(vP.x - ${STREET.x.toFixed(1)}), paved = smoothstep(4.0, 3.7, mid + (nMid - .5) * .25) * smoothstep(${(STREET.from - 2).toFixed(1)}, ${STREET.from.toFixed(1)}, vP.z + nFine) * smoothstep(${(STREET.to + 4).toFixed(1)}, ${(STREET.to + 2.5).toFixed(1)}, vP.z + nFine);
+        if (paved > .001) {
+          float line = floor(vP.z / 1.12), across = vP.x + hash(vec2(line, 3.)) * 2.1, wide = 1.3 + .5 * hash(vec2(line, 9.)); vec2 cell = vec2(floor(across / wide), line), f = vec2(fract(across / wide) * wide, fract(vP.z / 1.12) * 1.12);
+          float rimS = min(min(f.x, wide - f.x), min(f.y, 1.12 - f.y)), joint = smoothstep(.015, .06, rimS + (nMicro - .5) * .03), edgeS = smoothstep(3.35, 3.42, mid);
+          vec3 slab = mix(vec3(.30, .265, .285), vec3(.43, .37, .36), hash(cell + 2.7)) * (.86 + .22 * nFine) * (1. + .12 * smoothstep(2.4, .4, mid)); slab = mix(slab, vec3(.23, .205, .235), edgeS);
+          slab *= mix(1., .42 + .58 * joint, 1. - smoothstep(16., 46., camDist)); slab = mix(slab, vec3(.62, .34, .40), (1. - joint) * nearDetail * step(.55, hash(floor(vP.xz * 9.))) * .8);
+          albedo = mix(albedo, slab, paved); }
+
         // Fallen leaves as sparse small warm specks fading cleanly with distance.
         vec2 leafP = pRot * 4.2 + 5.3;
         vec2 leafCell = floor(leafP);
@@ -165,6 +174,7 @@ export function createGround() {
         vec3 leafCol = mix(vec3(0.34, 0.14, 0.05), vec3(0.44, 0.27, 0.08), hash(leafCell + 5.1));
         albedo = mix(albedo, leafCol, leafMask * 0.85);
 
+        albedo = mix(albedo, vec3(.70, .76, .90) * (.9 + .16 * nMid), uWinter * smoothstep(.95, .35, roadMix * (.55 + .45 * nFine)));
         vec3 N = normalize(vN);
         vec3 c = shade(albedo, normalize(mix(N, vec3(0.0, 1.0, 0.0), afar * 0.7)), vP, mix(0.1, 0.58, afar * smoothstep(0.02, 0.4, density)), 0.0, 0.0);
         c = atmosphere(c, vP);

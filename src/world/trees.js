@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit, ID, rng, clamp, lerp, smooth } from '../kit.js';
 import { surface } from '../surface.js';
-import { height, pondDistance, roadDistance, n2, PLACES, START } from './terrain.js';
+import { height, inStreet, pondDistance, roadDistance, n2, PLACES, START } from './terrain.js';
 
 function makeTaperedTube(points, rStart, rEnd, tubSeg = 6, radSeg = 5, flare = 0, seedPhase = 0) {
   const curve = new THREE.CatmullRomCurve3(points);
@@ -461,7 +461,7 @@ function createTreeGeometries() {
   const cedar2 = buildCedarVariant(606, 14.2, 10, 205);
 
   // Sakura: wide, low crowns, almost white where the light falls.
-  const blossom = { base: '#f08fb0', alt: '#f9bfd0', warm: '#fff0f2' };
+  const blossom = { base: '#d9417f', alt: '#ee74a8', warm: '#ffb9d6' };
   const sakura1 = buildMapleVariant(707, 6.2, blossom, [
     { x: -1.9, y: 3.3, z: 0.9, rx: 1.6, ry: 0.85, rz: 1.45, cards: 300, branch: true },
     { x: 1.95, y: 3.5, z: 0.7, rx: 1.65, ry: 0.85, rz: 1.5, cards: 300, branch: true },
@@ -519,6 +519,7 @@ function distToViewLine(x, z) {
 }
 
 function isValidTreePos(x, z, placed, minDist = 4.5, checkWedge = true) {
+  if (inStreet(x, z, 2)) return false;
   // Keep the evening sun whole when seen from the start.
   const sunSide = Math.atan2(x - START.x, START.z - z);
   if (sunSide > 0.02 && sunSide < 0.36 && Math.hypot(x - START.x, z - START.z) < 105) return false;
@@ -591,7 +592,7 @@ export function createTrees() {
   };
   const { arena } = PLACES;
   for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2 + 0.1; if (Math.abs(Math.sin(a)) > 0.42) { const far = arena.flat + 3 + rand() * 3; bloom(arena.x + Math.sin(a) * far, arena.z + Math.cos(a) * far); } }
-  for (const [x, z] of [[-6, 27], [8, 30], [-9, 38], [5, 44], [-6, 52], [-13, 21], [-11.5, -2], [-34, 22], [-36, -3], [-16, 25], [12, -40], [-13, -42], [15, -52], [44, -14], [58, -12], [-54, -10], [-40, -30], [16, 22], [33, 24], [36, -22]]) bloom(x, z);
+  for (const [x, z] of [[-6, 27], [8, 26], [-3.6, 44.2], [5.6, 48.2], [-3.6, 56.2], [5.6, 60.4], [-3.6, 68.4], [5.6, 72.6], [-15, 41], [-16, 52], [-15, 64], [15, 56], [16, 68], [-9, 80], [11, 80], [-13, 21], [-11.5, -2], [-34, 22], [-36, -3], [-16, 25], [12, -40], [-13, -42], [15, -52], [44, -14], [58, -12], [-54, -10], [-40, -30], [16, 22], [33, 24], [36, -22]]) bloom(x, z);
 
   // Frame the road near the start with two big pines, one on each side
   addTree(0, -6.5, 14.8, rand() * Math.PI * 2, 1.16);

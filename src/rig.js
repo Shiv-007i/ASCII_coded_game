@@ -35,7 +35,8 @@ function skinTube(rings, sides, id) {
     for (let i = 0; i < sides; i++) {
       const q = (i / sides) * Math.PI * 2; pos.push(r.at.x + Math.sin(q) * r.rx, r.at.y, r.at.z + Math.cos(q) * r.rz);
       c.set(typeof r.color === 'function' ? r.color(Math.sin(q) * r.rx, Math.cos(q)) : r.color); col.push(c.r, c.g, c.b); mat.push(id, 0, 0);
-      for (let k = 0; k < 4; k++) { si.push(r.bones[k]?.[0] ?? 0); sw.push(r.bones[k]?.[1] ?? 0); }
+      const bones = typeof r.bones === 'function' ? r.bones(Math.sin(q)) : r.bones;
+      for (let k = 0; k < 4; k++) { si.push(bones[k]?.[0] ?? 0); sw.push(bones[k]?.[1] ?? 0); }
       if (j) { const a = (j - 1) * sides + i, b = (j - 1) * sides + ((i + 1) % sides); index.push(a, a + sides, b, b, a + sides, b + sides); }
     }
   });
@@ -59,7 +60,7 @@ export class Rig {
     for (const name of ['upper', 'fore', 'thigh', 'shin', 'foot']) this[name] = [0, 1].map((i) => this.bones[n[name + i]]);
 
     // The body itself: a robe that folds at the waist, crossed at the chest, and four limbs that bend.
-    const open = (y) => Math.max(0, (y - 1.3) * 0.42);
+    const open = (y) => (look.closed ? 0 : Math.max(0, (y - 1.3) * 0.42)); // closed: the collar is sewn on by folk.js
     parts.push(skinTube(along([[0.79, 0.185], [0.93, 0.186], [1.07, 0.155], [1.2, 0.168], [1.37, 0.196], [1.47, 0.18], [1.53, 0.105], [1.57, 0.062], [1.66, 0.054]], 30, (y, r) => {
       const w = smooth(1.02, 1.22, y); return { at: V(0, y, y > 1.5 ? 0.008 : 0), rx: r * (y > 1.52 ? 1 : 1.07 * (look.slim ?? 1)), rz: r * (y > 1.52 ? 1 : 0.8 * (look.slim ?? 1)), // slim: closer to the body, so the plates lie on top
         bones: [[n.hips, 1 - w], [n.chest, w]],
@@ -74,6 +75,12 @@ export class Rig {
         const f = smooth(ly - 0.36, ly - 0.54, y), c = smooth(ly - 0.12, ly + 0.05, y) * 0.6; return { at: V(lx, y, 0), rx: r, rz: r, bones: [[n[`thigh${i}`], (1 - f) * (1 - c)], [n[`shin${i}`], f], [n.hips, c]], color: y > ly - 0.62 ? look.hakama : look.sock };
       }), 16, B));
     }
+    // A kimono down to the ankles: each side goes with its own leg, the middle with both, so it opens and closes with every step.
+    if (look.skirt) parts.push(skinTube(along([[1.07, 0.158], [0.95, 0.192], [0.7, 0.2], [0.4, 0.205], [look.hem ?? 0.13, 0.222]], 22, (y, r) => {
+      const hang = smooth(0.98, 0.6, y), low = smooth(0.62, 0.36, y);
+      return { at: V(0, y, 0), rx: r * 1.02, rz: r * 0.86, color: y > 0.98 ? look.belt : y < (look.hem ?? 0.13) + 0.07 ? look.under : look.skirt,
+        bones: (side) => { const left = smooth(-0.55, 0.55, side), legs = [[left, 0], [1 - left, 1]].map(([w, i]) => [n[`${low > 0.5 ? 'shin' : 'thigh'}${i}`], w * hang * 0.86]); return [[n.hips, 1 - hang * 0.86], ...legs]; } };
+    }), 36, B));
     // Plates, hands and shoes: stiff, each on its own bone.
     const wear = (kit, name) => {
       if (!kit?.parts.length) return;

@@ -103,13 +103,14 @@ export function createDuelUI(root) {
       return btn;
     };
 
-    const mp = makeChoice('multiplayer', 'Multiplayer', '対戦', 'Two phones, two samurai', '1');
-    const demo = makeChoice('demo', 'Demo', '演武', 'Walk the world and try every combo', '2');
-    choices.append(mp, demo);
+    const story = makeChoice('story', 'Story', '物語', 'A village lives one evening again and again', '1');
+    const mp = makeChoice('multiplayer', 'Multiplayer', '対戦', 'Two phones, two samurai', '2');
+    const demo = makeChoice('demo', 'Demo', '演武', 'Walk the world and try every combo', '3');
+    choices.append(story, mp, demo);
     wrap.append(choices);
     root.append(wrap);
     screenEl = wrap;
-    mp.focus();
+    story.focus();
 
     setKeyHandler((e) => {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
@@ -118,12 +119,9 @@ export function createDuelUI(root) {
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
         e.preventDefault();
         moveFocus(1);
-      } else if (e.key === '1') {
+      } else if (['1', '2', '3'].includes(e.key)) {
         e.preventDefault();
-        onPick && onPick('multiplayer');
-      } else if (e.key === '2') {
-        e.preventDefault();
-        onPick && onPick('demo');
+        onPick && onPick(['story', 'multiplayer', 'demo'][e.key - 1]);
       }
     });
   }

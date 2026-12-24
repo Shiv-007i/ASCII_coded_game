@@ -29,6 +29,16 @@ After the opening, choose **Multiplayer**. Both players scan the same code. The 
 
 All numbers are in `src/rules.js`.
 
+## The story (`/story`)
+
+Kasumi, a village that lives one evening again and again. Part one is playable: the road, three crows, the street, supper, the Frost, and again (10 to 15 minutes). It saves by itself after every scene.
+
+- Text only. ✕, □, Enter, Space or a click goes on; ▲ and ▼ choose an answer.
+- The village has natural edges: bamboo, stone and mist. Kage says himself why he will not go further.
+- On the phone the story has its own controller: a camera stick between the four buttons.
+- Nobody draws a sword in the street. In a fight, hold ○ to guard, tap it at the last moment to parry, ✕ with a direction rolls.
+- The scenes are plain async functions in `src/story/part1.js`; `story.js` runs them, `folk.js` builds the villagers, `brawl.js` fights one against several, `themes.js` holds the music as notes. All of the music is original.
+
 ## Your phone as the controller
 
 1. Put the phone on the same Wi-Fi and scan the code in the panel on the right.

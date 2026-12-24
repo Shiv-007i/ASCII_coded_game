@@ -282,6 +282,55 @@ html, body {
 }
 .camera-label { font-size: max(9px, 2.2vmin); letter-spacing: 0.22em; text-transform: uppercase; pointer-events: none; }
 
+.cam-stick { display: none; }
+.story-act { display: none; }
+
+/* Story layout: camera stick centered inside a roomier diamond; center shows status and act */
+body.story .diamond { width: calc(70vmin * var(--k)); height: calc(70vmin * var(--k)); }
+body.story .diamond .btn { width: calc(17.5vmin * var(--k)); height: calc(17.5vmin * var(--k)); }
+body.story .cam-stick { display: block; pointer-events: auto; touch-action: none; cursor: grab; }
+body.story .cam-stick.is-active { border-color: color-mix(in srgb, var(--glow) 55%, var(--surface-edge)); }
+.stick.is-recentering {
+  border-color: var(--glow);
+  box-shadow: inset 0 0 4vmin color-mix(in srgb, var(--glow) 40%, transparent),
+    0 0 3.2vmin color-mix(in srgb, var(--glow) 55%, transparent);
+}
+body.story .camera-pad { display: none; }
+body.story .center-col { gap: 0; }
+body.story .center-col::after { content: ''; margin-bottom: auto; }
+body.story .status { margin-top: auto; }
+body.story .story-act {
+  margin: 2.6vmin 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.6vmin;
+  color: var(--ink);
+  pointer-events: none;
+}
+body.story .story-act[hidden] { display: none; }
+.story-act-cross {
+  width: max(22px, 5.2vmin);
+  height: max(22px, 5.2vmin);
+  flex-shrink: 0;
+  padding: 0.9vmin;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--cross) 42%, transparent);
+  background: linear-gradient(180deg, var(--surface-hi), var(--surface-lo));
+  box-shadow: var(--bevel);
+  fill: none;
+  stroke: var(--cross);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+.story-act-text {
+  font-size: max(16px, 4.4vmin);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
 /* Settings sheet */
 .settings-backdrop {
   position: fixed;

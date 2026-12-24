@@ -7,6 +7,8 @@ export const U = {
   uTime: { value: 0 }, uWind: { value: 1 }, uGust: { value: 0 },
   uSunDir: { value: V3() }, uSun: { value: V3() }, uSky: { value: V3() }, uBounce: { value: V3() },
   uFog: { value: V3() }, uZenith: { value: V3() }, uVoid: { value: V3() }, uRim: { value: V3() },
+  uStill: { value: 0 }, // 1 during a film shot: nothing dissolves in front of the camera
+  uWinter: { value: 0 }, // 1: the snowy road before the village
   uFogDensity: { value: 0.01 }, uLantern: { value: 0 }, uDisc: { value: 0.1 },
   uLights: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 0, 0)) },
   uShadow: { value: null }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowHim: { value: null }, uShadowHimMatrix: { value: new THREE.Matrix4() }, uShadowPass: { value: 0 },
@@ -20,7 +22,7 @@ export const U = {
 };
 
 export const COMMON = /* glsl */ `
-uniform float uTime, uWind, uGust, uFogDensity, uLantern, uShadowPass;
+uniform float uTime, uWind, uGust, uFogDensity, uLantern, uShadowPass, uWinter;
 uniform vec3 uSunDir, uSun, uSky, uBounce, uFog, uVoid, uRim, uHero, uRival, uEye;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){
@@ -36,7 +38,7 @@ float gust(vec2 p){
 export const LIGHTING = /* glsl */ `
 // The colour of a field of grass seen as a whole. The far blades and the ground between them share it.
 vec3 turf(vec2 p){ return mix(vec3(.115, .118, .042), vec3(.19, .16, .062), smoothstep(.28, .74, vnoise(p * .042 + 2.3))) * mix(.9, 1.1, vnoise(p * .35)); }
-uniform vec4 uLights[8];
+uniform vec4 uLights[8]; uniform float uStill;
 uniform sampler2D uShadow, uShadowHim; // the land, which stands still, and the samurai
 uniform mat4 uShadowMatrix, uShadowHimMatrix;
 float shadowAt(vec3 P, vec3 N){
@@ -73,7 +75,7 @@ vec3 atmosphere(vec3 c, vec3 P){
   c = mix(c, uFog, f);
   // Emptiness is dark underfoot, but reads as mist from afar.
   vec3 empty = mix(uVoid, uFog, .75 * smoothstep(25., 120., d));
-  return mix(c, empty, smoothstep(74., 146., length(P.xz)));
+  return mix(c, empty, smoothstep(74., 146., length(P.xz)) * (1. - uWinter));
 }
 // Anything standing between the camera and a fighter dissolves instead of hiding him.
 bool covers(vec3 P, vec3 who){
@@ -85,7 +87,7 @@ bool covers(vec3 P, vec3 who){
   return r < mix(.75, 1.5, hash(floor(gl_FragCoord.xy * .5)));
 }
 bool hides(vec3 P){
-  if (uShadowPass > .5) return false;
+  if (uShadowPass > .5 || uStill > .5) return false;
   if (distance(P, uEye) < mix(1.1, 2.8, hash(floor(gl_FragCoord.xy * .5) + 5.))) return true;
   return covers(P, uHero) || (uRival.y > -900. && covers(P, uRival));
 }`;
@@ -147,6 +149,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false) => new THREE.S
       float id = floor(vMat.x + .5);
       bool hero = vMat.x > 9.5 && vMat.x < 11.5, leaf = id == 4.;
       if (!hero && hides(vP)) discard;
+      if (!hero && id != 9.) dye = mix(dye, vec3(.74, .79, .92), uWinter * smoothstep(.3, .75, normalize(vN).y * (gl_FrontFacing ? 1. : -1.) + (vnoise(vP.xz * 3.) - .5) * .5));
       // The second, sharp drawing of a character: whatever the world hides stays hidden.
       if (uCrisp > .5) { float z = textureLod(uDepth, gl_FragCoord.xy / uScreen, 0.).r; if (.1 * 900. / (900. - gl_FragCoord.z * 899.9) > .1 * 900. / (900. - z * 899.9) + .3) discard; }
       #ifdef SOLID
@@ -192,7 +195,9 @@ export const makeSurface = (pattern, own = NOBODY, solid = false) => new THREE.S
         float edge = 1. - facing, rim = smoothstep(.66, .82, edge);
         lit *= 1. - .55 * smoothstep(.5, .66, edge) * (1. - metal * .6);
         lit += rim * .8 * mix(mix(vec3(.3, .62, 1.2), vec3(1.4, .62, .22), smoothstep(-.4, .4, dot(N, side))), uAura.rgb * 1.5 + .12, min(uAura.w, 1.)) * (id == 11. ? .5 : .95);
-        for (int i = 0; i < 8; i++) { vec3 d = uLights[i].xyz - vP; float r2 = dot(d, d); lit += dye * vec3(1., .55, .2) * uLights[i].w * max(dot(N, d) / sqrt(r2 + .01), 0.) * 5. / (1. + r2 * .4); }
+        vec3 lamps = vec3(0.); // right beside a lantern a face is warm, not white
+        for (int i = 0; i < 8; i++) { vec3 d = uLights[i].xyz - vP; float r2 = dot(d, d); lamps += vec3(1., .55, .2) * uLights[i].w * max(dot(N, d) / sqrt(r2 + .01), 0.) * 5. / (1. + r2 * .4); }
+        lit += dye * lamps / (1. + lamps.r * .75);
         lit += dye * thread * 1.15; // the gold glows by itself
         c = mix(c, lit * 1.4 + dye * vec3(.03, .035, .06), uSpirit);
       }

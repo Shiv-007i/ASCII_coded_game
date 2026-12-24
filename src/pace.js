@@ -13,7 +13,7 @@ export class Pace {
       // Is it the processor that is late? Then a smaller picture would not help, but simpler cloth does.
       if (work > 5 && !this.simple) { this.simple = true; this.#slow = 0; return level; }
       // Two steps down and no faster? Then the browser itself holds the brake (battery saver, slow screen): back to the good picture.
-      if (this.#before.length > 1 && fps < this.#before.at(-2) * 1.08) { this.best = fps; this.#slow = this.#fast = this.#drops = 0; this.#before = []; return level - 2; }
+      if (this.#before.length > 1 && fps < this.#before.at(-2) * 1.08) { this.best = fps; this.#slow = this.#fast = this.#drops = 0; this.#before = []; return Math.max(0, level - 2); }
       if (work < 600 / fps && level < this.lowest) { this.#before.push(fps); this.#slow = this.#fast = 0; this.#drops++; return level + 1; }
     }
     // One bad moment is forgiven; a computer that keeps struggling is left alone.
