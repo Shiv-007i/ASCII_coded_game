@@ -427,7 +427,7 @@ function initController() {
   pad.addEventListener('lost', (e) => { releaseAll(); setStatus(e.detail?.replaced ? 'Playing in another tab' : 'Reconnecting…'); });
   pad.addEventListener('tell', (e) => {
     const { kanji = '', name = '', fighter, mode, act } = e.detail ?? {};
-    if (mode === 'story' || mode === 'fight') {
+    if (mode === 'fight') {
       const story = mode === 'story';
       document.body.classList.toggle('story', story);
       if (!story) setAct('');

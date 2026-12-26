@@ -39,7 +39,7 @@ const canvas = document.getElementById('view');
 const state = { curtain: true, text: 0.6, size: 11, glow: 0.8, dusk: 0.8, music: 0.6, sounds: 0.8 };
 const ui = createUI({ onCurtain: setCurtain, onChange: change });
 
-let story = null, renderer; // story: only at /story, see src/story
+let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 } catch {
@@ -88,7 +88,7 @@ solid.add([forgotten([arena, shrines, village, ...street.blocks, ...scenery.stat
 const input = new Input(canvas);
 const player = new Player(canvas, camera, samurai, solid, trees.trunks, input);
 const phone = input.connectPhone();
-input.addEventListener('phone', ({ detail: { seat, on } }) => { if (on && !story) input.phone.tell(seat, { mode: 'fight' }); }); // the story has a controller of its own
+input.addEventListener('phone', ({ detail: { seat, on } }) => { if (on) input.phone.tell(seat, { mode: 'fight' }); });
 phone.then((links) => {
   if (!links) return;
   ui.phone(links, false);
@@ -101,7 +101,7 @@ curtain.overlay.add(duel.group);
 
 // ---- the main menu: over the living world, once he has landed ----
 // Each mode is a page of its own. Leaving one loads a fresh page, so nothing of a fight can follow him into the next.
-const PAGE = /^\/(story|multiplayer|demo)$/.exec(location.pathname)?.[1];
+const PAGE = /^\/(multiplayer|demo)$/.exec(location.pathname)?.[1];
 function leave() { location.href = '/'; }
 addEventListener('popstate', () => location.reload()); // the browser's own back button
 let choosing = false, held = 0;
@@ -120,8 +120,7 @@ async function controls() {
 }
 async function enter(what) {
   if (what !== 'multiplayer') await controls(); // the duel has a lobby of its own
-  if (what === 'story') { document.body.classList.add('intro-on'); const { Story } = await import('./story/story.js'); story = new Story({ scene, camera, curtain, fx, input, player, samurai, rival, solid, grass, lamps, feast, trees: trees.trunks, sound: () => sound, leave }); story.play(); }
-  else if (what === 'multiplayer') { document.body.classList.add('intro-on'); duel.open(await phone); }
+  if (what === 'multiplayer') { document.body.classList.add('intro-on'); duel.open(await phone); }
   else { player.frozen = false; document.body.classList.remove('intro-on'); ui.hint(true); }
 }
 function menu() {
@@ -176,15 +175,15 @@ function listen(dt) {
   const s = samurai, p = s.position; tread(s); if (duel.on) tread(rival);
   for (const [e, move] of fx.heard.splice(0)) {
     sound?.on(e, move);
-    if (!duel.on && !story && (e === 'parry' || e === 'quake' || e === 'slam')) input.phone?.buzz(0, e === 'parry' ? [20, 30, 50] : 90); // felt in the hand
+    if (!duel.on && (e === 'parry' || e === 'quake' || e === 'slam')) input.phone?.buzz(0, e === 'parry' ? [20, 30, 50] : 90); // felt in the hand
   }
   for (const bits of player.log.splice(0)) if (!duel.on) ui.press(bits);
   second.log.length = 0; if (duel.on) for (const [i, q] of [player, second].entries()) if (q.combo) { const { name, kanji } = q.combo; input.phone?.tell(i, { name, kanji }); q.combo = null; }
-  if (player.combo) { const { name, kanji } = player.combo; if (!story) ui.perform(player.combo); input.phone?.tell(0, { name, kanji }); player.combo = null; }
+  if (player.combo) { const { name, kanji } = player.combo; ui.perform(player.combo); input.phone?.tell(0, { name, kanji }); player.combo = null; }
   for (const [x, z, power] of fx.pulses.splice(0)) curtain.pulse(x, z, power);
-  sound?.update(dt, { wind: gust(p.x, p.z), fight: story ? story.brawl.fighting : duel.on ? duel.state === 'ready' || duel.state === 'fight' : s.sword.busy && !choosing, spirit: 1 - curtain.wipe, indoor: player.indoor, life: story?.life.loud ?? 0,
+  sound?.update(dt, { wind: gust(p.x, p.z), fight: duel.on ? duel.state === 'ready' || duel.state === 'fight' : s.sword.busy && !choosing, spirit: 1 - curtain.wipe, indoor: player.indoor, life: 0,
     fire: Math.min(...lamps.slice(0, 8).map((l) => l.d)), water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, bell: Math.hypot(p.x - PLACES.bell.x, p.z - PLACES.bell.z) });
-  if (!duel.on) sound?.place.update(dt, { x: p.x, z: p.z, wind: gust(p.x, p.z), night: clamp(0.75 - U.uSunDir.value.y * 1.6), winter: U.uWinter.value, truth: U.uTruth.value, indoor: player.indoor ? 1 : 0, sad: story ? 0.4 : 0, fight: story?.brawl.fighting, talking: story?.talk.busy,
+  if (!duel.on) sound?.place.update(dt, { x: p.x, z: p.z, wind: gust(p.x, p.z), night: clamp(0.75 - U.uSunDir.value.y * 1.6), winter: U.uWinter.value, truth: U.uTruth.value, indoor: player.indoor ? 1 : 0, sad: 0,
     water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, mill: Math.hypot(p.x - PLACES.mill.x, p.z - PLACES.mill.z), street: clamp(1 - Math.abs(p.x) / 26) * clamp((82 - p.z) / 10) * clamp((p.z + 10) / 10) });
 }
 
@@ -240,8 +239,8 @@ function measure(real) {
 
 let call = 6, time = 0, last = performance.now(), walked = 0;
 function step(real) {
-  if (sound) { sound.story = !!story; sound.winter = U.uWinter.value > 0.4; } story?.before(real);
-  const cast = story ? story.cast : duel.on ? [samurai, rival] : [samurai];
+  if (sound) { sound.winter = U.uWinter.value > 0.4; }
+  const cast = duel.on ? [samurai, rival] : [samurai];
   if (duel.on) duel.update(real); else if (choosing) choose();
   const dt = real * fx.update(real, cast, camera);
   time += dt;
@@ -250,10 +249,9 @@ function step(real) {
   U.uTime.value = time; U.uGust.value += dt * (2.2 + U.uWind.value * 3.4);
   player.update(dt, real, fx);
   if (duel.on) { second.update(dt, real, fx); duel.settle(dt); }
-  story?.after(dt, real);
   samurai.shelter = player.indoor;
   for (const s of cast) s.update(dt, time, floorAt);
-  if (duel.on) duel.film(real); else story?.film(real);
+  if (duel.on) duel.film(real);
   scenery.update(time); ghosts.update(time, samurai.position, camera.position); town.update(time, samurai.position);
   pond.update(dt, time, samurai.position);
   lightLamps();
@@ -307,4 +305,4 @@ export const game = {
   begin(poster, bare, brief) { landed = true; opening = new Opening({ renderer, curtain, samurai, player, fx, camera, sound: () => sound }, poster, bare, brief); opening.update(0); step(0.001); draw(); },
 };
 player.waiting = () => game.onButton?.();
-if (import.meta.env.DEV) window.kage = { frame, state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, get story() { return story; }, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, input, get sound() { return sound; } };
+if (import.meta.env.DEV) window.kage = { frame, state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, input, get sound() { return sound; } };

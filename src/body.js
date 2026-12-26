@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { aim, ID, Kit, lerp, smooth } from '../kit.js';
+import { aim, ID, Kit, lerp, smooth } from './kit.js';
 
 // The one body all villagers share: thirty bones, one skin, clothes sewn as clothes: a wrapped robe, a sash with its knot, layered
 // collars, sleeves that hang from the arm. Everything is one mesh and one draw call. folk.js decides who wears what.

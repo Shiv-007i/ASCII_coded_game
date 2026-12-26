@@ -4,7 +4,7 @@ import { aim, Kit, ID, clamp, lerp, smooth } from './kit.js';
 import { LOOKS } from './looks.js';
 import { armour } from './armour.js';
 import { Rig } from './rig.js';
-import { clear, closeHand, GESTURES, PALM, QUIET } from './story/body.js';
+import { clear, closeHand, GESTURES, PALM, QUIET } from './body.js';
 import { makeSurface } from './surface.js';
 import { scabbardGeometry, Sword } from './sword.js';
 import { gust, WIND } from './wind.js';

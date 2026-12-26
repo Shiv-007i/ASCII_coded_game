@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { aim, ID, smooth } from './kit.js';
-import { HAND, handBones, handSkin } from './story/body.js';
+import { HAND, handBones, handSkin } from './body.js';
 
 // A real skeleton with one skin over all of it. Its hands are the villagers' (body.js), so everybody can open and close them. Cloth-like body parts bend softly between two bones,
 // plates and hands follow a single one. samurai.js works out where each joint is; here the bones are only placed.

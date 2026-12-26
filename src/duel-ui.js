@@ -103,14 +103,13 @@ export function createDuelUI(root) {
     const wrap = el('div', 'duel-screen duel-menu');
     const choices = el('div', 'duel-choices');
 
-    const story = makeChoice(onPick, 'story', 'Story', '物語', 'A village lives one evening again and again', '1');
-    const mp = makeChoice(onPick, 'multiplayer', 'Multiplayer', '対戦', 'Two phones, two samurai', '2');
-    const demo = makeChoice(onPick, 'demo', 'Demo', '演武', 'Walk the world and try every combo', '3');
-    choices.append(story, mp, demo);
+    const mp = makeChoice(onPick, 'multiplayer', 'Duel', '対戦', 'Two phones, two samurai', '1');
+    const demo = makeChoice(onPick, 'demo', 'Demo', '演武', 'Walk the world and try every combo', '2');
+    choices.append(mp, demo);
     wrap.append(choices);
     root.append(wrap);
     screenEl = wrap;
-    story.focus();
+    mp.focus();
 
     setKeyHandler((e) => {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
@@ -119,9 +118,9 @@ export function createDuelUI(root) {
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
         e.preventDefault();
         moveFocus(1);
-      } else if (['1', '2', '3'].includes(e.key)) {
+      } else if (['1', '2'].includes(e.key)) {
         e.preventDefault();
-        onPick && onPick(['story', 'multiplayer', 'demo'][e.key - 1]);
+        onPick && onPick(['multiplayer', 'demo'][e.key - 1]);
       }
     });
   }
