@@ -27,6 +27,7 @@ const SILK = {
   sashA: { air: 5, wave: 1.5, follow: 0.44 }, sashB: { air: 5, wave: 1.5, follow: 0.44 },
 };
 class Hero {
+  #ways = new Map(); // where elbows and knees pointed a moment ago
   constructor(scene, samurai) {
     this.samurai = samurai; this.scene = scene; const C = samurai.outfit, root = samurai.root;
     scene.updateMatrixWorld(true);
@@ -81,19 +82,38 @@ class Hero {
     const mix = (a, b, t) => { const p = V(), q = Q(), s = V(), p2 = V(), q2 = Q(); a.decompose(p, q, s); b.decompose(p2, q2, s); return M().compose(p.lerp(p2, t), q.slerp(q2, t), ONE); };
     const set = (n, m) => { want[n] = m.clone().multiply(bind[n]); };
     set('Hips', hips); set('Spine', mix(hips, chest, 0.4)); set('Spine1', mix(hips, chest, 0.75)); for (const n of ['Spine2', 'LeftShoulder', 'RightShoulder']) set(n, chest); set('Neck', mix(chest, head, 0.45)); set('Head', head);
-    for (const [n, from, q] of this.limbs) want[n] = M().compose(old[from].position, turn(from).multiply(q), ONE);
+    const joints = [0, 1].map((i) => this.#glide(`knee${i}`, old[`thigh${i}`].position, old[`shin${i}`].position, old[`foot${i}`].position, 13)), ends = {};
+    for (const [i, side] of ['Left', 'Right'].entries()) Object.assign(ends, { [`${side}UpLeg`]: [old[`thigh${i}`].position, joints[i]], [`${side}Leg`]: [joints[i], old[`foot${i}`].position] });
     for (const [i, side] of ['Left', 'Right'].entries()) {
       want[`${side}Foot`] = M().compose(old[`foot${i}`].position.clone().add(V(0, 0.012, 0)), old[`foot${i}`].quaternion.clone().multiply(Q().setFromRotationMatrix(M().extractRotation(bind[`${side}Foot`]))), ONE);
       // The hand closes around what it holds: x of the old forearm is the line of the grip.
-      const h = this.hands[i], fore = old[`fore${i}`], x = V(1, 0, 0).applyQuaternion(fore.quaternion), y = V(0, 1, 0).applyQuaternion(fore.quaternion), full = Q().setFromRotationMatrix(M().makeBasis(x, y, V().crossVectors(x, y))).multiply(h.basis);
+      const h = this.hands[i], fore = old[`fore${i}`], x = V(1, 0, 0).applyQuaternion(fore.quaternion), y = V(0, 1, 0).applyQuaternion(fore.quaternion), raw = Q().setFromRotationMatrix(M().makeBasis(x, y, V().crossVectors(x, y))).multiply(h.basis);
+      // The sword hand never leaves the line of the grip, only its twist is soft. The other one is as free as it is open.
+      const free = this.#ways.get(`free${i}`)?.slerp(raw, this.jumped ? 1 : 1 - Math.exp(-(this.dt ?? 0) * 16)) ?? raw.clone(); this.#ways.set(`free${i}`, free);
+      const full = this.#aim(`grip${i}`, raw.clone(), V(1, 0, 0).applyQuaternion(h.basis.clone().invert()), x); if (i) full.slerp(free, 1 - (this.samurai.fists?.[1] ?? 1));
       const goal = i ? this.samurai.hands?.[1] : this.samurai.hands?.[0], wrist = (goal ?? fore.position.clone().addScaledVector(y, 0.31)).clone().sub(h.grip.clone().applyQuaternion(full)); want[`${side}Hand`] = M().compose(wrist, full.clone().multiply(h.turn), ONE);
-      const way = wrist.clone().sub(fore.position).normalize(), now = h.foreWay.clone().applyQuaternion(full); want[`${side}ForeArm`] = M().compose(fore.position, Q().setFromUnitVectors(now, way).multiply(full).multiply(h.fore), ONE);
+      const elbow = this.#glide(`elbow${i}`, old[`upper${i}`].position, fore.position, wrist, 15); ends[`${side}Arm`] = [old[`upper${i}`].position, elbow];
+      const way = wrist.clone().sub(elbow).normalize(), now = h.foreWay.clone().applyQuaternion(full); want[`${side}ForeArm`] = M().compose(elbow, this.#aim(`${side}ForeArm`, Q().setFromUnitVectors(now, way).multiply(full).multiply(h.fore), h.foreWay.clone().applyQuaternion(h.fore.clone().invert()), way), ONE);
       const ease = 1 - Math.exp(-(this.dt ?? 0.016) * 14), shut = this.shut[i] += ((this.samurai.fists?.[i] ?? 1) - this.shut[i]) * ease; // fingers take their time
       h.curls.forEach((c, j) => { if (!c) return; const finger = Math.floor(j / 3), late = shut * (1 + finger * 0.05) + (1 - shut) * 0.07 * Math.sin((this.time ?? 0) * 1.9 + finger * 0.8 + i * 2); c.b.quaternion.copy(c.rest).premultiply(Q().setFromAxisAngle(c.axis, 0.14 + finger * 0.03 * (1 - shut) + late * 0.63)); }); // one after the other, never like a claw
       h.thumb.forEach((c, j) => { if (c) c.b.quaternion.copy(c.rest).premultiply(Q().setFromAxisAngle(c.axis, shut * (j ? 0.35 : 0.12))); });
     }
+    for (const [n, from, q] of this.limbs) { const [a, b] = ends[n], way = b.clone().sub(a).normalize(); want[n] = M().compose(a, this.#aim(n, turn(from).multiply(q), DOWN.clone().applyQuaternion(q.clone().invert()), way), ONE); }
     const done = new Map(), space = (o) => { if (done.has(o)) return done.get(o); const n = o.name.replace(/^mixamorig:?/, ''); let m; if (o === this.scene) m = M(); else if (want[n]) m = want[n]; else { o.updateMatrix(); m = space(o.parent).clone().multiply(o.matrix); } done.set(o, m); return m; };
     for (const o of this.order) { const n = o.name.replace(/^mixamorig:?/, ''); if (want[n]) space(o.parent).clone().invert().multiply(want[n]).decompose(o.position, o.quaternion, o.scale); }
+  }
+  // An elbow or a knee between two ends that must stay where they are. Which way it points may only change gradually: the old movements let it
+  // jump to the other side from one picture to the next. rate: how fast it follows, per second.
+  #glide(key, a, mid, b, rate) {
+    const axis = b.clone().sub(a).normalize(), out = mid.clone().sub(a), along = out.dot(axis), side = out.addScaledVector(axis, -along), far = side.length(), was = this.#ways.get(key);
+    if (!was || this.jumped) { this.#ways.set(key, side.clone()); return mid.clone(); }
+    was.lerp(side, 1 - Math.exp(-(this.dt ?? 0) * rate)); const way = was.clone().addScaledVector(axis, -was.dot(axis)); if (way.lengthSq() < 1e-6) return mid.clone();
+    return a.clone().addScaledVector(axis, along).addScaledVector(way.normalize(), far);
+  }
+  // Turns a bone so that it points exactly along `way`, while its twist around itself follows softly. bone: the direction it has in its own space.
+  #aim(key, q, bone, way) {
+    const was = this.#ways.get(key); if (was && !this.jumped) q = was.slerp(q, 1 - Math.exp(-(this.dt ?? 0) * 18)).clone();
+    q.premultiply(Q().setFromUnitVectors(bone.applyQuaternion(q).normalize(), way)); this.#ways.set(key, q.clone()); return q;
   }
   update(dt) {
     this.dt = dt; this.time = (this.time ?? 0) + dt; // It is tied under the chin: it nods a few degrees after him and never wobbles.

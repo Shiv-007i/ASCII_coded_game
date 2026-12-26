@@ -1,7 +1,7 @@
 // node tools/bout.mjs [seconds of fighting] [WxH]   Two robots fight with real button presses. Says what broke, how often the special moves came, how fast the pictures are.
 import { openEyes } from '../../../3D_character_generator/shared/photo.mjs';
 const [, , seconds = 150, size = '1920x1080'] = process.argv, [width, height] = size.split('x').map(Number), eyes = await openEyes(2);
-const START = `await new Promise(r=>setTimeout(r,1500));const k=window.kage;k.renderer.setAnimationLoop(null);dispatchEvent(new CustomEvent('kage-go'));k.opening=null;k.player.stage=0;k.duel.open(null);for(const m of k.duel.men)m.ready=true;k.step(.016);k.duel.quick();
+const START = `const k=window.kage,rest=(ms)=>new Promise(r=>setTimeout(r,ms));for(let i=0;i<60&&!k.opening;i++){document.getElementById('intro')?.click();await rest(100)}k.renderer.setAnimationLoop(null);for(let i=0,t=performance.now();k.opening&&i<900;i++)k.frame(t+=16.7);if(k.samurai.position.y>5)throw new Error('still in the sky');k.player.stage=0;k.duel.open(null);for(const m of k.duel.men)m.ready=true;k.step(.016);k.duel.quick();
   // A robot walks up, plays the strings of the table in rhythm, guards now and then, rolls away.
   const B={S:16,T:32,X:64,O:128};const real=[...(${JSON.stringify(['S S S S', 'S S T', 'S S S T', 'S T S', 'S T T', 'T T T', 'T T S', 'T S S', 'T S T'])})];let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   const bots=[0,1].map(i=>({plan:[],wait:0,held:0}));const codes=k.codes;
