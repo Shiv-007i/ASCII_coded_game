@@ -1,8 +1,9 @@
 # KAGE 影
 
-A small 3D samurai world at golden hour, seen through a curtain of text. Without the curtain: a quiet sunset.
-With it: dusk falls, the letters burn, and things appear that were not there before.
-Everything is made in code: no models, no textures.
+A samurai duel for two on a lake under a red moon, seen through a curtain of living letters.
+The two fighters, the trees and the shrine were built with our own 3D engine from short text files; everything else is made in code while the game loads.
+
+This is version 2: the duel and the demo. Version 1, with the story mode, is kept in the branch `version-1`.
 
 ## Run it
 
@@ -21,6 +22,8 @@ After the opening, choose **Multiplayer**. Both players scan the same code. The 
 - Walk with ◀ and ▶, step around him with ▲ and ▼.
 - Attacks use the same buttons for both fighters: ◀ or ▶ with □ or △ strikes towards him, ▼ with △ is the low sweep, ▼ with □ cuts and leaps back, ▲ with □ slips to his side.
 - Standing still or stepping back blocks high and middle cuts by itself, but a heavy blow breaks that. Hold ○ (or L1) for a real guard, ○ with ▼ for a low one. Low cuts must be guarded low, high cuts pass over a low guard, middle cuts beat it.
+- **Special moves** have no button. Land every blow of a combo of three or more moves in one row, and it breaks the screen: darkness, cuts everywhere, and extra damage. After one, it needs a few seconds of rest.
+- Every fight opens with a short film: the lanterns, Kage over the water, Yuki out of the sky, the moon, one clash.
 - An attack that starts within about 2.4 metres always reaches him.
 - Tap ○ at the last moment to parry. A roll slips through a cut.
 - Later hits of a combo hurt less, a hit into an attack hurts more, and damage through a guard can never end a round.
@@ -83,9 +86,10 @@ Places to find: the duelling arena (its floor is a drum: listen to your steps), 
 - The world is drawn at 60 % size, because the letters carry the look. The number of screen pixels has a fixed budget too.
 - Soft things (fire in the letters, wet mirrors, mist, glow) are worked out on a picture nine times smaller.
 - The shadow of the land is drawn once and kept until he has walked eight metres. Only his own small shadow is redrawn.
-- Five quality levels, from a gaming laptop to an old office one. Built-in graphics start in the middle, and the game moves between levels by watching the frame rate.
+- Six quality levels, from a gaming computer to an old office one. Built-in graphics start on a light one, and the game moves between levels by watching the frame rate.
 - Cloth is most of the processor work, so its loops are plain numbers without temporary objects. On a slow processor the cloth gets simpler, and the picture stays as it is.
 - The fighters are drawn a second time in full sharpness, with smooth edges and an ink outline, while the world under the letters stays small.
+- The lake is a true mirror: the scene is drawn once more from under the water. On light levels only every second picture. The long moon shadows on it reuse the fighters' own shadow picture, so they cost almost nothing.
 - The title page is drawn on its own thread, so building the world never freezes it.
 
 ## Good to know
