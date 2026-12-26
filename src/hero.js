@@ -38,13 +38,12 @@ class Hero {
       if (!o.isMesh) return; const g = o.geometry, own = g.attributes.color, n = g.attributes.position.count, col = new Float32Array(n * 3), mat = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { const k = own ? 0.5 + 0.5 * smooth(0.1, 0.75, own.getX(i)) : 1; col.fill(k, i * 3, i * 3 + 3); mat[i * 3] = ID.BODY; }
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aMat', new THREE.BufferAttribute(mat, 3));
-      const map = o.material.map; map.anisotropy = 8; o.material = makeSurface(map, samurai.own, false, false, true); o.frustumCulled = false; o.layers.enable(2);
+      const map = o.material.map; map.anisotropy = 8; o.material = makeSurface(map, samurai.own); o.frustumCulled = false; o.layers.enable(2);
     });
-    // The old body goes, its bones stay. The old blade stays too: it burns.
-    samurai.rig.mesh.material = new THREE.MeshBasicMaterial({ visible: false }); samurai.hat.visible = samurai.mask.visible = samurai.saya.visible = samurai.short.visible = false;
-    for (const c of samurai.cloths) c.mesh.removeFromParent(); samurai.cloths = []; bones.sword?.scale.setScalar(1e-4);
+    // The blade stays the one that burns.
+    bones.sword?.scale.setScalar(1e-4);
     root.add(scene); root.updateMatrixWorld(true); this.cloth = createCloth(scene, { gravity: 8.2, breeze: 1.1, wind: BREEZE, kinds: SILK }); // measured as she was built, before anything moves
-    const rest = samurai.rig.mesh.skeleton.boneInverses, names = samurai.rig.bones.map((b) => b.name); this.undo = Object.fromEntries(names.map((n, i) => [n, rest[i]])); this.old = Object.fromEntries(samurai.rig.bones.map((b) => [b.name, b]));
+    this.undo = samurai.rig.undo; this.old = samurai.rig.joints;
     const at = (n) => V().setFromMatrixPosition(this.bind[n]);
     this.limbs = []; // [bone, the old bone, how the sculpture's limb turns into the hanging one]
     for (const [i, side] of ['Left', 'Right'].entries()) {
@@ -117,6 +116,6 @@ class Hero {
   }
   update(dt) {
     this.dt = dt; this.time = (this.time ?? 0) + dt; // It is tied under the chin: it nods a few degrees after him and never wobbles.
-    const h = this.samurai.hat.rotation, k = 1 - Math.exp(-dt * 9), tied = (v) => 0.075 * Math.tanh(v * 2.2); this.nod = (this.nod ?? 0) + (tied(h.x) - (this.nod ?? 0)) * k; this.tip = (this.tip ?? 0) + (tied(h.z) - (this.tip ?? 0)) * k; this.hat.quaternion.copy(this.hatRest).premultiply(this.hatUp.clone().multiply(Q().setFromEuler(new THREE.Euler(this.nod, 0, this.tip))).multiply(this.hatUp.clone().invert()));
+    const h = this.samurai.hat, k = 1 - Math.exp(-dt * 9), tied = (v) => 0.075 * Math.tanh(v * 2.2); this.nod = (this.nod ?? 0) + (tied(h.x) - (this.nod ?? 0)) * k; this.tip = (this.tip ?? 0) + (tied(h.z) - (this.tip ?? 0)) * k; this.hat.quaternion.copy(this.hatRest).premultiply(this.hatUp.clone().multiply(Q().setFromEuler(new THREE.Euler(this.nod, 0, this.tip))).multiply(this.hatUp.clone().invert()));
     this.pose(); if (this.jumped) { this.jumped = false; this.scene.updateWorldMatrix(true, true); this.cloth.carry(); } this.cloth.update(dt); }
 }

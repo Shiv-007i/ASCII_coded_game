@@ -27,6 +27,13 @@ test('on the internet every game has its own room', { skip: !fs.existsSync('dist
   for (const path of ['/multiplayer', '/demo']) assert.match(await (await fetch(at + path)).text(), /id="view"/, path);
   for (const path of ['/.certs/cert.json', '/..%2f..%2fpackage.json', '/server/index.mjs']) assert.ok((await fetch(at + path)).status >= 400, path);
 
+  // Models are sent once and small, and only asked after from then on.
+  const model = '/engine/kage.glb', real = fs.statSync('dist' + model).size, first = await fetch(at + model), tag = first.headers.get('etag');
+  assert.equal(first.headers.get('content-encoding'), 'gzip'); assert.equal((await first.arrayBuffer()).byteLength, real); // fetch unpacks it
+  const again = await fetch(at + model, { headers: { 'If-None-Match': tag } }); assert.equal(again.status, 304); assert.equal((await again.arrayBuffer()).byteLength, 0);
+  assert.equal((await fetch(at + model, { headers: { 'If-None-Match': 'W/"old"', 'Accept-Encoding': 'identity' } })).headers.get('content-encoding'), null);
+  assert.equal((await fetch(`${at}/engine`)).status, 404);
+
   const screenA = await join(a.room, { t: 'host', players: 2 }), screenB = await join(b.room, { t: 'host', players: 2 });
   const phone = await join(a.room, { t: 'phone', secret: null });
   assert.equal(screenA.code, undefined); // the second game did not push the first one out

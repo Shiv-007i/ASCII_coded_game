@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { PEOPLE } from './people.js';
 import { LAKE } from './world/terrain.js';
 
 // One set of uniforms and one lighting function shared by everything in the hidden world.
@@ -98,38 +97,28 @@ bool hides(vec3 P){
   return covers(P, uHero) || (uRival.y > -900. && covers(P, uRival));
 }`;
 
-// pattern: a texture painted onto the colour (see fabric.js). Its gold glows behind the curtain.
+// picture: the whole look of a finished model (cloth, bark, leaves with holes).
 // own: { uAura, uHit }, what belongs to one fighter only.
 const NOBODY = { uAura: { value: new THREE.Vector4() }, uHit: { value: 0 } };
-// Characters are drawn like anime: light falls in steps, metal reflects a painted sky, cloth lets the sun through, a bright rim
-// and a dark contour. solid: the body, whose aMat.z means metal instead of wind.
-// people: clothes, faces and hair come from people.js. picture: the pattern is the whole look of a finished model (bark, leaves with holes).
-export const makeSurface = (pattern, own = NOBODY, solid = false, people = false, picture = false) => new THREE.ShaderMaterial({
-  uniforms: { ...U, ...own, ...(pattern && { uPattern: { value: pattern } }) },
-  defines: { ...(pattern && { PATTERN: 1 }), ...(solid && { SOLID: 1 }), ...(people && { PEOPLE: 1 }), ...(picture && { PICTURE: 1 }) },
+// Characters are drawn like anime: light falls in steps, cloth lets the sun through, a bright rim
+// and a dark contour.
+export const makeSurface = (picture, own = NOBODY) => new THREE.ShaderMaterial({
+  uniforms: { ...U, ...own, ...(picture && { uPicture: { value: picture } }) },
+  defines: { ...(picture && { PICTURE: 1 }) },
   vertexColors: true,
   side: THREE.DoubleSide,
   vertexShader: COMMON + /* glsl */ `
     attribute vec3 aMat; uniform float uRuin;
     varying vec3 vCol, vN, vP; varying vec3 vMat;
-    #ifdef PATTERN
+    #ifdef PICTURE
       varying vec2 vUv;
-    #endif
-    #ifdef PEOPLE
-      attribute vec4 aWear; varying vec4 vWear; varying vec3 vRight, vAhead; uniform vec4 uLook;
     #endif
     #include <skinning_pars_vertex>
     void main(){
-      #ifdef PEOPLE
-        vWear = aWear;
-      #endif
-      #ifdef PATTERN
+      #ifdef PICTURE
         vUv = uv;
       #endif
       vec4 p = vec4(position, 1.); vec3 n = normal;
-      #ifdef PEOPLE
-        if (aWear.z == 23.) p.y -= aWear.x * uLook.z; // lashes go down with the lid
-      #endif
       #ifdef USE_INSTANCING
         p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
       #endif
@@ -137,23 +126,12 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
         mat4 bones = skinWeight.x * getBoneMatrix(skinIndex.x) + skinWeight.y * getBoneMatrix(skinIndex.y) + skinWeight.z * getBoneMatrix(skinIndex.z) + skinWeight.w * getBoneMatrix(skinIndex.w);
         bones = bindMatrixInverse * bones * bindMatrix; p = bones * p; n = mat3(bones) * n;
       #endif
-      #ifdef PEOPLE
-        mat3 pose = mat3(modelMatrix);
-        #ifdef USE_SKINNING
-          pose = pose * mat3(bones);
-        #endif
-        vRight = normalize(pose * vec3(1., 0., 0.)); vAhead = normalize(pose * vec3(0., 0., 1.));
-      #endif
       vec4 w = modelMatrix * p;
       #if !defined(USE_SKINNING) && !defined(USE_INSTANCING)
         if (uRuin > 0. && (aMat.x == 6. || aMat.x == 7. || aMat.x == 9.)) { float sag = smoothstep(2.2, 6.5, w.y - 1.); w.y -= uRuin * sag * (.35 + 1.5 * vnoise(w.xz * .16)); w.xz += uRuin * sag * (vec2(vnoise(w.xz * .11 + 5.), vnoise(w.xz * .11 + 9.)) - .5) * 1.1; } // roofs sink
       #endif
-      #ifdef SOLID
-        float g = 0.;
-      #else
       float g = aMat.z > 0. ? gust(w.xz) : 0.;
       w.xz += vec2(.83, .55) * aMat.z * (.12 + g * 1.05 + sin(uTime * 2.1 + w.x * .6 + w.z * .4) * .16 * (.2 + g));
-      #endif
       // Whole trees lean together with their leaves.
       if (aMat.x == 4. || aMat.x == 5.) w.xz += vec2(.83, .55) * position.y * position.y * .0055 * (.25 + gust(w.xz) + .12 * sin(uTime * 1.1 + w.x));
       vec3 paint = color;
@@ -170,23 +148,15 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
     uniform vec3 uZenith;
     varying vec3 vCol, vN, vP; varying vec3 vMat;
     uniform float uSpirit, uHit, uCrisp; uniform sampler2D uDepth; uniform vec2 uScreen; uniform vec4 uAura; // colour and strength
-    #ifdef PATTERN
-      uniform sampler2D uPattern; varying vec2 vUv;
+    #ifdef PICTURE
+      uniform sampler2D uPicture; varying vec2 vUv;
     #endif
     uniform float uFade, uTruth, uRuin, uOut;
-    #ifdef PEOPLE
-      ${PEOPLE}
-    #endif
     void main(){
-      vec3 dye = vCol; float thread = 0.; // thread: how much of this spot is gold embroidery
-      #ifdef PATTERN
-        vec4 art = texture2D(uPattern, vUv);
-        #ifdef PICTURE
-          if (vMat.x == 4. && art.a < .45) discard; dye = vCol * art.rgb; art.a = 0.; if (vMat.x > 9.5 && vMat.x < 11.5) { float top = max(art.r, art.b), dull = min(min(art.r, art.g), art.b); thread = smoothstep(.45, .85, (top - dull) / max(top, .05)) * smoothstep(.12, .5, top) * .55; } // burning and frozen hems glow
-        #else
-          dye = mix(vCol, art.rgb, art.a);
-        #endif
-        thread = art.a * smoothstep(.45, .85, art.r) * max(smoothstep(.2, .5, art.r - art.b), smoothstep(.2, .4, art.b - art.r) * .8); // gold, or ice
+      vec3 dye = vCol;
+      #ifdef PICTURE
+        vec4 art = texture2D(uPicture, vUv);
+        if (vMat.x == 4. && art.a < .45) discard; dye = vCol * art.rgb;
       #endif
       float id = floor(vMat.x + .5);
       bool hero = vMat.x > 9.5 && vMat.x < 11.5, leaf = id == 4.;
@@ -204,72 +174,40 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
       if (!hero && id != 9.) dye = mix(dye, vec3(.74, .79, .92), uWinter * (id == 5. ? .15 : leaf ? .45 : 1.) * smoothstep(.3, .75, normalize(vN).y * (gl_FrontFacing ? 1. : -1.) + (vnoise(vP.xz * 3.) - .5) * .5));
       // The second, sharp drawing of a character: whatever the world hides stays hidden.
       if (uCrisp > .5) { float z = textureLod(uDepth, gl_FragCoord.xy / uScreen, 0.).r; if (.1 * 900. / (900. - gl_FragCoord.z * 899.9) > .1 * 900. / (900. - z * 899.9) + .3) discard; }
-      #ifdef SOLID
-        float metal = vMat.z;
-      #else
-        float metal = 0.;
-      #endif
       // Normals can cancel out to nothing on thin parts; normalising zero would give NaN.
       vec3 N = normalize(vN + vec3(0., 1e-4, 0.));
       if (!gl_FrontFacing && !leaf) N = -N;
-      #ifdef PEOPLE
-        float silk = 0.; dye = dressed(dye, N, silk); bool flesh = vWear.z < .5 || vWear.z > 19.5 && vWear.z < 20.5;
-      #endif
       vec3 c = shade(dye, N, vP, leaf ? .5 : .15, leaf ? .9 : hero ? .25 : 0., id == 11. ? .12 : hero ? .5 : id == 7. ? .45 : .1);
       // The samurai carries his own soft light, so he never sinks into the dark.
       if (hero) c += dye * (uRim * .62 + uSky * 1.4) * (.3 + .7 * max(dot(N, normalize(uEye - vP)), 0.)) * (id == 11. ? 1.5 : 1.) * (1. - uSpirit);
       // Behind the curtain he is lit like a painting: moonlight from one side, fire from the other, silk that shines.
       if (hero && uSpirit > 0.) {
         vec3 V = normalize(uEye - vP), side = normalize(cross(vec3(0., 1., 0.), V)), M = N;
-        #ifdef PATTERN
+        #ifdef PICTURE
           // Woven cloth: fine threads catch the light one by one.
           vec2 weave = vUv * vec2(230., 260.); M = normalize(N + side * sin(weave.x) * .045 + vec3(0., 1., 0.) * sin(weave.y) * .045);
-        #endif
-        #ifdef PEOPLE
-          if (flesh) M = normalize(mix(M, V, .28)); // skin is soft: light wraps around it
         #endif
         vec3 moon = normalize(side * -.75 + vec3(0., .75, 0.) + V * .55), fire = normalize(side * .85 + vec3(0., .1, 0.) + V * .35);
         // Two steps of light with soft edges, cool in the shade and clean in the light. His own colour tints the shade.
         float key = dot(M, moon) * .5 + .5, fromFire = dot(M, fire) * .5 + .5, facing = max(dot(N, V), 0.);
         float band = smoothstep(.40, .52, key) * .62 + smoothstep(.76, .84, key) * .38;
-        #ifdef PEOPLE
-          if (vWear.z > 19.5 && vWear.z < 20.5) band = mix(band, facelight(vWear.xy, moon) * .9, smoothstep(.0, .035, vWear.w));
-        #endif
         vec3 cool = mix(vec3(.4, .43, .7), uAura.rgb * .35 + vec3(.32, .33, .5), min(uAura.w, 1.) * .4);
-        #ifdef PEOPLE
-          if (flesh) cool = vec3(.74, .53, .6); // blood shows in the shade of skin: warm, never grey
-        #endif
         vec3 lit = dye * mix(cool, vec3(1.35, 1.36, 1.46), band); float ember = .5;
-        #ifdef PEOPLE
-          if (flesh) { lit = dye * mix(cool * .92, mix(vec3(1.42, 1.36, 1.36), vec3(1.13, 1.09, 1.1), smoothstep(.12, .5, dye.g)), band); ember = .3; }
-        #endif
         lit += dye * vec3(1.35, .62, .24) * smoothstep(.62, .78, fromFire) * ember;
         // Cloth: a silky sheen across the weave, and the low sun shining through it from behind.
         float shine = pow(max(dot(M, normalize(moon + V)), 0.), 26.), glint = pow(max(dot(M, normalize(fire + V)), 0.), 40.);
-        #ifdef PATTERN
+        #ifdef PICTURE
           vec3 T = normalize(cross(N, vec3(0., 1., 0.)) + vec3(1e-3)); float th = dot(T, normalize(moon + V)); lit += dye * vec3(.7, .82, 1.1) * pow(sqrt(max(1. - th * th, 0.)), 24.) * .16 * band;
           lit += dye * vec3(1.5, .7, .35) * pow(max(dot(-V, uSunDir), 0.), 2.) * (.25 + .75 * abs(dot(N, uSunDir))) * .55;
         #endif
-        lit += (vec3(.5, .62, .95) * shine + vec3(1., .55, .22) * glint) * mix(.12, 1.5, thread) * mix(vec3(1.), dye * 2., thread);
-        #ifdef PEOPLE
-          lit += (vec3(.55, .66, 1.) * pow(max(dot(M, normalize(moon + V)), 0.), 18.) + vec3(1., .6, .3) * pow(max(dot(M, normalize(fire + V)), 0.), 24.)) * silk * mix(.32, .16, step(.5, 1. - silk)) * (.4 + dye); if (flesh) lit += dye * vec3(.5, .12, .06) * smoothstep(.18, 0., abs(key - .46)); // blood glows where light ends
-          if (vWear.z > 20.5 && vWear.z < 21.5) { float bow = dot(normalize(M + vec3(0., 1., 0.) * .15), normalize(moon + V)); lit += (dye * 2.2 + .05) * vec3(.8, .9, 1.2) * smoothstep(.72, .9, bow) * smoothstep(1., .93, bow) * .9; } // the ring of light on black hair
-        #endif
-        // Lacquer, steel and gold mirror a painted evening: dark ground, a burning horizon, a cold sky, one hard highlight.
-        if (metal > .02) {
-          vec3 R = reflect(-V, N); float up = R.y + .12 * sin(R.x * 5. + R.z * 4.);
-          vec3 sky = mix(vec3(.05, .045, .09), mix(vec3(1.7, .75, .32), uAura.rgb * 1.5 + .16, min(uAura.w, 1.) * .75), smoothstep(-.32, -.04, up)); sky = mix(sky, vec3(.42, .52, .95), smoothstep(.02, .22, up)); sky = mix(sky, vec3(1.25, 1.35, 1.6), smoothstep(.62, .78, up));
-          vec3 plate = dye * (.28 + 1.5 * sky) + sky * .1 + vec3(1.2, 1.25, 1.4) * smoothstep(.93, .97, dot(R, moon));
-          lit = mix(lit, plate, metal);
-        }
+        lit += (vec3(.5, .62, .95) * shine + vec3(1., .55, .22) * glint) * .12;
         // A thin bright edge where the light catches him, and just inside it the ink of the contour.
         float edge = 1. - facing, rim = smoothstep(.66, .82, edge);
-        lit *= 1. - .55 * smoothstep(.5, .66, edge) * (1. - metal * .6);
+        lit *= 1. - .55 * smoothstep(.5, .66, edge);
         if (vMat.y > -.5) lit += rim * .8 * mix(mix(vec3(.3, .62, 1.2), vec3(1.4, .62, .22), smoothstep(-.4, .4, dot(N, side))), uAura.rgb * 1.5 + .12, min(uAura.w, 1.)) * (id == 11. ? .5 : .95);
         vec3 lamps = vec3(0.); // right beside a lantern a face is warm, not white
         for (int i = 0; i < 8; i++) { vec3 d = uLights[i].xyz - vP; float r2 = dot(d, d); lamps += vec3(1., .55, .2) * uLights[i].w * max(dot(N, d) / sqrt(r2 + .01), 0.) * 5. / (1. + r2 * .4); }
         lit += dye * lamps / (1. + lamps.r * 1.2);
-        lit += dye * thread * 1.15; // the gold glows by itself
         c = mix(c, lit * 1.4 + dye * vec3(.03, .035, .06), uSpirit);
       }
       // In a duel each fighter glows in his own colour, and flashes when he is struck.

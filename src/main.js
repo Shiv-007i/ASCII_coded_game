@@ -165,7 +165,7 @@ function listen(dt) {
   second.log.length = 0; if (duel.on) for (const [i, q] of [player, second].entries()) if (q.combo) { const { name, kanji } = q.combo; duel.named(i, q.combo); input.phone?.tell(i, { name, kanji }); q.combo = null; }
   if (player.combo) { const { name, kanji } = player.combo; ui.perform(player.combo); input.phone?.tell(0, { name, kanji }); player.combo = null; }
   for (const [x, z, power] of fx.pulses.splice(0)) curtain.pulse(x, z, power);
-  sound?.update(dt, { wind: gust(p.x, p.z), fight: duel.on ? duel.state === 'ready' || duel.state === 'fight' : s.sword.busy && !choosing, spirit: 1 - curtain.wipe, indoor: player.indoor, life: 0,
+  sound?.update(dt, { wind: gust(p.x, p.z), fight: duel.on ? duel.state === 'ready' || duel.state === 'fight' : s.sword.busy && !choosing, spirit: 1 - curtain.wipe, indoor: player.indoor,
     fire: Math.min(...lamps.slice(0, 8).map((l) => l.d)), water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, bell: Math.hypot(p.x - PLACES.bell.x, p.z - PLACES.bell.z) });
   if (!duel.on) sound?.place.update(dt, { x: p.x, z: p.z, wind: gust(p.x, p.z), night: clamp(0.75 - U.uSunDir.value.y * 1.6), winter: U.uWinter.value, truth: U.uTruth.value, indoor: player.indoor ? 1 : 0, sad: 0,
     water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, mill: Math.hypot(p.x - PLACES.mill.x, p.z - PLACES.mill.z), street: clamp(1 - Math.abs(p.x) / 26) * clamp((82 - p.z) / 10) * clamp((p.z + 10) / 10) });

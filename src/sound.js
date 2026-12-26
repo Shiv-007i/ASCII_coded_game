@@ -15,11 +15,9 @@ import { Ambience } from './ambience.js';
 import { NOTES, playFight } from './battle-music.js';
 import { FinaleSound } from './finale-sound.js';
 import { Orchestra } from './orchestra.js';
-import { THEMES } from './themes.js';
 const midi = (f) => 69 + 12 * Math.log2(f / 440);
 
 export class Sound {
-  theme = null; #playing = null; #since = 0; // theme: a name from themes.js while the story runs
   battle = 0; #next = 0; #step = 0; #calmNow = true; from = null; #levels = { music: 0.6, sounds: 0.8 }; #call = 9; #bell = 16;
 
   constructor(ctx = new AudioContext()) {
@@ -37,11 +35,10 @@ export class Sound {
     const left = ctx.createDelay(1), right = ctx.createDelay(1), back = gain(0.42), panL = ctx.createStereoPanner(), panR = ctx.createStereoPanner();
     left.delayTime.value = right.delayTime.value = STEP * 3; panL.pan.value = -0.75; panR.pan.value = 0.75;
     this.echo = ctx.createGain(); const thin = filter('highpass', 320, 0.5, left); this.echo.connect(thin); left.connect(panL).connect(this.master); left.connect(right); right.connect(panR).connect(this.master); right.connect(back).connect(left); left.connect(gain(0.25, this.room));
-    this.calm = gain(1, this.music); this.war = gain(0, this.music); this.stage = gain(0.68, this.music); // stage: pieces that play through a fight or a feast
+    this.calm = gain(1, this.music); this.war = gain(0, this.music);
     this.calm.connect(gain(0.4, this.room)); this.war.connect(gain(0.1, this.room));
-    this.crowd = gain(0, this.sounds); this.crowd.connect(gain(0.5, this.room)); // people talking somewhere, too far to understand
     // The players sit in the calm part of the music; the fight has its own seats. A better room arrives as soon as it is worked out.
-    this.band = new Orchestra(ctx, this.calm, this.room); this.band.onkeep = (key, b) => { if (key.startsWith('babble')) { const q = ctx.createBufferSource(); q.buffer = b; q.loop = true; q.connect(this.crowd); q.start(); } if (key === 'room') { hall.normalize = true; hall.buffer = b; } }; this.band.ask('room'); this.band.ask('babble', 0);
+    this.band = new Orchestra(ctx, this.calm, this.room); this.band.onkeep = (key, b) => { if (key === 'room') { hall.normalize = true; hall.buffer = b; } }; this.band.ask('room');
     for (let k = 0; k < 4; k++) this.band.ask('drum', k); for (let k = 0; k < 5; k++) { for (const g of ['dirt', 'grass', 'wood', 'stone', 'snow']) this.band.ask('step', k, g); this.band.ask('clash', k); this.band.ask('hit', k); } for (const [n, notes] of Object.entries(NOTES)) for (const k of notes) this.band.sample(n, k);
     this.noise = this.#make(2, (t, i, r) => r());
     this.don = this.#drum(1.5, 150, 47, 24, 2.4, 0.55); this.do = this.#drum(0.8, 210, 88, 34, 1.7, 0.45); this.sub = this.#make(1.7, (t) => Math.tanh(Math.sin(2 * Math.PI * (36.7 * t + 1.35 * (1 - Math.exp(-t * 30)))) * 1.9) * Math.exp(-t * 1.7) * Math.min(1, t * 400));
@@ -107,32 +104,14 @@ export class Sound {
     out.connect(to); const w = ctx.createGain(); w.gain.value = 0.5; out.connect(w).connect(this.room);
   }
 
-  // One step of a piece from themes.js. People play it: nobody is exactly on the beat, phrases breathe, and a tune leans into its top.
-  #sing(step, t) {
-    const T = THEMES[this.#playing], B = T.beat, bars = T.sections.map((q) => q.chords.length), whole = bars.reduce((a, b) => a + b), bar = Math.floor(step / (B * 4)); let n = bar % whole, k = 0; while (n >= bars[k]) n -= bars[k++];
-    const P = T.sections[k], at = (step % (B * 4)) / B, long = STEP * B, band = this.band, to = T.loud ? this.stage : this.calm, chord = P.chords[n] ?? P.chords.slice(0, n).findLast((c) => c), late = () => (Math.random() + Math.random() - 1) * 0.014, arc = 0.84 + 0.2 * Math.sin(Math.PI * ((n % 4) + at / 4) / 4), next = P.chords[(n + 1) % P.chords.length];
-    if (at === 0 && P.chords[n]) { const hold = long * (next || n === P.chords.length - 1 ? 4 : 8); if (P.pad) chord.slice(chord.length > 3 ? 1 : 0).forEach((c, i) => band.bow(c, t + i * 0.03, hold, P.pad * arc, { pan: (i - 1) * 0.35, to, open: 1500, attack: Math.min(1.2, hold * 0.3) })); if (P.bass) { band.strike('piano', chord[0] < 40 ? chord[0] + 12 : chord[0], t, P.bass * 1.1 * arc, { to, send: 0.25, dark: 0.7 }); band.bow(chord[0] < 40 ? chord[0] + 12 : chord[0], t, hold * 0.9, P.bass * 0.26, { to, open: 700, attack: 0.35 }); } }
-    if (P.drum) { if (at === 0) band.strike('drum', 0, t + late() * 0.4, P.drum, { to, send: 0.4 }); if (at === 2.5 && n % 2) band.strike('drum', 0, t + late(), P.drum * 0.6, { to, send: 0.4 }); if (P.dance) { if (at === 2 || at === 3.5) band.strike('drum', 1, t + late(), P.drum * 0.62, { to, pan: -0.25 }); if (Number.isInteger(at * 2) && at % 1) band.strike('drum', 2, t + late(), P.drum * (at === 1.5 ? 0.5 : 0.36), { to, pan: 0.35 }); if (n % 4 === 3 && at >= 3 && Number.isInteger(at * 2)) band.strike('drum', 3, t, P.drum * 0.5, { to, pan: 0.2 }); } }
-    if (P.under && Number.isInteger(at * 2)) { const q = P.under[1][at * 2]; if (q !== null) { const c = chord[q % chord.length] + (q ? 12 : chord[0] < 45 ? 24 : 12); band.strike(P.under[0], c, t + late(), (P.under[0] === 'piano' ? 0.25 : 0.38) * arc * (at % 1 ? 0.82 : 1) * (0.9 + Math.random() * 0.2), { pan: 0.42 - q * 0.2, send: 0.42, to }); } }
-    const bar_ = P.tune[n]; bar_.forEach(([b, note, beats], i) => { if (Math.abs(b - at) > 1e-6) return; const from = bar_[i - 1]?.[1] ?? P.tune[n - 1]?.at(-1)?.[1] ?? null, lean = arc * (0.92 + 0.16 * Math.min(1, Math.max(0, (note - 69) / 14))), w = t + late();
-      for (const [who, v] of [[P.lead, 1], [P.second, 0.62]]) {
-        if (who === 'koto' || who === 'shamisen') { band.strike(who, note, w, 0.66 * v * lean, { pan: -0.14, send: 0.42, to, bend: beats >= 1.5 && who === 'koto' ? -0.35 : 0 }); if (beats >= 3) band.strike(who, note - 12, w + 0.05, 0.26 * v, { pan: -0.2, send: 0.5, to }); }
-        if (who === 'piano') { band.strike('piano', note, w, 0.4 * v * lean, { pan: 0.05, send: 0.45, to }); if (beats >= 2) band.strike('piano', note - 12, w, 0.24 * v, { pan: -0.1, send: 0.45, to }); }
-        if (who === 'flute') { if (beats >= 2 && Math.random() < 0.5) band.blow(note + 2, w - 0.02, 0.07, 0.07 * v, { to }); band.blow(note, w, beats * long * 0.95, 0.18 * v * lean, { from, to }); }
-        if (who === 'strings') { band.bow(note, w, beats * long * 0.97, 0.17 * v * lean, { to, attack: Math.min(0.28, beats * long * 0.3), open: 3400, pan: -0.1 }); band.bow(note - 12, w, beats * long * 0.97, 0.11 * v * lean, { to, attack: Math.min(0.3, beats * long * 0.3), open: 2600, pan: 0.2 }); }
-        if (who === 'bell') band.strike('bell', note, w, 0.3 * v, { send: 0.8, to });
-      } });
-  }
-
   // ---- the piece ----
   #compose(step, t) {
-    const at = step % 16, bar = Math.floor(step / 16), eight = bar % 8, war = this.battle, story = this.theme !== undefined && this.story;
-    if (story) { if (this.theme !== this.#playing) { this.#playing = this.theme; this.#since = step; } if (this.#playing && (war < 0.5 || THEMES[this.#playing].loud)) this.#sing(step - this.#since, t); if (war < 0.03) return; }
-    if (at === 0 && !story && war < 0.5) { // the ground everything stands on
+    const at = step % 16, bar = Math.floor(step / 16), eight = bar % 8, war = this.battle;
+    if (at === 0 && war < 0.5) { // the ground everything stands on
       this.band.bow(midi(tone(ROOTS[eight], -1)), t, 16 * STEP, 0.09, { to: this.music, open: 800 }); this.band.bow(midi(tone(ROOTS[eight] === 0 ? 3 : ROOTS[eight], -1)), t, 16 * STEP, 0.06, { to: this.music, open: 700, pan: 0.3 });
     }
     // Wandering: a few drops of koto, a flute far away.
-    if (war < 0.5 && !story) {
+    if (war < 0.5) {
       for (const [s, d] of KOTO[eight]) if (s === at) this.band.strike('koto', midi(tone(d, 0)), t + Math.random() * 0.02, 0.46 + Math.random() * 0.1, { pan: -0.15, send: 0.45 });
       for (const [s, d, n] of FLUTE[eight] ?? []) if (s === at) this.band.blow(midi(tone(d, 0)), t, n * STEP * 1.1, 0.14);
     }
@@ -149,11 +128,11 @@ export class Sound {
     for (const [d, o, v] of [[0, 1, 0.022], [3, 1, 0.017], [6, 1, 0.012], [9, 1, 0.008]]) { const a = ctx.createOscillator(), l = ctx.createOscillator(), g = gain(v, this.spirit), m = gain(v * 0.8, g.gain); a.frequency.value = tone(d, o); l.frequency.value = 0.06 + d * 0.013; l.connect(m); a.connect(g); a.start(); l.start(); }
   }
   // Every frame. wind 0..1, fight: is a blade out, spirit: curtain 0..1, water, bell, fire: metres away.
-  update(dt, { wind, fight, spirit, water, bell, fire, indoor, life = 0 }) {
+  update(dt, { wind, fight, spirit, water, bell, fire, indoor }) {
     const { ctx } = this, now = ctx.currentTime; if (ctx.state !== 'running') return;
     const ease = (p, v, time = 0.25) => p.setTargetAtTime(v, now, time);
     ease(this.wind.g.gain, (0.03 + wind * 0.2) * (1 - indoor * 0.75)); ease(this.wind.f.frequency, 220 + wind * 460); ease(this.leaves.g.gain, wind * wind * 0.05 * (1 - indoor * 0.8));
-    ease(this.crowd.gain, fight ? 0 : life * 0.34, 0.8); ease(this.water.g.gain, 0.08 * Math.max(0, 1 - water / 22) ** 2); ease(this.fire.g.gain, 0.045 * Math.max(0, 1 - fire / 12) ** 2 * (0.6 + 0.4 * Math.random()), 0.05); ease(this.spirit.gain, this.story ? 0 : spirit * (1 - this.battle * 0.6), 0.8);
+    ease(this.water.g.gain, 0.08 * Math.max(0, 1 - water / 22) ** 2); ease(this.fire.g.gain, 0.045 * Math.max(0, 1 - fire / 12) ** 2 * (0.6 + 0.4 * Math.random()), 0.05); ease(this.spirit.gain, spirit * (1 - this.battle * 0.6), 0.8);
     this.battle = Math.max(0, Math.min(1, this.battle + (fight ? dt / 2.5 : -dt / 9)));
     if (fight && this.#calmNow && this.battle > 0) { // one held breath, then everything
       this.#calmNow = false; this.battle = Math.max(this.battle, 0.4);
@@ -171,15 +150,6 @@ export class Sound {
     o.frequency.setValueAtTime(3900, t); o.frequency.linearRampToValueAtTime(3300, t + 2.4); l.frequency.setValueAtTime(17, t); l.frequency.linearRampToValueAtTime(8, t + 2.4); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.4); g.gain.linearRampToValueAtTime(0, t + 2.4); m.gain.setValueAtTime(v, t); m.gain.linearRampToValueAtTime(0, t + 2.4);
     l.connect(m).connect(g.gain); o.connect(g).connect(p).connect(this.room); o.start(t); l.start(t); o.stop(t + 2.5); l.stop(t + 2.5);
   }
-
-  // ---- the story ----
-  anvil(far) { const near = Math.max(0, 1 - far / 22) ** 2, v = 0.02 * near, t = this.ctx.currentTime + 0.001; if (v > 0.0005) { this.band.foley('clash', t, 0.3 * near, { rate: 0.8, send: 0.5, to: this.sounds }); this.#steel(t, 1320, 1.1, v, { send: 0.5 }); this.#play(this.rim, t, v * 3, this.sounds, { rate: 0.8, send: 0.2 }); } }
-  // A small bell. high: 0 to 1.
-  chime(high = 0.7) { const t = this.ctx.currentTime + 0.001; this.#steel(t, 1180 + high * 900, 3.4, 0.07, { send: 0.9 }); this.#steel(t + 0.02, 2360 + high * 1800, 1.8, 0.025, { send: 0.9 }); }
-  // The great bell of Kasumi.
-  toll(loud = 1) { const t = this.ctx.currentTime + 0.001; this.#steel(t, 97, 14, 0.42 * loud, { send: 1 }); this.#steel(t, 194.6, 9, 0.16 * loud, { send: 1 }); this.#steel(t, 49, 10, 0.3 * loud, { send: 0.7 }); this.#play(this.don, t, 0.9 * loud, this.sounds, { rate: 0.5, send: 0.9 }); }
-  // Very far away, behind the mist: somebody laughs.
-  laugh() { const t = this.ctx.currentTime + 0.05; [0, 0.17, 0.33, 0.48, 0.66].forEach((d, i) => { const { ctx } = this, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(430 - i * 24, t + d); o.frequency.linearRampToValueAtTime(330 - i * 20, t + d + 0.12); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 2.5; g.gain.setValueAtTime(0.0001, t + d); g.gain.linearRampToValueAtTime(0.42, t + d + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.14); o.connect(f).connect(g).connect(this.room); o.start(t + d); o.stop(t + d + 0.16); }); }
 
   level(name, v) { this.#levels[name] = v; if (!this.muted) this[name].gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
   mute() { this.muted = !this.muted; this.master.gain.setTargetAtTime(this.muted ? 0 : 0.95, this.ctx.currentTime, 0.05); for (const n of ['music', 'sounds']) this[n].gain.setTargetAtTime(this.muted ? 0 : this.#levels[n], this.ctx.currentTime, 0.05); return this.muted; }

@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { createHub, ownPage } from '../kit/hub.mjs';
@@ -14,8 +16,8 @@ const DEV = process.argv.includes('--dev');
 // On the internet (PUBLIC=1) the hosting company gives one port and does the https itself, and every game gets a room of its own.
 const PUBLIC = process.env.PUBLIC === '1';
 const PORT = Number(process.env.PORT) || 3220; // this laptop: plain http, localhost counts as secure
-const PHONE_PORT = Number(process.env.PHONE_PORT) || 8444; // phones: https, or tilt stays silent
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json' };
+const PHONE_PORT = Number(process.env.PHONE_PORT) || 8444; // phones: https, or the screen cannot stay awake
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.glb': 'model/gltf-binary' };
 const PAGES = { '/': '/index.html', '/multiplayer': '/index.html', '/demo': '/index.html', '/play': '/play.html' };
 
 const vite = DEV && await (await import('vite')).createServer({ root: ROOT, appType: 'mpa', server: { middlewareMode: true, hmr: false, allowedHosts: true, fs: { deny: ['.certs/**', '.env*', '.git/**', '.gemini-team/**'] } } });
@@ -37,6 +39,12 @@ function hubOf(name) {
 // A room nobody has been in for two rounds of this is swept away. Until then a lost phone finds its seat again.
 setInterval(() => { for (const [name, room] of rooms) { const was = room.empty; room.empty = !room.hub.size; if (was && room.empty) { room.hub.close(); rooms.delete(name); } } }, 120_000).unref();
 
+const zipped = new Map(); // file -> { tag, body }. Each file is compressed once
+async function smaller(file, tag, body) {
+  if (zipped.get(file)?.tag !== tag) zipped.set(file, { tag, body: await promisify(gzip)(body) });
+  return zipped.get(file).body;
+}
+
 async function handle(req, res, isPhone) {
   const url = new URL(req.url, 'http://x'), room = url.searchParams.get('room') ?? '';
   if (isPhone && url.pathname === '/') return res.writeHead(302, { Location: '/play' }).end();
@@ -54,14 +62,21 @@ async function handle(req, res, isPhone) {
   }
   let page;
   try { page = PAGES[url.pathname] ?? decodeURIComponent(url.pathname); } catch { return res.writeHead(400).end(); }
-  if (/^\/+(\.|@fs)/.test(path.posix.normalize(page.replaceAll('\\', '/')))) return res.writeHead(403).end(); // private files, such as the certificate key
+  const clean = path.posix.normalize(page.replaceAll('\\', '/'));
+  if (/^\/+(\.|@fs)/.test(clean)) return res.writeHead(403).end(); // private files, such as the certificate key
+  // While working on the game the whole Wi-Fi can reach the phone's door: it opens only to what a page needs, not to notes or the server.
+  if (vite && isPhone && !PAGES[url.pathname] && !/^\/(src|kit|node_modules|engine|@vite|@id)\//.test(clean)) return res.writeHead(403).end();
   if (vite) { req.url = (PAGES[url.pathname] ?? url.pathname) + url.search; return vite.middlewares(req, res); }
   const file = path.join(DIST, page);
   if (!file.startsWith(DIST + path.sep)) return res.writeHead(403).end();
-  fs.readFile(file, (err, body) => {
-    if (err) return res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': page.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' }).end(body); // assets carry a fingerprint in their name
-  });
+  const info = await fs.promises.stat(file).catch(() => null);
+  if (!info?.isFile()) return res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
+  const kind = path.extname(file), tag = `W/"${info.size.toString(36)}-${Math.round(info.mtimeMs).toString(36)}"`;
+  const headers = { 'Content-Type': TYPES[kind] ?? 'application/octet-stream', ETag: tag, Vary: 'Accept-Encoding', 'Cache-Control': page.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' }; // assets carry a fingerprint in their name; the rest is asked for again, and answered with "not changed"
+  if (req.headers['if-none-match']?.includes(tag)) return res.writeHead(304, headers).end();
+  let body = await fs.promises.readFile(file);
+  if (!kind.startsWith('.woff') && /\bgzip\b/.test(req.headers['accept-encoding'])) { body = await smaller(file, tag, body); headers['Content-Encoding'] = 'gzip'; } // fonts are packed already
+  res.writeHead(200, headers).end(body);
 }
 
 if (!DEV && !fs.existsSync(DIST)) { console.error('Run "npm start" so the game is built first.'); process.exit(1); }

@@ -3,11 +3,9 @@ import test from 'node:test';
 import { make, pick, start } from './sim.mjs';
 import { PLAN } from '../src/duel.js';
 
-const still = (g) => { for (const s of [g.a, g.b]) for (const c of s.cloths) c.update = () => {}; return g; }; // cloth changes nothing here, and is slow
-
 test('every attack that begins within 2.4 metres connects, for both fighters alike', () => {
   for (const who of [0, 1]) {
-    const g = still(make()), A = g.duel.men[who], B = g.duel.men[1 - who], side = who ? 1 : -1; let touched = 0;
+    const g = make(), A = g.duel.men[who], B = g.duel.men[1 - who], side = who ? 1 : -1; let touched = 0;
     assert.equal(start(g), 'fight');
     for (const name of ['wound', 'clash']) { const f = g.fx[name].bind(g.fx); g.fx[name] = (...x) => { touched++; f(...x); }; }
     for (const name of Object.keys(PLAN)) {
@@ -22,7 +20,7 @@ test('every attack that begins within 2.4 metres connects, for both fighters ali
 
 test('the camera never loses a fighter, on wide and narrow screens', () => {
   for (const aspect of [2.2, 1.3]) {
-    const g = still(make(aspect)), wait = [0, 0]; start(g); const v = g.a.position.clone();
+    const g = make(aspect), wait = [0, 0]; start(g); const v = g.a.position.clone();
     for (let n = 0; n < 5000; n++) {
       for (const i of [0, 1]) if (--wait[i] <= 0) { const [bits, k] = g.P[i].bits & 240 ? [0, 5] : pick(); g.P[i].bits = bits; wait[i] = k; }
       g.step(); if (g.duel.state !== 'fight') continue;
@@ -34,7 +32,7 @@ test('the camera never loses a fighter, on wide and narrow screens', () => {
 test('the same buttons, or the same push of the stick, call the same attack with the same damage on both sides', () => {
   const tries = [[8, 16], [4, 16], [8, 32], [4, 32], [2, 32], [2, 16], [1, 16], [0, 16], [0, 32]], sticks = [[1, 0], [-1, 0], [0, 1]];
   const strike = (who, way, button, walk) => {
-    const g = still(make()), A = g.duel.men[who], B = g.duel.men[1 - who], side = who ? 1 : -1; start(g);
+    const g = make(), A = g.duel.men[who], B = g.duel.men[1 - who], side = who ? 1 : -1; start(g);
     for (const m of g.duel.men) { m.player.reset(); m.push.set(0, 0, 0); }
     A.body.position.x = side * 0.9; B.body.position.x = -side * 0.9; Object.defineProperty(B.player, 'instinct', { get: () => null });
     for (let i = 0; i < 5; i++) g.step();

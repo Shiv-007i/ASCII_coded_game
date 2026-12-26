@@ -294,7 +294,7 @@ export class Sword {
   ready = false; // ready: in a duel the blade never goes home
   #from = null; #queued = false;
 
-  // scabbard: the mesh worn on the hip. The sword always exists; when put away it simply sits inside.
+  // scabbard: its place on the hip, along z with the mouth at +SAYA / 2. The sword always exists; when put away it simply sits inside.
   constructor(scabbard, root, skin = surface, look = {}) {
     Object.assign(this, { scabbard, root });
     const kit = new Kit(), steel = { color: '#f3f4f6', id: ID.STEEL, solid: false };
@@ -438,17 +438,6 @@ function bladeGeometry() {
   const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
   return g;
-}
-
-// The scabbard, built along z with its mouth at +SAYA / 2.
-export function scabbardGeometry(kit, length = SAYA, color = '#4a1614') {
-  const N = 14;
-  for (let i = 0; i < N; i++) {
-    const a = i / N, b = (i + 1) / N, y0 = bow(a), y1 = bow(b);
-    kit.add(new THREE.CylinderGeometry(0.021, 0.021, (length / N) * 1.04, 10), { color: i === N - 1 ? '#1b1512' : color, id: ID.BODY,
-      pos: [0, (y0 + y1) / 2, ((a + b) / 2 - 0.5) * length], rot: [Math.PI / 2 - Math.atan2(y1 - y0, length / N), 0, 0], scale: [0.8, 1, 1.25] });
-  }
-  return kit;
 }
 
 // The light a fast blade leaves behind. Drawn over the text, as pure light.

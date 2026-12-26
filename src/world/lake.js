@@ -43,7 +43,7 @@ function dress(mesh, id, { emissive = 0, sway = 0, tint = [1, 1, 1] } = {}) {
   }
   for (const [name, data, size] of [['position', p, 3], ['normal', q, 3], ['uv', uv, 2], ['color', col, 3], ['aMat', mat, 3]]) g.setAttribute(name, new THREE.BufferAttribute(data, size));
   if (src.index) g.setIndex(src.index);
-  return { geometry: g, material: mesh.material.map ? makeSurface(mesh.material.map, undefined, false, false, true) : surface };
+  return { geometry: g, material: mesh.material.map ? makeSurface(mesh.material.map) : surface };
 }
 function plant({ geometry, material }, places) {
   const mesh = new THREE.InstancedMesh(geometry, material, places.length), o = new THREE.Object3D();

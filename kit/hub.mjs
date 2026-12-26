@@ -1,4 +1,4 @@
-// Joins phones to one game screen. Knows about seats and messages, nothing about cars.
+// Joins phones to one game screen. Knows about seats and messages, nothing about the game.
 import { randomBytes } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 

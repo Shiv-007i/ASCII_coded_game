@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { make } from './sim.mjs';
 
-const begin = () => { const g = make(); for (const s of [g.a, g.b]) for (const c of s.cloths) c.update = () => {}; g.duel.open(null); g.duel.quick(); return g; };
+const begin = () => { const g = make(); g.duel.open(null); g.duel.quick(); return g; };
 const until = (g, state, most = 600) => { let n = 0; while (g.duel.state !== state && n++ < most) g.step(); return g.duel.state; };
 const run = (g, seconds) => { for (let i = 0; i < seconds * 60; i++) g.step(); };
 const frozen = (g) => [g.p.frozen, g.q.frozen];
