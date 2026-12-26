@@ -89,7 +89,7 @@ export class Samurai {
   // Shows whose he is. 0: no aura.
   glow(power) { const c = new THREE.Color(this.outfit.aura); this.own.uAura.value.set(c.r, c.g, c.b, power); if (power) this.sword.trail.tint.value.copy(c); else this.sword.trail.tint.value.setRGB(1, 0.42, 0.12); }
   // After a teleport the cloth has to start again.
-  settle() { for (const c of this.cloths) c.fresh = true; this.#was.copy(this.position); }
+  settle() { if (this.hero) this.hero.jumped = true; for (const c of this.cloths) c.fresh = true; this.#was.copy(this.position); }
 
   // look: one of looks.js. own: what the shader knows about this fighter alone.
   own = { uAura: { value: new THREE.Vector4() }, uHit: { value: 0 } };
@@ -253,6 +253,7 @@ export class Samurai {
 
     // How he is being thrown about, seen from his own body. Loose things answer to this.
     const moved = V().subVectors(this.position, this.#was); this.#was.copy(this.position);
+    if (moved.length() > 0.35 && this.hero) this.hero.jumped = true;
     if (moved.length() > 0.35) for (const c of this.cloths) c.carry(moved.clone().multiplyScalar(0.8)); // a dash
     const vel = V().subVectors(hip, V(0, 0.965, 0)); vel.y += blade.hop * 0.15; // vertical shake of the hips
     const jolt = (vel.y - this.#vel.y) / Math.max(dt, 1e-3); this.#vel.copy(vel);
@@ -302,12 +303,13 @@ export class Samurai {
       aim(this.upper[i], shoulder, elbow, V(s, 0.2, 0.55)); aim(this.fore[i], elbow, hand, say ? V().crossVectors(grip, reachOut).lerp(PALM(say[3], s), act) : V().crossVectors(grip, reachOut));
       const fist = i ? reach : clamp(1 - rest * 1.2), open = lerp(lerp(0.5, 0.95, run), 0.15, Math.max(air, i ? hat * 0.5 : 0)), curl = lerp(say ? lerp(open, say[4], act) : open, 1.42, fist); closeHand(this.rig, i, curl, lerp(say ? lerp(curl, say[5] ?? say[4] * 0.7, act) : curl, 1.42, fist), lerp(0.2, 0.95, fist), time);
       if (i === 1) this.sword.place(hand);
-      arms.push([shoulder, elbow, hand]);
+      (this.hands ??= [])[i] = hand; (this.fists ??= [])[i] = curl / 1.42; arms.push([shoulder, elbow, hand]);
     }
 
     this.root.updateMatrixWorld(true);
     this.sword.trail.update(dt, this.sword.mesh, this.sword.busy || this.sword.move === 'flick');
 
+    if (this.hero) { this.hero.update(dt); return; } // a sculpted body brings its own clothes
     // ---- clothes ----
     const W = (p) => this.root.localToWorld(p.clone()), ahead = V(sin, 0, cos), body = this.bodies;
     const blow = (3.4 + gust(this.position.x, this.position.z) * 9) * (1 - 0.85 * (this.shelter ?? 0)), wind = V(WIND.x * blow, 0, WIND.z * blow);

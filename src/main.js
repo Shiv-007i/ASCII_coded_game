@@ -8,6 +8,7 @@ import { Curtain, FONT, GLYPHS, KANJI } from './curtain.js';
 import { Duel } from './duel.js';
 import { createDuelUI } from './duel-ui.js';
 import { Effects } from './fx.js';
+import { wear } from './hero.js';
 import { Input } from './input.js';
 import { clamp, lerp } from './kit.js';
 import { LOOKS } from './looks.js';
@@ -50,6 +51,7 @@ const curtain = new Curtain(renderer);
 const samurai = new Samurai(START.x, START.z);
 await loading(0.17, 'Waking the second blade');
 const rival = new Samurai(START.x + 3, START.z, LOOKS[1]); rival.group.visible = false;
+await Promise.all([wear(samurai), wear(rival)]);
 const { createWorld } = await (LAKE ? import('./world/lake.js') : import('./world/land.js'));
 const world = await createWorld(loading, { renderer, curtain });
 scene.matrixWorldAutoUpdate = false; // see draw()

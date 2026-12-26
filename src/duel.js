@@ -71,6 +71,9 @@ export class Duel {
   }
   #match() { this.#round = 1; for (const m of this.men) { m.wins = 0; m.player.scripted = false; m.body.bow = 0; m.body.sword.ready = true; } this.#turned = [0, 0]; this.ui.hud({ fighters: LOOKS.map((l) => ({ name: l.name, kanji: l.kanji, color: l.aura })) }); this.#begin(); }
 
+  // For tests: straight into the first round.
+  quick() { this.#enter(); for (const m of this.men) { m.body.glow(1); this.shown = [1, 1]; } U.uHeroFire.value.copy(FIRE[0]); U.uRivalFire.value.copy(FIRE[1]); this.#match(); }
+
   // Before the effects take this frame's sword events away. real: seconds on the clock.
   update(real) {
     this.#t += real;

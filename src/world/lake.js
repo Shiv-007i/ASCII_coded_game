@@ -19,7 +19,7 @@ export function ring(x, z, strength = 1) { rings[nextRing = (nextRing + 1) % RIN
 const c = (hex, k = 1) => { const q = new THREE.Color(hex); return new THREE.Vector3(q.r * k, q.g * k, q.b * k); };
 export function moonlight() {
   for (const [k, v] of Object.entries({
-    uSunDir: new THREE.Vector3(0, 0.2, -1).normalize(), uSun: c('#ff5a3a', 1.7), uSky: c('#5a70c8', 0.34), uBounce: c('#a02a40', 0.24),
+    uSunDir: new THREE.Vector3(0, 0.2, -1).normalize(), uSun: c('#ff4a32', 1.45), uSky: c('#5a70c8', 0.34), uBounce: c('#a02a40', 0.24),
     uFog: c('#7a2230', 0.2), uZenith: c('#1c1a44', 0.35), uVoid: c('#0a0612'), uRim: c('#ff9a7a', 1.5), uFogDensity: 0.0085, uLantern: 0.72, uDisc: 0.2,
   })) U[k].value = v;
 }
@@ -78,11 +78,11 @@ function createWater(mirror) {
         vec3 seen = vec3(0.); float w = 0.;
         for (int i = 0; i < 5; i++) { float k = (float(i) - 1.5) * .0055 * (1. + far * .03); vec2 q = clamp(uv + s * vec2(1., .55) * keep + vec2(0., k), .002, .998); float g = exp(-float(i * i) * .16); seen += min(texture2D(tMirror, q).rgb, 5.) * g; w += g; }
         seen /= w;
-        float up = clamp(dot(-way, normalize(vec3(s.x, 1., s.y))), 0., 1.), glass = mix(.42, 1., pow(1. - up, 2.6));
+        float up = clamp(dot(-way, normalize(vec3(s.x, 1., s.y))), 0., 1.), glass = mix(.34, .9, pow(1. - up, 2.6));
         vec3 deep = vec3(.010, .012, .028) + vec3(.02, .015, .05) * vnoise(vP.xz * .2 + uTime * .02);
         vec3 col = mix(deep, seen, glass * .93);
         // Broken moonlight on every small slope that looks at the moon.
-        vec3 N = normalize(vec3(s.x * 2.2, 1., s.y * 2.2)), R = reflect(way, N); col += uSun * pow(max(dot(R, uSunDir), 0.), 240.) * .9;
+        vec3 N = normalize(vec3(s.x * 2.2, 1., s.y * 2.2)), R = reflect(way, N); col += uSun * pow(max(dot(R, uSunDir), 0.), 240.) * .5;
         col += vec3(.75, .82, 1.) * crest * .5; // the lip of a ring catches light
         col = mix(col, uFog * .8, (1. - exp(-pow(far * uFogDensity, 1.6))) * .85);
         gl_FragColor = vec4(col, 16.);
@@ -98,7 +98,7 @@ const fallMaterial = () => new THREE.ShaderMaterial({ uniforms: U, side: THREE.D
   fragmentShader: COMMON + /* glsl */ `varying vec2 v; varying vec3 vP;
     void main(){ float t = uTime * .9, a = vnoise(vec2(v.x * 26., v.y * 5. - t * 3.2)), b = vnoise(vec2(v.x * 60. + 9., v.y * 9. - t * 5.)), edge = smoothstep(0., .12, v.x) * smoothstep(1., .88, v.x);
       float body = smoothstep(.25, .8, a * .65 + b * .45) * (.55 + .45 * edge); if (edge * (.35 + body) < .18) discard;
-      vec3 col = mix(vec3(.08, .1, .22), vec3(.75, .82, 1.15), body) + uSun * .12 * body + vec3(.5, .55, .8) * smoothstep(.86, 1., v.y);
+      vec3 col = mix(vec3(.03, .04, .1), vec3(.20, .24, .42), body) + uSun * .12 * body + vec3(.16, .18, .3) * smoothstep(.86, 1., v.y);
       gl_FragColor = vec4(mix(col, uFog, 1. - exp(-pow(distance(vP, uEye) * uFogDensity, 1.6))), 16.); }` });
 
 // Little paper boats with a light, drifting on the lake.
@@ -119,7 +119,7 @@ function createDriftLights(sakura) {
       void main(){ vS = aS; vK = step(.78, aS.w); float life = fract(uTime * mix(.035, .12, vK) * (.6 + aS.z) + aS.y); vec3 p;
         if (vK < .5) { p = uTree + vec3((aS.x - .5) * 12., (aS.z - .5) * 5., (aS.w * 1.28 - .5) * 12.); p += vec3(34. * life + sin(uTime * .8 + aS.x * 40.) * 1.2, -life * 11.5, 16. * life + cos(uTime * .7 + aS.y * 40.) * 1.2); p.y = max(p.y, ${WATER.toFixed(2)} + .03); }
         else { float a = floor(aS.x * 8.) * .7854 + .3927; p = vec3(cos(a) * 20.5, .9 + life * 7., sin(a) * 20.5 - 9.) + vec3(sin(uTime * 2. + aS.y * 50.), 0., cos(uTime * 1.7 + aS.z * 50.)) * (.25 + life * 1.3); }
-        vA = smoothstep(0., .06, life) * smoothstep(1., .85, life); vec4 e = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * e; gl_PointSize = vA <= 0. ? 0. : clamp(mix(74., 34., vK) / max(-e.z, .3), 1.5, 13.); }`,
+        vA = smoothstep(0., .06, life) * smoothstep(1., .85, life); vec4 e = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * e; gl_PointSize = vA <= 0. ? 0. : clamp(mix(46., 30., vK) / max(-e.z, .3), 1.2, 6.5) * smoothstep(1.2, 3.5, -e.z); }`,
     fragmentShader: COMMON + /* glsl */ `varying float vK, vA; varying vec4 vS;
       void main(){ float t = uTime * (1. + vS.x * 2.) + vS.y * 9.; vec2 q = gl_PointCoord - .5; q = mat2(cos(t), -sin(t), sin(t), cos(t)) * q; q.x *= 1.5 + sin(t * 1.7) * .7; if (length(q) > .46 || vA < hash(gl_FragCoord.xy)) discard;
         gl_FragColor = vec4(vK > .5 ? vec3(3., .9, .25) : mix(vec3(1.1, .34, .5), vec3(1.5, .85, .95), vS.x) * (.7 + .4 * sin(t)), 13.); }` }));

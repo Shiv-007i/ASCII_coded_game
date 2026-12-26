@@ -182,7 +182,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
       #ifdef PATTERN
         vec4 art = texture2D(uPattern, vUv);
         #ifdef PICTURE
-          if (vMat.x == 4. && art.a < .45) discard; dye = vCol * art.rgb; art.a = 0.;
+          if (vMat.x == 4. && art.a < .45) discard; dye = vCol * art.rgb; art.a = 0.; if (vMat.x > 9.5 && vMat.x < 11.5) { float top = max(art.r, art.b), dull = min(min(art.r, art.g), art.b); thread = smoothstep(.45, .85, (top - dull) / max(top, .05)) * smoothstep(.12, .5, top) * .55; } // burning and frozen hems glow
         #else
           dye = mix(vCol, art.rgb, art.a);
         #endif
