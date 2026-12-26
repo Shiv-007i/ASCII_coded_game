@@ -3,6 +3,7 @@ import { Sheet, Spring, Tube } from './cloth.js';
 import { aim, Kit, ID, clamp, lerp, smooth } from './kit.js';
 import { LOOKS } from './looks.js';
 import { armour } from './armour.js';
+import { dress } from './dress.js';
 import { Rig } from './rig.js';
 import { clear, closeHand, GESTURES, PALM, QUIET } from './body.js';
 import { makeSurface } from './surface.js';
@@ -47,7 +48,7 @@ const RUN = { z: [[0, -1], [0.22, -1.12], [0.52, 0.05], [0.82, 1.2], [1, 1]], y:
 const WALK = { z: [[0, -1], [0.3, -0.62], [0.7, 0.72], [1, 1]], y: [[0, 0.06], [0.3, 0.11], [0.65, 0.05], [0.85, 0.06], [1, 0]], pitch: [[0, 0.6], [0.3, 0.42], [0.7, -0.15], [1, -0.28]] };
 
 // The hat: gold cap, deep blue sea with waves, a gold band, and a red rim with white blossoms.
-const hatProfile = () => Array.from({ length: 34 }, (_, i) => { const r = (i / 33) * 0.462; return [r, 0.2 - r * 0.58 + r * r * 0.06]; });
+const hatProfile = () => Array.from({ length: 34 }, (_, i) => { const q = i / 33, r = q * 0.485; return [r, 0.262 * (1 - q) ** 1.12 - 0.066 * q]; }); // a steep cone, a little hollow
 
 const ROLL = 0.6; // seconds for one roll
 
@@ -100,16 +101,17 @@ export class Samurai {
     this.root.position.copy(this.position);
     const k = () => new Kit(), B = ID.BODY;
 
-    this.rig = new Rig(armour(look), look, hard);
+    this.rig = new Rig(look.cut ? dress(look) : armour(look), look, hard);
     for (const name of ['hips', 'chest', 'head', 'upper', 'fore', 'thigh', 'shin', 'foot']) this[name] = this.rig[name];
     // Behind the scarf's tails: the scarf itself, wound twice.
     // plain: a man in simple clothes, without cloak, coat and scarf. Three of them cost as much as one hero.
-    if (!C.armoured && !C.plain) this.chest.add(mesh(k().add(new THREE.TorusGeometry(0.098, 0.05, 12, 26), { color: C.red, id: ID.SCARF, pos: [0, 0.455, 0], rot: [Math.PI / 2 + 0.15, 0, 0], scale: [1.1, 1, 1.15] })
+    if (!C.armoured && !C.plain && !C.cut) this.chest.add(mesh(k().add(new THREE.TorusGeometry(0.098, 0.05, 12, 26), { color: C.red, id: ID.SCARF, pos: [0, 0.455, 0], rot: [Math.PI / 2 + 0.15, 0, 0], scale: [1.1, 1, 1.15] })
       .add(new THREE.TorusGeometry(0.088, 0.036, 10, 26), { color: C.deep, id: ID.SCARF, pos: [0, 0.505, 0.005], rot: [Math.PI / 2 - 0.12, 0.1, 0], scale: [1.08, 1, 1.1] })));
     this.mask = mesh(C.mask(), hard); this.head.add(this.mask);
     if (C.hat) {
     // The kasa: a wide shallow cone on a spring, tied under the chin and painted in rings.
-    this.hat = mesh(k().add(lathe([[0.455, -0.058], [0.3, 0.02], [0.0, 0.06]], 24), { color: '#6e4b22', id: B })
+    this.hat = mesh(k().add(lathe([[0.455, -0.058], [0.3, 0.02], [0.0, 0.06]], 24), { color: C.hatUnder ?? '#6e4b22', id: B })
+      .add(new THREE.OctahedronGeometry(0.026), { color: C.knob ?? C.red, id: B, pos: [0, 0.268, 0], scale: [1, 1.5, 1] })
       .add(new THREE.CylinderGeometry(0.004, 0.004, 0.2, 5), { color: C.red, id: ID.SCARF, pos: [0.088, -0.07, 0.03], rot: [0, 0, -0.18] })
       .add(new THREE.CylinderGeometry(0.004, 0.004, 0.2, 5), { color: C.red, id: ID.SCARF, pos: [-0.088, -0.07, 0.03], rot: [0, 0, 0.18] }));
     const dome = new THREE.Mesh(new Kit().add(lathe(hatProfile(), 48), { color: C.straw, id: B }).build(), makeSurface(C.paper(), own)), at = dome.geometry.attributes.position;
@@ -126,24 +128,24 @@ export class Samurai {
     for (let i = 0; i < 6; i++) short.add(new THREE.CylinderGeometry(0.016, 0.016, 0.028, 8), { color: i % 2 ? '#d9d2c0' : '#2a2a33', id: B, pos: [0, 0, 0.27 + i * 0.027], rot: [Math.PI / 2, 0, 0] });
     this.short = mesh(short);
     this.hips.add(this.saya, this.short);
-    this.sword = new Sword(this.saya, this.root, skin); this.arc = this.sword.trail.mesh;
+    this.sword = new Sword(this.saya, this.root, skin, C); this.arc = this.sword.trail.mesh;
     this.root.add(this.rig.mesh, this.sword.mesh);
     if (C.weapon) { this.sword.mesh.geometry = C.weapon().build(); this.saya.visible = this.short.visible = false; } // a spear, for example
 
     // Clothes. Trousers and sleeves are soft tubes, the cloak and scarf are hanging sheets.
     const waves = C.legs(), clouds = C.sleeves();
-    this.legs = [0, 1].map(() => new Tube({ rings: 12, sides: 26, pleats: 7, loose: 0.095, color: C.hakama, id: B, own, pattern: waves, radius: C.armoured ? (u) => lerp(0.115, 0.14, Math.sin(u * 2.4)) * (1 - 0.52 * smooth(0.72, 1, u)) : (u) => lerp(0.13, 0.19, u ** 0.8) * (1 - 0.06 * Math.sin(u * Math.PI)) }));
+    this.legs = [0, 1].map(() => new Tube({ rings: 12, sides: 26, pleats: 7, loose: 0.095, color: C.hakama, id: B, own, pattern: waves, radius: C.cut ? (u) => lerp(0.13, 0.215, Math.sin(Math.min(1, u * 1.12) * 1.9)) * (1 - 0.62 * smooth(0.84, 1, u)) : C.armoured ? (u) => lerp(0.115, 0.14, Math.sin(u * 2.4)) * (1 - 0.52 * smooth(0.72, 1, u)) : (u) => lerp(0.13, 0.19, u ** 0.8) * (1 - 0.06 * Math.sin(u * Math.PI)) }));
     this.sleeves = [0, 1].map(() => new Tube({ rings: 10, sides: 16, sag: 0.03, loose: 0.05, color: C.robe, id: B, own, pattern: clouds, radius: (u) => lerp(0.082, 0.07, u) }));
     const pinned = (local) => (c, out) => this.chest.localToWorld(local(c, out));
     const at = (bone, local) => (c, out) => bone.localToWorld(local(c, out));
     this.cloak = C.plain ? null : new Sheet({ cols: 13, rows: 14, width: 0.66, flare: 1.95, length: 1.04, color: C.cloak, id: B, own, pattern: C.back(), lift: 0.85, gravity: 7.5, float: 3.2, flutter: 0.24, drag: 0.987, pad: 0.018, stiff: 6,
       pin: pinned((c, out) => { const a = lerp(-1.8, 1.8, c / 12); return out.set(Math.sin(a) * 0.25, 0.405 - Math.abs(a) * 0.012, -Math.cos(a) * 0.185); }) });
-    this.tails = (C.plain ? [] : C.armoured ? [1] : [0, 1]).map((i) => new Sheet({ cols: 4, rows: 20, width: 0.15, flare: 1.5, length: i ? 1.6 : 2.15, color: C.red, id: ID.SCARF, skin, lift: 1.75, gravity: 3.4, float: 2.2, flutter: 0.6, drag: 0.985, pad: 0.045, stiff: 4,
+    this.tails = (C.plain ? [] : C.armoured ? [1] : [0, 1]).map((i) => new Sheet({ cols: C.cut ? 5 : 4, rows: 20, width: C.cut ? 0.22 : 0.15, flare: C.cut ? 1.75 : 1.5, length: i ? 1.65 : 2.25, color: C.red, id: ID.SCARF, ...(C.tail ? { own, pattern: C.tail() } : { skin }), lift: 1.75, gravity: 3.4, float: 2.2, flutter: 0.6, drag: 0.985, pad: 0.045, stiff: 4,
       pin: pinned((c, out) => out.set(-0.055 + i * 0.11 + (c - 1.5) * 0.034, 0.49 + (c - 1.5) * 0.02, -0.15)) }));
     // Long kimono sleeves hang from the forearms, coat tails from the belt, and she wears her hair long: all of it drifts.
-    this.drapes = (C.armoured || C.plain ? [] : [0, 1]).map((i) => new Sheet({ cols: 7, rows: 9, width: 0.27, flare: 1.35, length: 0.62, color: C.robe, id: B, own, pattern: clouds, lift: 0.9, gravity: 6.5, float: 2.4, flutter: 0.3, drag: 0.985, pad: 0.012, stiff: 5, pin: at(this.fore[i], (c, out) => out.set(0, -0.03 + (c / 6) * 0.27, 0)) }));
-    this.coat = (C.armoured || C.plain ? [] : [-1, 1]).map((q) => new Sheet({ cols: 6, rows: 9, width: 0.27, flare: 1.7, length: 0.7, color: C.cloak, id: B, own, pattern: waves, lift: 0.8, gravity: 6.5, float: 2.6, flutter: 0.26, drag: 0.986, pad: 0.03, stiff: 5, pin: at(this.hips, (c, out) => { const a = q * lerp(0.75, 2.2, c / 5); return out.set(Math.sin(a) * 0.205, 0.08, Math.cos(a) * 0.17); }) }));
-    this.locks = C.hair ? [-2, -1, 0, 1, 2].map((q) => new Sheet({ cols: 3, rows: 13, width: 0.075, flare: 0.45, length: 1.1 - Math.abs(q) * 0.16, color: C.hair, id: B, skin, lift: 1.1, gravity: 4.6, float: 2.4, flutter: 0.4, drag: 0.985, pad: 0.03, stiff: 4, pin: at(this.head, (c, out) => { const a = q * 0.36 + (c - 1) * 0.2; return out.set(Math.sin(a) * 0.13, 0.215 - Math.abs(q) * 0.012, -Math.cos(a) * 0.158); }) })) : [];
+    this.drapes = (C.armoured || C.plain ? [] : [0, 1]).map((i) => new Sheet({ cols: 7, rows: 9, width: 0.27, flare: C.cut ? 1.7 : 1.35, length: C.cut ? 0.4 : 0.62, color: C.robe, id: B, own, pattern: clouds, lift: 0.9, gravity: 6.5, float: 2.4, flutter: 0.3, drag: 0.985, pad: 0.012, stiff: 5, pin: at(this.fore[i], (c, out) => out.set(0, -0.03 + (c / 6) * 0.27, 0)) }));
+    this.coat = (C.armoured || C.plain ? [] : [-1, 1]).map((q) => new Sheet({ cols: 6, rows: 9, width: 0.27, flare: C.cut ? 1.95 : 1.7, length: C.cut ? 0.82 : 0.7, color: C.cloak, id: B, own, pattern: C.coats?.() ?? waves, lift: 0.8, gravity: 6.5, float: 2.6, flutter: 0.26, drag: 0.986, pad: 0.03, stiff: 5, pin: at(this.hips, (c, out) => { const a = q * lerp(0.75, 2.2, c / 5); return out.set(Math.sin(a) * 0.205, 0.08, Math.cos(a) * 0.17); }) }));
+    this.locks = (C.mane ?? (!C.cut && C.hair)) ? [-2, -1, 0, 1, 2].map((q) => new Sheet({ cols: 3, rows: 13, width: 0.075, flare: 0.45, length: 1.1 - Math.abs(q) * 0.16, color: C.mane ?? C.hair, id: B, skin, lift: 1.1, gravity: 4.6, float: 2.4, flutter: 0.4, drag: 0.985, pad: 0.03, stiff: 4, pin: at(this.head, (c, out) => { const a = q * 0.36 + (c - 1) * 0.2; return out.set(Math.sin(a) * 0.13, (C.cut ? 0.12 : 0.215) - Math.abs(q) * 0.012, -Math.cos(a) * (C.cut ? 0.125 : 0.158)); }) })) : [];
     this.cloths = [...this.legs, ...this.sleeves, ...(this.cloak ? [this.cloak] : []), ...this.tails, ...this.drapes, ...this.coat, ...this.locks];
     this.bodies = Array.from({ length: 11 }, () => ({ a: V(), b: V(), r: 0.1 }));
     this.brim = { c: V(), n: V(), R: C.hat ? 0.47 : 0 }; this.front = { c: V(), n: V() };
@@ -313,7 +315,7 @@ export class Samurai {
     const felt = wind.clone().addScaledVector(V(Math.sin(this.yaw), 0, Math.cos(this.yaw)), -v * 1.1);
     const legW = [0, 1].map((i) => [tops[i], knees[i], ankles[i]].map(W)), armW = arms.map((a) => a.map(W));
     for (let i = 0; i < 2; i++) {
-      this.legs[i].update(dt, legW[i][0], legW[i][1], this.outfit.armoured ? legW[i][1].clone().lerp(legW[i][2], 0.3) : legW[i][2].clone().add(V(0, 0.05, 0)), ahead, felt, time + i);
+      this.legs[i].update(dt, legW[i][0], legW[i][1], this.outfit.cut ? legW[i][1].clone().lerp(legW[i][2], 0.62) : this.outfit.armoured ? legW[i][1].clone().lerp(legW[i][2], 0.3) : legW[i][2].clone().add(V(0, 0.05, 0)), ahead, felt, time + i);
       const [sh, el, ha] = armW[i];
       this.sleeves[i].update(dt, sh, el, el.clone().lerp(ha, this.outfit.armoured ? 0.15 : 0.72), V(0, -1, 0), felt, time + i * 2);
     }

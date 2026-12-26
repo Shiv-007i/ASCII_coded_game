@@ -19,8 +19,8 @@ export function ring(x, z, strength = 1) { rings[nextRing = (nextRing + 1) % RIN
 const c = (hex, k = 1) => { const q = new THREE.Color(hex); return new THREE.Vector3(q.r * k, q.g * k, q.b * k); };
 export function moonlight() {
   for (const [k, v] of Object.entries({
-    uSunDir: new THREE.Vector3(0, 0.2, -1).normalize(), uSun: c('#ff6a4a', 2.6), uSky: c('#6a78c8', 0.62), uBounce: c('#a0304a', 0.5),
-    uFog: c('#7a2230', 0.62), uZenith: c('#1c1a44', 0.6), uVoid: c('#0a0612'), uRim: c('#ff9a7a', 1.5), uFogDensity: 0.0085, uLantern: 0.95, uDisc: 0.2,
+    uSunDir: new THREE.Vector3(0, 0.2, -1).normalize(), uSun: c('#ff5a3a', 1.7), uSky: c('#5a70c8', 0.34), uBounce: c('#a02a40', 0.24),
+    uFog: c('#7a2230', 0.2), uZenith: c('#1c1a44', 0.35), uVoid: c('#0a0612'), uRim: c('#ff9a7a', 1.5), uFogDensity: 0.0085, uLantern: 0.72, uDisc: 0.2,
   })) U[k].value = v;
 }
 

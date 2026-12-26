@@ -20,7 +20,7 @@ export function createLakeSky() {
         // The moon: a disc with old seas on it, darker towards its foot.
         float disc = smoothstep(uDisc * 1.004, uDisc * .985, ang);
         if (disc > 0.) { vec3 R = normalize(cross(vec3(0., 1., 0.), S)), T = cross(S, R); vec2 m = vec2(dot(d, R), dot(d, T)) / uDisc; float sea = fbm(m * 2.1 + 4.), rim = length(m);
-          vec3 moon = mix(vec3(2.5, .52, .27), vec3(1.25, .16, .1), smoothstep(.38, .68, sea)) * (1. - .35 * rim * rim) * mix(.62, 1.12, smoothstep(-1., .7, m.y)); col = mix(col, moon, disc); id = disc > .5 ? 14. : 0.; }
+          vec3 moon = mix(vec3(4.3, .52, .21), vec3(2.2, .17, .09), smoothstep(.38, .68, sea)) * (1. - .35 * rim * rim) * mix(.62, 1.12, smoothstep(-1., .7, m.y)); col = mix(col, moon, disc); id = disc > .5 ? 14. : 0.; }
         // Torn bands of ink drift over it.
         vec2 q = vec2(atan(d.x, -d.z) * 2.2 + uTime * .006, up * 9.); float band = fbm(q * vec2(1., 1.6)), torn = smoothstep(.52, .74, band + .16 * sin(up * 21. + q.x * 1.7)) * smoothstep(.02, .10, up) * smoothstep(.75, .3, up);
         vec3 ink = mix(vec3(.05, .022, .05), vec3(.62, .13, .1), near * smoothstep(.75, .52, band)); col = mix(col, ink, torn * mix(.55, .82, disc)); if (torn > .55) id = 0.;
@@ -28,7 +28,7 @@ export function createLakeSky() {
         float a = atan(d.x, -d.z);
         for (int i = 0; i < 4; i++) { float k = float(i), h = (.155 - k * .034) * (.35 + ridge(a * (1.2 + k * .5), 3. + k * 7.7, 1. + k * .4)) * mix(.55, 1.15, smoothstep(.08, .75, abs(a))) ;
           if (up < h) { float mist = smoothstep(h, -.01, up); vec3 rock = mix(vec3(.17, .045, .075), vec3(.022, .014, .035), k / 3.); rock = mix(rock * vec3(.6, .85, 1.5), rock, clamp(near * 1.6 + .15, 0., 1.)); col = mix(rock, mix(vec3(.34, .07, .08), vec3(.10, .07, .19), 1. - clamp(near * 1.8, 0., 1.)), mist * (.75 - k * .12)); id = 15.; } }
-        col += (hash(gl_FragCoord.xy) - .5) / 220.; gl_FragColor = vec4(max(col, 0.), id);
+        col *= .36; col += (hash(gl_FragCoord.xy) - .5) / 400.; gl_FragColor = vec4(max(col, 0.), id);
       }`,
   }));
   mesh.renderOrder = 3; mesh.frustumCulled = false; return mesh;

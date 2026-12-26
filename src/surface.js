@@ -280,6 +280,7 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
         vec3 R = reflect(normalize(vP - uEye), N);
         vec3 env = mix(mix(uFog, uZenith, smoothstep(0., .6, R.y)), uFog * .18, smoothstep(.05, -.25, R.y));
         c = vCol * (c * .25 + env * 1.1) + uSun * (pow(max(dot(R, uSunDir), 0.), 90.) * 3. + pow(max(dot(R, uSunDir), 0.), 8.) * .25);
+        if (id == 12.) c += vCol * max(vMat.y, 0.) * (1.1 + .25 * sin(uTime * 9. + vP.y * 14.)); // a burning or frozen blade
       }
       if (uFade > 0.) c += vec3(1.5, 1.05, .55) * smoothstep(.16, 0., gone);
       if (!hero) c = atmosphere(c, vP);

@@ -295,13 +295,13 @@ export class Sword {
   #from = null; #queued = false;
 
   // scabbard: the mesh worn on the hip. The sword always exists; when put away it simply sits inside.
-  constructor(scabbard, root, skin = surface) {
+  constructor(scabbard, root, skin = surface, look = {}) {
     Object.assign(this, { scabbard, root });
     const kit = new Kit(), steel = { color: '#f3f4f6', id: ID.STEEL, solid: false };
-    kit.add(bladeGeometry(), steel);
+    kit.add(bladeGeometry(), look.steel ? { ...steel, color: (x, y) => look.steel(clamp((y - GUARD) / BLADE)), emissive: 1.1 } : steel); // burning, or frozen
     kit.add(new THREE.CylinderGeometry(0.043, 0.043, 0.012, 20), { color: '#6b5334', id: ID.STEEL, pos: [0, GUARD, 0] });
     kit.add(new THREE.CylinderGeometry(0.018, 0.016, 0.03, 10), { color: '#c79a4a', id: ID.STEEL, pos: [0, GUARD + 0.02, 0] });
-    for (let i = 0; i < 9; i++) kit.add(new THREE.CylinderGeometry(0.0175, 0.0175, 0.027, 8), { color: i % 2 ? '#d9d2c0' : '#2a2a33', id: ID.BODY, pos: [0, GUARD - 0.022 - i * 0.027, 0], scale: [0.85, 1, 1.15] });
+    for (let i = 0; i < 9; i++) kit.add(new THREE.CylinderGeometry(0.0175, 0.0175, 0.027, 8), { color: look.steel ? (i % 2 ? look.trim : look.wrap) : i % 2 ? '#d9d2c0' : '#2a2a33', id: ID.BODY, pos: [0, GUARD - 0.022 - i * 0.027, 0], scale: [0.85, 1, 1.15] });
     kit.add(new THREE.SphereGeometry(0.02, 8, 6), { color: '#8a6a3a', id: ID.STEEL, pos: [0, GUARD - 0.25, 0] });
     this.mesh = new THREE.Mesh(kit.build(), skin);
     this.mesh.frustumCulled = false; this.mesh.layers.enable(2);

@@ -18,7 +18,7 @@ const lathe = (pts, seg = 16) =>
 
 // Curved, bevelled plate with separate front, back and chamfer rim vertex ranges.
 // Local +z faces outward, +x is left, +y is up.
-function curvedPlate({
+export function curvedPlate({
   r, rTop = r, arc, arcTop = arc, h, t = 0.012, depth = 1, curveY = 0,
   arch = 0, archTop = 0, tip = 0, skew = 0, a0 = 0, segA = 6, segH = 2, bevel = 0.36,
 }) {
@@ -91,7 +91,7 @@ function crescent(R, r, dy, depth = 0.008, seg = 16) {
 }
 
 // Places a capsule spanning a -> b (used for fingers, cords and straps).
-function addSeg(kit, a, b, r, opts) {
+export function addSeg(kit, a, b, r, opts) {
   const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), dist = d.length();
   const q = new THREE.Quaternion().setFromUnitVectors(UP, dist > 1e-4 ? d.normalize() : UP);
   const e = new THREE.Euler().setFromQuaternion(q);
