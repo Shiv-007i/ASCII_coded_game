@@ -172,7 +172,7 @@
 
 .duel-timer.is-low { animation: duel-pulse 650ms ease-in-out infinite; }
 .duel-fighter { position: fixed; display: flex; flex-direction: column; gap: 6px; width: min(38vw, 560px); }
-.duel-fighter-0 { left: 28px; bottom: 24px; align-items: flex-start; }
+.duel-fighter-0 { left: 28px; top: 22px; align-items: flex-start; }
 .duel-fighter-1 { right: 28px; top: 22px; align-items: flex-end; }
 .duel-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; }
 .duel-fighter-1 .duel-meta, .duel-fighter-1 .duel-identity { flex-direction: row-reverse; }
@@ -363,3 +363,7 @@
 .duel-steps { margin: 0; padding-left: 22px; text-align: left; line-height: 1.7; }
 .duel-connect-status { margin: 0; width: 100%; padding-top: 12px; border-top: 1px solid var(--line); letter-spacing: 0.06em; }
 .duel-connect.is-ready { border-color: var(--focus); box-shadow: 0 0 28px color-mix(in srgb, var(--focus) 40%, transparent); }
+
+/* While a special move fills the picture, nothing else is on it. */
+#duel > :not(.duel-titles) { transition: opacity 120ms linear; }
+#duel.is-special > :not(.duel-titles) { opacity: 0; }

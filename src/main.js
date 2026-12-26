@@ -11,6 +11,7 @@ import { Finale } from './finale.js';
 import { Effects } from './fx.js';
 import { wear } from './hero.js';
 import { Input } from './input.js';
+import { B } from './buttons.js';
 import { clamp, lerp } from './kit.js';
 import { LOOKS } from './looks.js';
 import { Opening } from './opening.js';
@@ -79,7 +80,7 @@ phone.then((links) => {
 const second = new Player(null, camera, rival, solid, world.trunks, input.seat(1)); second.stage = 0;
 const screens = createDuelUI(document.getElementById('duel'));
 const finale = new Finale(renderer, curtain);
-const duel = new Duel({ players: [player, second], camera, fx, input, ui: screens, onLeave: leave, finale, titles: createTitles(document.getElementById('duel')) }); duel.sound = () => sound;
+const duel = new Duel({ players: [player, second], camera, fx, input, ui: screens, onLeave: leave, finale, titles: createTitles(Object.assign(document.body.appendChild(document.createElement('div')), { id: 'titles', style: 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:30' })) }); duel.sound = () => sound; duel.curtain = curtain;
 curtain.overlay.add(duel.group);
 
 // ---- the main menu: over the living world, once he has landed ----
@@ -287,4 +288,4 @@ export const game = {
   begin(poster, bare, brief) { landed = true; opening = new Opening({ renderer, curtain, samurai, player, fx, camera, sound: () => sound }, poster, bare, brief); opening.update(0); step(0.001); draw(); },
 };
 player.waiting = () => game.onButton?.();
-if (import.meta.env.DEV) window.kage = { frame, state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, world, finale, setCurtain, change, scene, fx, Sound, input, get sound() { return sound; } };
+if (import.meta.env.DEV) window.kage = { codes: B, frame, state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, world, finale, setCurtain, change, scene, fx, Sound, input, get sound() { return sound; } };

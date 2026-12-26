@@ -48,7 +48,7 @@ class Hero {
     // Two eyes that burn in the shade of the hat.
     const eyes = new Kit(); for (const s of [-1, 1]) eyes.add(new THREE.ConeGeometry(0.0125, 0.058, 4), { color: C.glow, id: ID.BODY, emissive: 4, pos: [s * 0.037, 0, 0], rot: [0, s * 0.25, s * 1.82], scale: [0.8, 1, 0.5] });
     this.eyes = new THREE.Mesh(eyes.build(), makeSurface(null, samurai.own)); this.eyes.layers.enable(2); this.eyes.frustumCulled = false; bones.Head.add(this.eyes); this.eyes.matrixAutoUpdate = true;
-    const inv = this.bind.Head.clone().invert(), p = V(0.001, 1.695, 0.118).applyMatrix4(inv); this.eyes.position.copy(p); this.eyes.quaternion.setFromRotationMatrix(M().extractRotation(inv));
+    const inv = this.bind.Head.clone().invert(), p = V(0.001, 1.7, 0.158).applyMatrix4(inv); this.eyes.position.copy(p); this.eyes.quaternion.setFromRotationMatrix(M().extractRotation(inv));
     this.order = []; scene.traverse((o) => { if (o.isBone) this.order.push(o); });
     this.pose(); scene.updateWorldMatrix(true, true); this.cloth.settle();
   }

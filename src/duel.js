@@ -14,7 +14,7 @@ import { height, PLACES } from './world/terrain.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const EDGE = 14.5, APART = 0.95, START = 2.1, SWEET = 1.45, REACH_IN = 1.5; // metres: the rim of the arena, how close two bodies get, where they begin,
 // the distance a cut looks and lands best at, and how far an attacker is helped to get there
-const WALKED = 2.9, WALK2 = 3.0, BOW = 6.1, DRAW = 8.5; // seconds: a walk in, when the second one starts, the bow, the blades
+const LIGHT = 0, KAGE = 2.1, YUKI = 4.5, MOON = 6.9, CLASH = 9.0, READY = 10.7; // seconds: the lanterns, one comes, the other falls, both before the moon, steel, begin
 const FIRE = LOOKS.map((l) => { const c = new THREE.Color(l.aura); return V(c.r, c.g, c.b).addScalar(0.05).multiplyScalar(0.55); });
 
 const FREE = new Set(['flash', 'phantom', 'impact', 'moonflip', 'retreat']); // these go their own way
@@ -70,12 +70,12 @@ export class Duel {
   #begin() { // a round
     this.#place(); this.#freeze(true); this.state = 'ready'; this.#t = 0; this.#time = ROUND;
     this.men.forEach((m) => { this.ui.health(m.i, 1); this.ui.wins(m.i, m.wins); }); this.ui.timer(ROUND);
-    this.ui.banner(`Round ${this.#round}`); this.fx.heard.push(['round']);
+    if (this.titles) this.titles.round(this.#round); else this.ui.banner(`Round ${this.#round}`); this.fx.heard.push(['round']);
   }
   #match() { this.#round = 1; for (const m of this.men) { m.wins = 0; m.player.scripted = false; m.body.bow = 0; m.body.sword.ready = true; } this.#turned = [0, 0]; this.ui.hud({ fighters: LOOKS.map((l) => ({ name: l.name, kanji: l.kanji, color: l.aura })) }); this.#begin(); }
 
   // For tests: straight into the first round.
-  quick() { this.#enter(); for (const m of this.men) { m.body.glow(1); this.shown = [1, 1]; } U.uHeroFire.value.copy(FIRE[0]); U.uRivalFire.value.copy(FIRE[1]); this.#match(); }
+  quick() { this.#enter(); U.uLantern.value = this.lamplight; for (const m of this.men) { m.body.group.visible = true; m.body.glow(1); this.shown = [1, 1]; } U.uHeroFire.value.copy(FIRE[0]); U.uRivalFire.value.copy(FIRE[1]); this.#match(); }
 
   // Before the effects take this frame's sword events away. real: seconds on the clock.
   update(real) {
@@ -94,7 +94,7 @@ export class Duel {
     if (state === 'entrance') return this.#perform(real);
     if (this.#missing !== null) return;
     if (state === 'ready') {
-      if (t > 1.3) { this.called = true; ui.banner('Fight'); this.fx.heard.push(['fight']); this.state = 'fight'; this.#freeze(false); this.#t = 0; }
+      if (t > 1.3) { this.called = true; if (this.titles) this.titles.fight(); else ui.banner('Fight'); this.fx.heard.push(['fight']); this.state = 'fight'; this.#freeze(false); this.#t = 0; }
       return;
     }
     if (state === 'fight') {
@@ -110,29 +110,40 @@ export class Duel {
     }
   }
 
-  // ---- the entrance: he comes, the other comes, they bow, the blades come out ----
+  // ---- the entrance: lanterns catch fire, he walks over the water, the other falls out of the sky, the moon, one clash ----
   #enter() {
-    this.ui.hud({ fighters: [] }); this.ui.hide(); this.state = 'entrance'; this.#t = 0; this.done = new Set(); this.#freeze(true); this.#place();
-    const { arena } = PLACES;
-    for (const m of this.men) { const s = m.body; m.player.scripted = true; s.sword.ready = false; s.sword.move = null; s.position.x = arena.x + (m.i ? 1 : -1) * 13; s.position.y = m.player.solid.floor(s.position.x, arena.z, arena.y + 3); s.settle(); m.aura.update(s.position, 0); s.glow(0); }
+    this.ui.hud({ fighters: [] }); this.ui.hide(); this.state = 'entrance'; this.#t = 0; this.done = new Set(); this.#freeze(true); this.#place(); this.lamplight ??= U.uLantern.value; U.uLantern.value = 0; this.cut = -1;
+    const { arena } = PLACES; for (const m of this.men) { const s = m.body; m.player.scripted = true; s.sword.ready = false; s.sword.move = null; s.group.visible = false; s.position.set(arena.x + (m.i ? 6 : -11), this.#ground(arena.x), arena.z); s.settle(); m.aura.update(s.position, 0); s.glow(0); }
     U.uHeroFire.value.set(0, 0, 0); U.uRivalFire.value.set(0, 0, 0); this.shown = [0, 0];
   }
+  #ground(x) { const { arena } = PLACES; return this.men[0].player.solid.floor(x, arena.z, arena.y + 3); }
   #perform() {
-    const t = this.#t, { men, ui, fx } = this, { arena } = PLACES, once = (name, at, f) => { if (t >= at && !this.done.has(name)) { this.done.add(name); f(); } };
-    for (const m of men) { // each walks in on his own beat, slows, and stops
-      const s = m.body, from = m.i ? WALK2 : 0.2, q = clamp((t - from) / WALKED), e = q < 1 ? q + (q * q * (3 - 2 * q) - q) * 0.35 : 1, x = lerp(13, START, e), last = Math.abs(s.position.x - arena.x);
-      s.position.x = arena.x + (m.i ? x : -x); s.position.y = m.player.solid.floor(s.position.x, arena.z, arena.y + 3); s.floor = s.position.y; s.grounded = true;
-      s.speed = q > 0 && q < 1 ? Math.min(2.6, (last - x) / Math.max(1e-3, this.step ?? 0.016)) : lerp(s.speed, 0, 0.2); s.turn = 0;
-      once(`name${m.i}`, from + 0.9, () => { ui.herald?.(m.i, m.look); fx.heard.push(['round']); });
-      this.shown[m.i] = lerp(this.shown[m.i], t > from + 0.7 ? 1 : 0, 0.04); s.glow(this.shown[m.i]); [U.uHeroFire, U.uRivalFire][m.i].value.copy(FIRE[m.i]).multiplyScalar(this.shown[m.i]);
-      s.bow = smooth(BOW, BOW + 0.7, t) * (1 - smooth(BOW + 1.35, BOW + 2.1, t));
-    }
-    once('quiet', BOW - 0.2, () => ui.herald?.(-1));
-    // First one blade, then the other, then both stand ready.
-    once('draw0', DRAW, () => men[0].body.sword.attack('unsheathe', true)); once('draw1', DRAW + 1.15, () => men[1].body.sword.attack('unsheathe', true));
-    for (const m of men) once(`ready${m.i}`, DRAW + 0.6 + m.i * 1.15, () => { m.body.sword.ready = true; fx.pulses.push([m.body.position.x, m.body.position.z, 0.9]); });
+    const t = this.#t, { men, fx, titles } = this, { arena } = PLACES, [K, Y] = men.map((m) => m.body), once = (name, at, f) => { if (t >= at && !this.done.has(name)) { this.done.add(name); f(); } }, y = this.#ground(arena.x), dt = this.step ?? 0.016;
+    // Fire runs down the avenue, gate by gate.
+    [0.35, 0.85, 1.35].forEach((at, i) => once(`lamp${i}`, at, () => { this.light = (i + 1) / 3; fx.heard.push(['round']); fx.shake = 0.25 + i * 0.12; fx.pulses.push([arena.x, arena.z - 24 + i * 9, 0.8]); }));
+    U.uLantern.value = lerp(U.uLantern.value, this.lamplight * (this.light ?? 0), 0.14); if (t < 0.3) this.light = 0;
+    // Kage comes over the water, slowly, as if he had time.
+    once('kage', KAGE, () => { K.group.visible = true; K.position.set(arena.x - 8.4, y, arena.z); K.yaw = Math.PI / 2; K.settle(); });
+    if (t >= KAGE && t < MOON) { K.speed = t < YUKI + 0.4 ? 1.45 : lerp(K.speed, 0, 0.08); K.position.x = Math.min(arena.x - 4.4, K.position.x + K.speed * dt); K.position.y = K.floor = y; K.grounded = true; K.bow = 0.35 * (1 - smooth(KAGE + 1.1, KAGE + 1.7, t)); }
+    once('name0', KAGE + 1.15, () => { titles?.name(0, men[0].look); fx.heard.push(['fight']); });
+    // Yuki falls out of the night and the lake answers.
+    once('yuki', YUKI, () => { titles?.clear(); Y.group.visible = true; Y.position.set(arena.x + 4.4, y + 13, arena.z); Y.yaw = -Math.PI / 2; Y.settle(); Y.sword.attack('plunge', true); fx.heard.push(['plunge']); });
+    if (t >= YUKI && t < YUKI + 0.62) { const f = clamp((t - YUKI) / 0.62); Y.position.y = y + 13 * (1 - f * f); Y.floor = y; Y.grounded = false; Y.vy = -16; }
+    once('land', YUKI + 0.62, () => { Y.position.y = Y.floor = y; Y.vy = 0; Y.grounded = true; Y.land(1); Y.sword.attack('landing', true); fx.burst(V(Y.position.x, y + 0.3, Y.position.z), 'frost'); fx.heard.push(['quake']); });
+    once('name1', YUKI + 1.1, () => titles?.name(1, men[1].look));
+    for (const m of men) { const from = m.i ? YUKI + 0.6 : KAGE + 1.1; this.shown[m.i] = lerp(this.shown[m.i], t > from ? 1 : 0, 0.05); m.body.glow(this.shown[m.i]); [U.uHeroFire, U.uRivalFire][m.i].value.copy(FIRE[m.i]).multiplyScalar(this.shown[m.i]); }
+    // Before the moon. Both blades leave their sheaths.
+    once('moon', MOON, () => { titles?.clear(); K.bow = 0; for (const m of men) { const s = m.body; s.position.set(arena.x + (m.i ? 2.9 : -2.9), y, arena.z); s.floor = y; s.speed = 0; s.yaw = m.i ? -Math.PI / 2 : Math.PI / 2; s.sword.move = null; s.sword.ready = false; s.settle(); } fx.heard.push(['float']); });
+    once('draw0', MOON + 0.45, () => K.sword.attack('unsheathe', true)); once('draw1', MOON + 0.7, () => Y.sword.attack('unsheathe', true));
+    if (t >= MOON && t < CLASH - 0.2) for (const s of [K, Y]) s.speed = 0;
+    // One step, one cut, steel on steel.
+    once('go', CLASH - 0.24, () => { for (const m of men) { m.body.sword.ready = true; m.body.sword.attack(m.i ? 'slant' : 'gustRight', true); } fx.heard.push(['dash']); });
+    if (t >= CLASH - 0.2 && t < CLASH) { const f = clamp((t - CLASH + 0.2) / 0.2) ** 0.6; for (const m of men) m.body.position.x = arena.x + (m.i ? 1 : -1) * lerp(2.9, 0.62, f); }
+    once('clash', CLASH, () => { const at = V(arena.x, y + 1.3, arena.z); fx.clash(at, V(0, 0, 1), true); fx.burst(at, 'ember'); fx.ink = 1; fx.heard.push(['clash'], ['parry']); titles?.clash(); for (const i of [0, 1]) this.input.phone?.buzz(i, [40, 30, 120]); });
+    once('versus', CLASH + 0.24, () => titles?.versus(men.map((m) => m.look)));
+    if (t >= CLASH + 0.12) { const f = 1 - (1 - clamp((t - CLASH - 0.12) / 0.7)) ** 3; for (const m of men) { m.body.position.x = arena.x + (m.i ? 1 : -1) * lerp(0.62, START, f); m.body.position.y = m.body.floor = y; } once('apart', CLASH + 0.3, () => { for (const m of men) m.body.suffer('wary'); }); }
     const pressed = men.some((m) => { const { bits, taps } = this.input.read(m.i), hit = (bits | taps) & 255 & ~this.#held[m.i]; this.#held[m.i] = bits; return hit; });
-    if (t > DRAW + 3.1 || (pressed && t > 1)) { ui.herald?.(-1); this.#match(); } // any button skips it
+    if (t > READY || (pressed && t > 1)) { titles?.clear(); U.uLantern.value = this.lamplight; for (const m of men) { m.body.group.visible = true; m.body.glow(1); } U.uHeroFire.value.copy(FIRE[0]); U.uRivalFire.value.copy(FIRE[1]); this.#match(); } // any button skips it
   }
 
   // Both phones may press buttons here.
@@ -211,7 +222,7 @@ export class Duel {
     const p = a.body.position, q = b.body.position, d = V(q.x - p.x, 0, q.z - p.z); if (d.lengthSq() < 0.01) d.set(1, 0, 0); d.normalize();
     const side = V(-d.z, 0, d.x); if (side.dot(this.#side) < 0) side.negate(); // the side the camera already stands on
     const { arena } = PLACES, mid = q.clone(), off = Math.hypot(mid.x - arena.x, mid.z - arena.z); if (off > 9) { mid.x = arena.x + (mid.x - arena.x) * 9 / off; mid.z = arena.z + (mid.z - arena.z) * 9 / off; }
-    this.special = { a, b, combo, d, side, mid, t: 0, done: new Set(), cut: 0, roll: 0, y: q.y }; this.#later = []; this.ui.banner(''); this.#freeze(true);
+    document.getElementById('duel')?.classList.add('is-special'); this.special = { a, b, combo, d, side, mid, t: 0, done: new Set(), cut: 0, roll: 0, y: q.y }; this.#later = []; this.ui.banner(''); this.#freeze(true);
     for (const m of this.men) { m.player.scripted = true; m.push.set(0, 0, 0); m.pull = null; m.player.struck(); m.body.sword.events.length = 0; }
     b.body.suffer('reel'); this.finale.start(a.look, this.#round * 7 + a.wins); this.sound?.()?.finale('open', a.look.element); this.input.phone?.buzz(b.i, [90, 40, 90, 40, 200]);
   }
@@ -234,13 +245,13 @@ export class Duel {
     once('bloom', T.bloom, () => { F.bloom(); hear('bloom'); });
     once('crack', T.crack, () => hear('crack'));
     once('burst', T.burst, () => {
-      hear('burst'); A.haste = B.haste = 1; A.sword.attack('flick', true); B.position.y = floor + 0.9; B.suffer('fall'); const p = V(mid.x, floor + 0.6, mid.z);
+      this.curtain?.forget();      hear('burst'); A.haste = B.haste = 1; A.sword.attack('flick', true); B.position.y = floor + 0.9; B.suffer('fall'); const p = V(mid.x, floor + 0.6, mid.z);
       b.health = Math.max(0, b.health - 18); a.dealt += 18; this.ui.health(b.i, b.health / HEALTH); this.ui.combo(a.i, b.combo + T.many, a.dealt); this.fx.burst(p, a.look.element); this.input.phone?.buzz(b.i, [200, 40, 120]);
     });
     for (const m of [A, B]) if (m.sword.events.length) m.sword.events.length = 0; // these blows are only to be seen
     const c = V(mid.x, hang + 1, mid.z).project(this.camera); F.update(real, new THREE.Vector2(clamp(c.x * 0.5 + 0.5, 0.2, 0.8), clamp(c.y * 0.5 + 0.5, 0.3, 0.7)));
     if (t > T.burst + 0.42) { // and the fight goes on
-      this.special = null; for (const m of this.men) { m.player.scripted = false; m.body.haste = 1; m.player.reset(); m.body.floor = floor; } B.position.y = floor; if (this.state === 'fight') this.#freeze(false); this.sound?.()?.finale('release'); this.finishing = true;
+      document.getElementById('duel')?.classList.remove('is-special'); this.special = null; for (const m of this.men) { m.player.scripted = false; m.body.haste = 1; m.player.reset(); m.body.floor = floor; } B.position.y = floor; if (this.state === 'fight') this.#freeze(false); this.sound?.()?.finale('release'); this.finishing = true;
     }
   }
   #specialFilm(real) {
@@ -300,19 +311,21 @@ export class Duel {
     if (back > 0) cam.position.addScaledVector(ahead, -back);
   }
 
-  // The entrance, shot by shot.
+  // The entrance, shot by shot: from when, the eye, what it looks at, the lens, how far the picture leans.
   #cinema(real) {
-    const t = this.#t, cam = this.camera, [p, q] = this.men.map((m) => m.body.position), { arena } = PLACES, y = arena.y + 0.3;
-    // Each shot: from when, the eye, what it looks at, the lens.
+    const t = this.#t, cam = this.camera, [p, q] = this.men.map((m) => m.body.position), { arena } = PLACES, y = arena.y, X = arena.x, Z = arena.z, e = (a, b) => smooth(a, b, t);
     const shots = [
-      [0, () => [V(p.x + 3.4 - t * 0.25, y + 0.35, arena.z + 1.5), V(p.x, y + 1.05, arena.z), 40]],               // low in front of the first
-      [WALK2 - 0.15, () => [V(q.x - 3.4 + (t - WALK2) * 0.25, y + 0.35, arena.z + 1.5), V(q.x, y + 1.05, arena.z), 40]], // and of the second
-      [BOW - 0.45, () => [V(arena.x, y + 1.5 + (t - BOW) * 0.12, arena.z + 6.6 - (t - BOW) * 0.35), V(arena.x, y + 0.95, arena.z), 38]], // both, bowing
-      [DRAW - 0.1, () => [V(p.x + 1.9, y + 1.15, arena.z + 1.9 - (t - DRAW) * 0.25), V(p.x + 0.05, y + 1.12, arena.z), 38]], // steel
-      [DRAW + 1.05, () => [V(q.x - 1.9, y + 1.15, arena.z + 1.9 - (t - DRAW - 1.15) * 0.25), V(q.x - 0.05, y + 1.12, arena.z), 38]],
-      [DRAW + 2.2, () => { const k = smooth(DRAW + 2.2, DRAW + 3.1, t); return [V(arena.x, y + 0.55 + k * 0.6, arena.z + 4.1 + k * 0.9), V(arena.x, y + 1.0, arena.z), 48 - k * 6]; }],
+      [LIGHT, () => [V(X - 0.6 + t * 0.2, y + 0.32 + e(0, 2) * 0.5, Z + 9 - t * 3.6), V(X, y + 2.6 + e(0, 2) * 1.4, Z - 40), 50, 0]],              // skims over the black water towards the moon
+      [KAGE, () => [V(p.x + 3.1 - (t - KAGE) * 0.35, y + 0.22, Z + 0.9), V(p.x, y + 0.75, Z), 38, -0.05]],                                              // his feet, his rings on the water
+      [KAGE + 1.0, () => [V(p.x + 1.55, y + 1.42, Z + 0.62), V(p.x, y + 1.62, Z), 34 - (t - KAGE - 1) * 2, 0.04]],                                      // his eyes
+      [YUKI, () => [V(q.x - 3.4, y + 0.3, Z + 2.7), V(q.x, y + 0.9 + Math.max(0, q.y - y) * 0.95, Z), 46, 0.06]],                                       // looking up: something falls
+      [YUKI + 1.05, () => { const a = 0.55 - (t - YUKI - 1.05) * 0.16; return [V(q.x - Math.cos(a) * 2.05, y + 1.05, Z + Math.sin(a) * 2.05), V(q.x, y + 1.38, Z), 36, -0.04]; }],
+      [MOON, () => [V(X + (t - MOON) * 0.35 - 0.35, y + 0.7, Z + 22 - (t - MOON) * 1.4), V(X, y + 3.05, Z), 19, 0]],                                    // very far away, a long lens: the moon fills the sky behind them
+      [CLASH - 0.26, () => [V(X + 0.5, y + 0.95, Z + 3.3), V(X, y + 1.2, Z), 42, -0.09]],
+      [CLASH + 0.16, () => { const k = 1 - (1 - clamp((t - CLASH - 0.16) / 1.2)) ** 3; return [V(X, y + 0.75 + k * 0.5, Z + 3.2 + k * 1.7), V(X, y + 1.05, Z), 44, 0]; }],
     ];
-    const i = shots.findLastIndex(([from]) => t >= from), [eye, look, fov] = shots[i][1](), k = this.#shot !== i ? 1 : 1 - Math.exp(-real * 9); this.#shot = i;
-    this.#eye.lerp(eye, k); this.#look.lerp(look, k); cam.position.copy(this.#eye); cam.fov = lerp(cam.fov, fov, k); cam.updateProjectionMatrix(); cam.lookAt(this.#look); this.#side.set(0, 0, 1);
+    const i = shots.findLastIndex(([from]) => t >= from), [eye, look, fov, lean] = shots[i][1](), k = this.#shot !== i ? 1 : 1 - Math.exp(-real * (i === 3 ? 40 : 12)); if (this.#shot !== i) this.curtain?.forget(); this.#shot = i;
+    this.#eye.lerp(eye, k); this.#look.lerp(look, k); cam.position.copy(this.#eye); cam.fov = lerp(cam.fov, fov, k); cam.updateProjectionMatrix(); cam.lookAt(this.#look); cam.rotateZ(lean); this.#side.set(0, 0, 1);
+    const jolt = this.fx.shake * 0.045, n = performance.now() * 0.05; cam.position.x += Math.sin(n * 1.7) * jolt; cam.position.y += Math.sin(n * 2.3) * jolt;
   }
 }

@@ -8,7 +8,10 @@ try {
   const p = await eye.open(`http://localhost:3220/${path.replace(/^\/+/, '')}`, { width, height, ready: '!!window.kage', patience: 60 }), shots = js.split('||'), pics = [];
   // Hands: K.fight() begins a round at once, K.go(seconds) lets the game run by itself, step by step.
   await p.run(`(async()=>{await new Promise(r=>setTimeout(r,2500));const k=window.kage;k.renderer.setAnimationLoop(null);dispatchEvent(new CustomEvent('kage-go'));document.getElementById('front')?.remove();
-    window.K={go(s,dt=1/60){for(let t=0;t<s;t+=dt)k.step(dt);k.draw();},fight(){k.opening=null;k.player.stage=0;if(!k.duel.on)k.duel.open(null);for(const m of k.duel.men)m.ready=true;K.go(.1);k.duel.begin?.();},
+    window.K={go(s,dt=1/60){for(let t=0;t<s;t+=dt)k.step(dt);k.draw();},intro(){k.opening=null;k.player.stage=0;if(!k.duel.on)k.duel.open(null);for(const m of k.duel.men)m.ready=true;K.go(.02)},
+    fight(){k.opening=null;k.player.stage=0;if(!k.duel.on)k.duel.open(null);k.duel.quick();K.go(1.6)},
+    look(e,t,fov=40){const c=k.camera;c.position.set(...e);c.up.set(0,1,0);c.lookAt(...t);c.fov=fov;c.updateProjectionMatrix();k.U.uEye.value.copy(c.position)},
+    see(i,a=0,d=2.6,y=1.15,fov=40){const m=k.duel.men[i].body,p=m.position,q=m.yaw+a;K.look([p.x+Math.sin(q)*d,p.y+y,p.z+Math.cos(q)*d],[p.x,p.y+1,p.z],fov)},
     move(i,name){k.duel.men[i].body.sword.attack(name,true)}};return 1})()`, 60);
   for (const s of shots) { const v = await p.run(`(async()=>{${s}\n;kage.draw();await new Promise(r=>setTimeout(r,60));kage.draw();return globalThis.said??null})()`, 60); if (v) console.log(v); pics.push(Buffer.from((await p.say('Page.captureScreenshot', { format: 'png' })).data, 'base64')); }
   const cols = pics.length > 1 ? 2 : 1; await sharp({ create: { width: cols * width, height: Math.ceil(pics.length / cols) * height, channels: 3, background: '#000' } }).composite(pics.map((input, i) => ({ input, left: (i % cols) * width, top: Math.floor(i / cols) * height }))).webp({ quality: 88 }).toFile(out);

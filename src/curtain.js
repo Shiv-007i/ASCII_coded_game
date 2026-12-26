@@ -571,6 +571,8 @@ export class Curtain {
     }
   }
 
+  // The camera has cut to another place: nothing of the old picture may linger.
+  forget() { const r = this.#renderer; for (const g of this.#ghosts) { r.setRenderTarget(g); r.clear(); } r.setRenderTarget(null); this.#haunted = 0; }
   // A ring of light through the letters, spreading over the ground from x, z.
   pulse(x, z, strength) { this.#pulses[this.#next = (this.#next + 1) % 6].set(x, z, 0, strength); }
   tick(dt) { for (const p of this.#pulses) if (p.w > 0) { p.z += dt * (5 + 9 * p.w); p.w = Math.max(0, p.w - dt * 0.42); } }

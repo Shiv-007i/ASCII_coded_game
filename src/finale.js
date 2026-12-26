@@ -37,7 +37,7 @@ void main(){
   vec2 px = 1.2 / vec2(textureSize(tHero, 0)); vec4 h = texture2D(tHero, uv); float k = max(h.a, 0.), own = k > .01 ? h.a : 0., body = clamp(h.a, 0., 1.);
   float in_ = min(min(texture2D(tHero, uv + vec2(px.x * 2.2, 0.)).a, texture2D(tHero, uv - vec2(px.x * 2.2, 0.)).a), min(texture2D(tHero, uv + vec2(0., px.y * 2.2)).a, texture2D(tHero, uv - vec2(0., px.y * 2.2)).a));
   float tone = dot(h.rgb / max(h.a, .05), vec3(.3, .59, .11)), steel = step(11.4, h.a), hot = smoothstep(.35, .9, abs(h.r - h.b) / max(max(h.r, h.b), .05)) * smoothstep(.15, .9, tone);
-  vec3 black = mix(vec3(.022, .018, .026), vec3(.30, .27, .30), smoothstep(.55, 2.6, tone) * .55), white = mix(vec3(.80, .78, .77), vec3(1.), smoothstep(.1, 1.2, tone)) * mix(.32, 1., smoothstep(.0, .55, tone + .25));
+  vec3 black = mix(vec3(.022, .018, .026), vec3(.30, .27, .30), smoothstep(.55, 2.6, tone) * .55), white = mix(vec3(.80, .78, .77), vec3(1.), smoothstep(.1, 1.2, tone)) * mix(.62, 1., smoothstep(.0, .5, tone));
   vec3 figure = mix(black, white, uDark); figure = mix(figure, uColor * mix(1., 1.9, uDark), hot * .8 * (1. - uDark * .4)); figure = mix(figure, mix(uColor * 1.5, vec3(1.), .25), steel);
   figure = mix(figure, uDark > .5 ? vec3(.02) : vec3(1.), (1. - smoothstep(0., .6, in_)) * .0);
   vec3 c = mix(ground, figure, body);
