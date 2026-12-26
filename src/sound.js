@@ -1,8 +1,7 @@
 // All sound is made here, in code: no recordings, no samples. The music is original.
 //
 // Sound: every blow is four layers that start together: sub, body, detail, tail. A sharp whoosh runs ahead of it.
-// Music: 140 beats a minute, felt at half that. A dark drone and a slow heart while he wanders; when the blade comes
-// out, one held breath, then taiko, a deep gliding bass, distorted shamisen and voices.
+// Music: a dark, quiet lake while he wanders; when the blade comes out, one held breath, then the piece in battle-music.js.
 const SCALE = [0, 1, 5, 7, 8];                       // miyako-bushi: the dark one
 const D = 146.83, STEP = 60 / 140 / 4;               // sixteenth notes
 const tone = (degree, octave = 0) => D * 2 ** ((SCALE[((degree % 5) + 5) % 5] + 12 * (Math.floor(degree / 5) + octave)) / 12);
@@ -11,13 +10,9 @@ const tone = (degree, octave = 0) => D * 2 ** ((SCALE[((degree % 5) + 5) % 5] + 
 const ROOTS = [0, 0, 4, 1, 0, 0, 3, 1];
 const KOTO = [[[0, 5], [3, 6], [6, 8]], [[4, 7]], [[0, 9], [3, 8], [6, 6], [12, 5]], [], [[0, 5], [3, 8], [6, 10]], [[2, 9], [8, 8]], [[0, 7], [6, 6], [10, 5]], []];
 const FLUTE = { 1: [[8, 8, 7]], 3: [[0, 7, 4], [5, 6, 3], [9, 5, 7]], 5: [[8, 10, 7]], 7: [[0, 9, 3], [4, 8, 3], [8, 6, 8]] };
-const DON = ['x.....x...x.....', 'x.....x...x..xx.', 'x..x..x...x.....', 'x.x...x.x.x.xxxx'];
-const SUB = ['x.........x.....', 'x.........x..x..', 'x.....x...x.....', 'x.........x.x...'];
-const HAT = ['..h...h...h...h.', '..h...h...h.hhh.', '..h...h...h...h.', '..h.hhhh..hhhhhh'];
-const RIFF = [[0, null, 0, 1, null, 0, 3, null, 0, null, 4, 3, 1, null, 0, null], [0, null, 0, 1, null, 0, 5, null, 4, 3, null, 1, 3, 1, 0, null], [4, null, 4, 5, null, 4, 6, null, 5, null, 4, 3, 1, null, 3, null], [1, null, 1, 3, null, 1, 5, 4, 3, null, 1, 0, 1, 3, 4, 5]];
-const LEAD = [[[0, 5, 6], [6, 6, 4], [10, 8, 6]], [[0, 7, 12]], [[0, 9, 6], [6, 8, 4], [10, 7, 6]], [[0, 6, 8], [8, 5, 8]]];
 
 import { Ambience } from './ambience.js';
+import { NOTES, playFight } from './battle-music.js';
 import { FinaleSound } from './finale-sound.js';
 import { Orchestra } from './orchestra.js';
 import { THEMES } from './themes.js';
@@ -25,7 +20,7 @@ const midi = (f) => 69 + 12 * Math.log2(f / 440);
 
 export class Sound {
   theme = null; #playing = null; #since = 0; // theme: a name from themes.js while the story runs
-  battle = 0; #next = 0; #step = 0; #calmNow = true; #levels = { music: 0.6, sounds: 0.8 }; #call = 9; #bell = 16;
+  battle = 0; #next = 0; #step = 0; #calmNow = true; from = null; #levels = { music: 0.6, sounds: 0.8 }; #call = 9; #bell = 16;
 
   constructor(ctx = new AudioContext()) {
     this.ctx = ctx;
@@ -43,12 +38,11 @@ export class Sound {
     left.delayTime.value = right.delayTime.value = STEP * 3; panL.pan.value = -0.75; panR.pan.value = 0.75;
     this.echo = ctx.createGain(); const thin = filter('highpass', 320, 0.5, left); this.echo.connect(thin); left.connect(panL).connect(this.master); left.connect(right); right.connect(panR).connect(this.master); right.connect(back).connect(left); left.connect(gain(0.25, this.room));
     this.calm = gain(1, this.music); this.war = gain(0, this.music); this.stage = gain(0.68, this.music); // stage: pieces that play through a fight or a feast
-    // Voices and bass step aside for every big drum.
-    this.duck = gain(1, this.war); this.calm.connect(gain(0.4, this.room)); this.war.connect(gain(0.1, this.room));
+    this.calm.connect(gain(0.4, this.room)); this.war.connect(gain(0.1, this.room));
     this.crowd = gain(0, this.sounds); this.crowd.connect(gain(0.5, this.room)); // people talking somewhere, too far to understand
     // The players sit in the calm part of the music; the fight has its own seats. A better room arrives as soon as it is worked out.
     this.band = new Orchestra(ctx, this.calm, this.room); this.band.onkeep = (key, b) => { if (key.startsWith('babble')) { const q = ctx.createBufferSource(); q.buffer = b; q.loop = true; q.connect(this.crowd); q.start(); } if (key === 'room') { hall.normalize = true; hall.buffer = b; } }; this.band.ask('room'); this.band.ask('babble', 0);
-    for (let k = 0; k < 4; k++) this.band.ask('drum', k); for (let k = 0; k < 5; k++) { for (const g of ['dirt', 'grass', 'wood', 'stone', 'snow']) this.band.ask('step', k, g); this.band.ask('clash', k); this.band.ask('hit', k); } for (const n of ['koto', 'piano', 'strings', 'shamisen']) for (let k = 42; k <= 82; k += 2) this.band.ask(n, k);
+    for (let k = 0; k < 4; k++) this.band.ask('drum', k); for (let k = 0; k < 5; k++) { for (const g of ['dirt', 'grass', 'wood', 'stone', 'snow']) this.band.ask('step', k, g); this.band.ask('clash', k); this.band.ask('hit', k); } for (const [n, notes] of Object.entries(NOTES)) for (const k of notes) this.band.sample(n, k);
     this.noise = this.#make(2, (t, i, r) => r());
     this.don = this.#drum(1.5, 150, 47, 24, 2.4, 0.55); this.do = this.#drum(0.8, 210, 88, 34, 1.7, 0.45); this.sub = this.#make(1.7, (t) => Math.tanh(Math.sin(2 * Math.PI * (36.7 * t + 1.35 * (1 - Math.exp(-t * 30)))) * 1.9) * Math.exp(-t * 1.7) * Math.min(1, t * 400));
     this.snap = this.#make(0.34, (t, i, r) => (r() * Math.exp(-t * 19) * 0.75 + Math.sin(t * 2 * Math.PI * (185 + 90 * Math.exp(-t * 60))) * Math.exp(-t * 22) * 0.8) * Math.min(1, t * 2500));
@@ -132,27 +126,18 @@ export class Sound {
 
   // ---- the piece ----
   #compose(step, t) {
-    const at = step % 16, bar = Math.floor(step / 16), four = bar % 4, eight = bar % 8, war = this.battle, story = this.theme !== undefined && this.story;
+    const at = step % 16, bar = Math.floor(step / 16), eight = bar % 8, war = this.battle, story = this.theme !== undefined && this.story;
     if (story) { if (this.theme !== this.#playing) { this.#playing = this.theme; this.#since = step; } if (this.#playing && (war < 0.5 || THEMES[this.#playing].loud)) this.#sing(step - this.#since, t); if (war < 0.03) return; }
-    if (at === 0 && !story) { // the ground everything stands on
+    if (at === 0 && !story && war < 0.5) { // the ground everything stands on
       this.band.bow(midi(tone(ROOTS[eight], -1)), t, 16 * STEP, 0.09, { to: this.music, open: 800 }); this.band.bow(midi(tone(ROOTS[eight] === 0 ? 3 : ROOTS[eight], -1)), t, 16 * STEP, 0.06, { to: this.music, open: 700, pan: 0.3 });
     }
-    // Wandering: a slow heart, a few drops of koto, a flute far away.
+    // Wandering: a few drops of koto, a flute far away.
     if (war < 0.5 && !story) {
-      if (bar % 2 === 0 && (at === 0 || at === 3)) this.band.strike('drum', 0, t, at ? 0.22 : 0.32, { send: 0.4 });
       for (const [s, d] of KOTO[eight]) if (s === at) this.band.strike('koto', midi(tone(d, 0)), t + Math.random() * 0.02, 0.46 + Math.random() * 0.1, { pan: -0.15, send: 0.45 });
       for (const [s, d, n] of FLUTE[eight] ?? []) if (s === at) this.band.blow(midi(tone(d, 0)), t, n * STEP * 1.1, 0.14);
     }
-    if (war < 0.03) return;
-    const hit = (pattern) => pattern[four][at] !== '.';
-    if (hit(DON)) { this.band.strike('drum', 0, t, at === 0 ? 0.95 : 0.78, { to: this.war, send: 0.3 }); this.duck.gain.cancelScheduledValues(t); this.duck.gain.setValueAtTime(0.3, t); this.duck.gain.linearRampToValueAtTime(1, t + 0.2); }
-    if (at === 8) { this.band.strike('drum', 1, t, 0.9, { to: this.war, send: 0.3, pan: -0.2 }); this.band.strike('drum', 3, t, 0.5, { to: this.war, pan: 0.25 }); }
-    if (war > 0.35 && hit(HAT)) this.band.strike('drum', 2, t, 0.36 + 0.14 * (at % 4 === 2) + Math.random() * 0.06, { to: this.war, pan: at % 8 < 4 ? 0.35 : -0.35 });
-    if (hit(SUB)) this.band.bow(midi(tone(ROOTS[eight], -1)), t, 0.26, 0.3, { to: this.duck, attack: 0.02, open: 1100, send: 0.15 });
-    const note = RIFF[four][at]; if (note !== null) this.band.strike('shamisen', midi(tone(note, 0)), t, at % 4 === 0 ? 0.72 : 0.55, { to: this.war, send: 0.18, pan: 0.1 });
-    if (at === 0 && war > 0.4) for (const d of [0, 3, 5]) this.band.bow(midi(tone(ROOTS[eight] + d, 0)), t, 7 * STEP, 0.13, { to: this.duck, attack: 0.04, open: 3200, pan: d * 0.12 - 0.3 });
-    if (war > 0.65 && bar % 8 >= 4) for (const [s, d, n] of LEAD[four]) if (s === at) this.band.blow(midi(tone(d, 1)), t, n * STEP, 0.16, { to: this.war });
-    if (four === 3 && at === 8) this.#whoosh(t, 8 * STEP, 0.22, [400, 1800, 9000], { q: 0.8, peak: 0.96, to: this.war });
+    if (war < 0.03) { this.from = null; return; }
+    playFight(this.band, step - (this.from ??= step), t, STEP, this.war);
   }
   schedule(until) { while (this.#next < until) { this.#compose(this.#step++, this.#next); this.#next += STEP; } }
 

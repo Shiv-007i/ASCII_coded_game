@@ -9,9 +9,9 @@ function resonance(d, sr, f, gain, q) {
   for (let i = 0; i < d.length; i++) { const x = d[i], y = b0 * x + b1 * x1 + b2 * x2 - b1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; d[i] = y; }
 }
 const lowpass = (d, sr, f) => { const k = 1 - Math.exp(-TAU * f / sr); let y = 0; for (let i = 0; i < d.length; i++) d[i] = y += (d[i] - y) * k; };
-function finish(channels, peak = 0.9) { // same loudness for all, no click at the end
+function finish(channels, peak = 0.9, loops = false) { // same loudness for all, no click at the end
   let top = 1e-9, mean = 0; for (const d of channels) { for (const v of d) mean += v; mean /= d.length; for (let i = 0; i < d.length; i++) { d[i] -= mean; top = Math.max(top, Math.abs(d[i])); } mean = 0; }
-  for (const d of channels) { const n = Math.min(2000, d.length >> 2); for (let i = 0; i < d.length; i++) d[i] *= peak / top * (i >= d.length - n ? (d.length - i) / n : 1); } return channels;
+  for (const d of channels) { const n = loops ? 0 : Math.min(2000, d.length >> 2); for (let i = 0; i < d.length; i++) d[i] *= peak / top * (i >= d.length - n ? (d.length - i) / n : 1); } return channels;
 }
 // One plucked string, tuned to a fraction of a sample. bright 0..1, ring: seconds until it is silent, pick: where the nail meets it.
 function pluck(sr, f, seconds, { bright = 0.5, ring = 4, pick = 0.13, seed = 1, buzz = 0 }) {
@@ -36,6 +36,14 @@ export const INSTRUMENTS = {
       for (let i = 0; i < n + over; i++) { const t = i / sr, step = base * (1 + deep * Math.sin(TAU * rate * t + start)); p += step; if (p >= 1) p -= 1; let s = 2 * p - 1; if (p < step) { const q = p / step; s -= q + q - q * q - 1; } else if (p > 1 - step) { const q = (p - 1) / step; s -= q * q + q + q + 1; } s *= 1 + swell * Math.sin(t * 1.9 + at); ch[0][i] += s * l; ch[1][i] += s * g; } }
     const done = ch.map((d) => { lowpass(d, sr, 2600); lowpass(d, sr, 5200); resonance(d, sr, 290, 3, 1.4); resonance(d, sr, 1150, 2.5, 1.2); const o = d.slice(0, n); for (let i = 0; i < over; i++) { const k = i / over; o[i] = d[i] * Math.sqrt(k) + d[n + i] * Math.sqrt(1 - k); } return o; });
     let top = 0; for (const d of done) for (const v of d) top = Math.max(top, Math.abs(v)); for (const d of done) for (let i = 0; i < n; i++) d[i] *= 0.8 / top; return done; },
+  // Sixteen singers on one open vowel: throats that buzz, shaped by the mouth. Loops without a seam.
+  choir(sr, note) {
+    const f = hz(note), n = Math.ceil(sr * 4), over = Math.ceil(sr * 1.2), r = dice(note * 37 + 11), ch = [new Float32Array(n + over), new Float32Array(n + over)];
+    for (let v = 0; v < 16; v++) { const cents = (r() + r() + r() - 1.5) * 20, rate = 4.4 + r() * 1.6, deep = (5 + r() * 12) / 1200 * Math.LN2, start = r() * TAU, pan = v / 15, l = Math.cos(pan * Math.PI / 2), g = Math.sin(pan * Math.PI / 2), base = f * 2 ** (cents / 1200) / sr; let p = r(); for (let i = 0; i < n + over; i++) { p += base * (1 + deep * Math.sin(TAU * rate * i / sr + start)); p -= Math.floor(p); const s = Math.max(0, 1 - p * 2.6) ** 2 - 0.13; ch[0][i] += s * l; ch[1][i] += s * g; } }
+    const mouth = note >= 60 ? [[850, 1, 7], [1220, 0.6, 9], [2810, 0.3, 12]] : [[690, 1, 7], [1090, 0.55, 9], [2480, 0.24, 12]];
+    return finish(ch.map((d) => { const o = new Float32Array(n + over); for (let i = 0; i < d.length; i++) o[i] = d[i] * 0.16; for (const [at, level, q] of mouth) { const w = TAU * at / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al, b1 = -2 * Math.cos(w) / a0, b2 = (1 - al) / a0; let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < d.length; i++) { const y = al / a0 * (d[i] - x2) - b1 * y1 - b2 * y2; x2 = x1; x1 = d[i]; y2 = y1; y1 = y; o[i] += y * level; } }
+      const e = o.slice(0, n); for (let i = 0; i < over; i++) { const k = i / over; e[i] = o[i] * Math.sqrt(k) + o[n + i] * Math.sqrt(1 - k); } return e; }), 0.8, true);
+  },
   // Drums: a skin is a plate of modes, and the wood around it answers. note 0 the great one, 1 middle, 2 small and tight, 3 the rim.
   drum(sr, k) { const [f, long, tight, stick] = [[52, 2.4, 1, 0.5], [84, 1.3, 1.4, 0.6], [236, 0.3, 2.6, 0.9], [720, 0.11, 5, 1.2]][k], n = Math.ceil(sr * long), d = new Float32Array(n), r = dice(k * 31 + 3); [[1, 1, 2.1], [1.594, 0.55, 4.2], [2.136, 0.36, 6], [2.296, 0.26, 7], [2.653, 0.2, 9], [2.918, 0.16, 11], [3.5, 0.1, 14]].forEach(([m, level, fall]) => { let ph = r() * 0.3; for (let i = 0; i < n; i++) { const t = i / sr; ph += TAU * f * m * (1 + 0.32 * Math.exp(-t * 26)) / sr; d[i] += Math.sin(ph) * level * Math.exp(-t * fall * tight * (1.6 / long) ** 0.5); } }); const hit = burst(sr, 0.06, 90 * tight ** 0.4, 1800 + k * 1500, k + 71), air = burst(sr, Math.min(0.5, long), 14 * tight, 420 + k * 500, k + 91); for (let i = 0; i < n; i++) d[i] += (hit[i] ?? 0) * stick * 1.6 + (air[i] ?? 0) * 0.7; for (let i = 0; i < n; i++) d[i] = Math.tanh(d[i] * 0.9); return finish([d, d.slice()], 0.95); },
   // A small bronze bell, struck with wood.
@@ -51,10 +59,10 @@ export class Orchestra {
   #shelf = new Map(); #asked = new Set();
   // out: dry, room: where the hall listens
   constructor(ctx, out, room) { this.ctx = ctx; this.out = out; this.room = room; this.wave = ctx.createPeriodicWave(new Float32Array([0, 0, 0, 0, 0, 0, 0, 0]), new Float32Array([0, 1, 0.34, 0.2, 0.07, 0.05, 0.02, 0.012])); const n = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = n.getChannelData(0), r = dice(99); for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1; this.breath = n;
-    try { this.worker = new Worker(new URL('./orchestra-worker.js', import.meta.url), { type: 'module' }); this.worker.onmessage = ({ data }) => this.#keep(data.key, data.ch); } catch { this.worker = null; /* then it is made here */ } }
+    try { this.workers = Array.from({ length: Math.max(1, Math.min(3, (navigator.hardwareConcurrency ?? 4) - 2)) }, () => { const w = new Worker(new URL('./orchestra-worker.js', import.meta.url), { type: 'module' }); w.onmessage = ({ data }) => this.#keep(data.key, data.ch); return w; }); } catch { this.workers = null; /* then it is made here */ } }
   #keep(key, ch) { const b = this.ctx.createBuffer(ch.length, ch[0].length, this.ctx.sampleRate); ch.forEach((d, i) => b.copyToChannel(d, i)); this.#shelf.set(key, b); this.onkeep?.(key, b); }
   // Asks for a sound; it is there a moment later. A player whose note is not ready yet stays silent for that note.
-  ask(name, ...args) { const key = name + args; if (this.#asked.has(key)) return this.#shelf.get(key); this.#asked.add(key); if (this.worker) this.worker.postMessage({ key, name, args, sr: this.ctx.sampleRate }); else this.#keep(key, name === 'room' ? renderRoom(this.ctx.sampleRate) : (INSTRUMENTS[name] ?? FOLEY[name])(this.ctx.sampleRate, ...args)); return this.#shelf.get(key); }
+  ask(name, ...args) { const key = name + args; if (this.#asked.has(key)) return this.#shelf.get(key); this.#asked.add(key); if (this.workers) this.workers[this.#asked.size % this.workers.length].postMessage({ key, name, args, sr: this.ctx.sampleRate }); else this.#keep(key, name === 'room' ? renderRoom(this.ctx.sampleRate) : (INSTRUMENTS[name] ?? FOLEY[name])(this.ctx.sampleRate, ...args)); return this.#shelf.get(key); }
   // Notes are worked out when first needed; neighbours share one, a tone or less away.
   sample(name, note) {
     const base = name === 'drum' ? note : Math.round(note / 2) * 2, b = this.ask(name, base);
@@ -64,15 +72,15 @@ export class Orchestra {
   // Struck and plucked things. v 0..1: how hard; softer is also darker.
   strike(name, note, t, v, { pan = 0, send = 0.3, to, long, bend = 0, dark = 1 } = {}) {
     const { ctx } = this, [b, rate] = this.sample(name, note); if (!b) return; const s = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(); s.buffer = b; s.playbackRate.setValueAtTime(rate * 2 ** (bend / 12), t); if (bend) s.playbackRate.exponentialRampToValueAtTime(rate, t + 0.09);
-    f.type = 'lowpass'; f.Q.value = 0.2; f.frequency.value = Math.min(18000, (900 + 9500 * v ** 1.3) * dark); g.gain.setValueAtTime(v ** 1.35, t); if (long) { g.gain.setValueAtTime(v ** 1.35, t + long); g.gain.setTargetAtTime(0, t + long, 0.12); s.stop(t + long + 1); }
-    s.connect(f).connect(g); this.#to(g, pan, send, to); s.start(t);
+    f.type = 'lowpass'; f.Q.value = 0.2; f.frequency.value = Math.min(18000, (900 + 9500 * v ** 1.3) * dark); g.gain.setValueAtTime(v ** 1.35, t); if (long) { g.gain.setValueAtTime(v ** 1.35, t + long); g.gain.setTargetAtTime(0, t + long, 0.12); }
+    s.connect(f).connect(g); this.#to(g, pan, send, to); s.start(t); if (long) s.stop(t + long + 1);
   }
   // One of several takes of a hand, a foot or a blade.
   foley(name, t, v, { takes = 5, kind, rate = 1, pan = 0, send = 0.15, to } = {}) { const take = this.last = ((this.last ?? 0) + 1 + Math.floor(Math.random() * (takes - 1))) % takes, b = kind ? this.ask(name, take, kind) : this.ask(name, take); if (!b) return; const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; s.playbackRate.value = rate * (0.95 + Math.random() * 0.1); g.gain.value = v * (0.88 + Math.random() * 0.24); s.connect(g); this.#to(g, pan, send, to); s.start(t); }
   // Bowed together. swell: where in the note it is loudest.
-  bow(note, t, seconds, v, { pan = 0, send = 0.5, to, attack = 0.7, open = 2200, swell = 0.5 } = {}) {
-    const { ctx } = this, [b, rate] = this.sample('strings', note); if (!b) return; const s = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(), end = t + seconds; s.buffer = b; s.loop = true; s.playbackRate.value = rate; f.type = 'lowpass'; f.Q.value = 0.1; f.frequency.setValueAtTime(open * 0.4, t); f.frequency.linearRampToValueAtTime(open, t + Math.max(attack, seconds * swell)); f.frequency.linearRampToValueAtTime(open * 0.5, end + 0.8);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 0.8, t + attack); g.gain.linearRampToValueAtTime(v, t + Math.max(attack + 0.01, seconds * swell)); g.gain.linearRampToValueAtTime(v * 0.75, Math.max(end, t + attack + 0.02)); g.gain.setTargetAtTime(0, Math.max(end, t + attack + 0.02), 0.32); s.connect(f).connect(g); this.#to(g, pan, send, to); s.start(t, (note * 0.37) % 3); s.stop(end + 2);
+  bow(note, t, seconds, v, { pan = 0, send = 0.5, to, attack = 0.7, open = 2200, swell = 0.5, who = 'strings', fall = 0.32 } = {}) {
+    const { ctx } = this, [b, rate] = this.sample(who, note); if (!b) return; const s = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(), end = t + seconds; s.buffer = b; s.loop = true; s.playbackRate.value = rate; f.type = 'lowpass'; f.Q.value = 0.1; f.frequency.setValueAtTime(open * 0.4, t); f.frequency.linearRampToValueAtTime(open, t + Math.max(attack, seconds * swell)); f.frequency.linearRampToValueAtTime(open * 0.5, end + 0.8);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 0.8, t + attack); g.gain.linearRampToValueAtTime(v, t + Math.max(attack + 0.01, seconds * swell)); g.gain.linearRampToValueAtTime(v * 0.75, Math.max(end, t + attack + 0.02)); g.gain.setTargetAtTime(0, Math.max(end, t + attack + 0.02), fall); s.connect(f).connect(g); this.#to(g, pan, send, to); s.start(t, (note * 0.37) % 3); s.stop(end + attack + fall * 6);
   }
   // Bamboo flute: comes from a little below, blooms, begins to tremble late, and lets the air be heard. from: the note before, to slide out of.
   blow(note, t, seconds, v, { from = null, pan = 0.1, send = 0.55, to } = {}) {

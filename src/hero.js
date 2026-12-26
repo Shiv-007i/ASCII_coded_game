@@ -20,8 +20,12 @@ export async function wear(samurai) {
 
 // The same wind that carries the petals. x, y: where it blows to, w: how fast it travels.
 const BREEZE = { gust, uniforms: { uBreeze: { value: new THREE.Vector4(0.83, 0.55, 1.35, 7) } } };
-// Lighter and longer waves than the engine's own cloth: this is silk, and it follows every turn a beat late.
-const SILK = { cape: { air: 14, wave: 8.5, follow: 0.2, hold: [0.08, 0.0002] }, tailA: { air: 17, wave: 13, follow: 0.16 }, tailB: { air: 16, wave: 12, follow: 0.18 }, coatL: { air: 11, wave: 6.5, follow: 0.27 }, coatR: { air: 11, wave: 6.5, follow: 0.27 }, sashA: { air: 9, wave: 4, follow: 0.3 }, sashB: { air: 9, wave: 4, follow: 0.3 } };
+// Heavy silk: it hangs first, then follows. Long slow waves, no flutter; a turn of the body arrives at the ends a beat late.
+const SILK = {
+  cape: { air: 8, wave: 2.6, follow: 0.34, hold: [0.1, 0.0006] }, coatL: { air: 6, wave: 1.8, follow: 0.42 }, coatR: { air: 6, wave: 1.8, follow: 0.42 },
+  tailA: { air: 7.5, wave: 2.4, follow: 0.34, hold: [0.05, 0.0006], weight: 0.85, fastest: 5 }, tailB: { air: 7, wave: 2.1, follow: 0.38, hold: [0.05, 0.0006], weight: 0.9, fastest: 5 },
+  sashA: { air: 5, wave: 1.5, follow: 0.44 }, sashB: { air: 5, wave: 1.5, follow: 0.44 },
+};
 class Hero {
   constructor(scene, samurai) {
     this.samurai = samurai; this.scene = scene; const C = samurai.outfit, root = samurai.root;
@@ -38,7 +42,7 @@ class Hero {
     // The old body goes, its bones stay. The old blade stays too: it burns.
     samurai.rig.mesh.material = new THREE.MeshBasicMaterial({ visible: false }); samurai.hat.visible = samurai.mask.visible = samurai.saya.visible = samurai.short.visible = false;
     for (const c of samurai.cloths) c.mesh.removeFromParent(); samurai.cloths = []; bones.sword?.scale.setScalar(1e-4);
-    root.add(scene); root.updateMatrixWorld(true); this.cloth = createCloth(scene, { gravity: 6.2, breeze: 1.5, wind: BREEZE, kinds: SILK }); // measured as she was built, before anything moves
+    root.add(scene); root.updateMatrixWorld(true); this.cloth = createCloth(scene, { gravity: 8.2, breeze: 1.1, wind: BREEZE, kinds: SILK }); // measured as she was built, before anything moves
     const rest = samurai.rig.mesh.skeleton.boneInverses, names = samurai.rig.bones.map((b) => b.name); this.undo = Object.fromEntries(names.map((n, i) => [n, rest[i]])); this.old = Object.fromEntries(samurai.rig.bones.map((b) => [b.name, b]));
     const at = (n) => V().setFromMatrixPosition(this.bind[n]);
     this.limbs = []; // [bone, the old bone, how the sculpture's limb turns into the hanging one]
@@ -92,6 +96,7 @@ class Hero {
     for (const o of this.order) { const n = o.name.replace(/^mixamorig:?/, ''); if (want[n]) space(o.parent).clone().invert().multiply(want[n]).decompose(o.position, o.quaternion, o.scale); }
   }
   update(dt) {
-    this.dt = dt; this.time = (this.time ?? 0) + dt; const h = this.samurai.hat.rotation; this.hat.quaternion.copy(this.hatRest).premultiply(this.hatUp.clone().multiply(Q().setFromEuler(new THREE.Euler(h.x * 0.85, 0, h.z * 0.85))).multiply(this.hatUp.clone().invert()));
+    this.dt = dt; this.time = (this.time ?? 0) + dt; // It is tied under the chin: it nods a few degrees after him and never wobbles.
+    const h = this.samurai.hat.rotation, k = 1 - Math.exp(-dt * 9), tied = (v) => 0.075 * Math.tanh(v * 2.2); this.nod = (this.nod ?? 0) + (tied(h.x) - (this.nod ?? 0)) * k; this.tip = (this.tip ?? 0) + (tied(h.z) - (this.tip ?? 0)) * k; this.hat.quaternion.copy(this.hatRest).premultiply(this.hatUp.clone().multiply(Q().setFromEuler(new THREE.Euler(this.nod, 0, this.tip))).multiply(this.hatUp.clone().invert()));
     this.pose(); if (this.jumped) { this.jumped = false; this.scene.updateWorldMatrix(true, true); this.cloth.carry(); } this.cloth.update(dt); }
 }
