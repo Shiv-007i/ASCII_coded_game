@@ -561,6 +561,7 @@ export class Curtain {
     U.uScreen.value.copy(this.printMat.uniforms.uSize.value);
   }
 
+  figures = false;
   get hero() { return this.#hero.texture; } // the fighters alone, sharp, on nothing
   get aspect() { return (this.cols * this.cell[0]) / (this.rows * this.cell[1]); }
 
@@ -607,7 +608,7 @@ export class Curtain {
     r.render(scene, camera);
     U.uDepth.value = depth;
     p.uSharp.value = this.sharp ? 1 : 0;
-    if (this.sharp) { // the world may be small under the letters, but not the fighters
+    if (this.sharp || this.figures) { // figures: a film needs the two alone, on every computer. The world may be small under the letters, but not the fighters
       const seen = camera.layers.mask, clear = r.getClearAlpha(); camera.layers.set(2); r.setClearAlpha(0); U.uCrisp.value = 1; r.setRenderTarget(this.#hero); r.render(scene, camera); U.uCrisp.value = 0; camera.layers.mask = seen; r.setClearAlpha(clear);
     }
     this.#pass(this.paintMat, this.#paint);

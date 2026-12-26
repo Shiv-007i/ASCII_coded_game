@@ -134,5 +134,14 @@ export function createTitles(root) {
     later(() => node.remove(), 600);
   }
 
-  return { name, versus, clash, special, round, fight, clear };
+  // Over the winner's film. place: 'left' or 'right', and 'dark' or 'light' letters. last: he has won the whole match.
+  function victory(look, { place = 'right dark', last = false } = {}) {
+    const node = el('div', `duel-title-win ${place.split(' ').map((w) => `is-${w}`).join(' ')}`), seal = el('div', 'duel-title-win-seal', '勝');
+    node.style.setProperty('--aura', look.aura || '#d9482b');
+    const column = el('div', 'duel-title-win-kanji'); Array.from(last ? `${look.kanji}天下` : `${look.kanji}一勝`).forEach((ch, i) => { const glyph = el('span', '', ch); glyph.style.setProperty('--delay', `${380 + i * 110}ms`); column.append(glyph); });
+    const words = el('div', 'duel-title-win-words'); words.append(el('div', 'duel-title-win-name', look.name), el('div', 'duel-title-win-sub', last ? 'wins the match' : 'wins the round'));
+    node.append(column, seal, words); layer.append(node);
+  }
+
+  return { name, versus, clash, special, round, fight, victory, clear };
 }

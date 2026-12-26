@@ -8,6 +8,7 @@ import { Curtain, FONT, GLYPHS, KANJI } from './curtain.js';
 import { Duel } from './duel.js';
 import { createDuelUI } from './duel-ui.js';
 import { Finale } from './finale.js';
+import { Victory } from './victory.js';
 import { Effects } from './fx.js';
 import { wear } from './hero.js';
 import { Input } from './input.js';
@@ -80,8 +81,8 @@ phone.then((links) => {
 });
 const second = new Player(null, camera, rival, solid, world.trunks, input.seat(1)); second.stage = 0;
 const screens = createDuelUI(document.getElementById('duel'));
-const finale = new Finale(renderer, curtain);
-const duel = new Duel({ players: [player, second], camera, fx, input, ui: screens, onLeave: leave, finale, titles: createTitles(Object.assign(document.body.appendChild(document.createElement('div')), { id: 'titles', style: 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:30' })) }); duel.sound = () => sound; duel.curtain = curtain;
+const finale = new Finale(renderer, curtain), victory = new Victory(renderer, curtain, finale);
+const duel = new Duel({ players: [player, second], camera, fx, input, ui: screens, onLeave: leave, finale, victory, titles: createTitles(Object.assign(document.body.appendChild(document.createElement('div')), { id: 'titles', style: 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:30' })) }); duel.sound = () => sound; duel.curtain = curtain;
 curtain.overlay.add(duel.group);
 
 // ---- the main menu: over the living world, once he has landed ----
@@ -260,7 +261,7 @@ function draw() {
   world.before(renderer, scene, camera, samurai.position);
   // Every second frame is enough for a shadow.
   if (odd) renderShadow(renderer, scene);
-  if (opening) opening.draw(scene, camera, U.uSunDir.value); else if (finale.on) finale.draw(scene, camera, U.uSunDir.value); else curtain.render(scene, camera, U.uSunDir.value);
+  if (opening) opening.draw(scene, camera, U.uSunDir.value); else if (finale.on) finale.draw(scene, camera, U.uSunDir.value); else if (victory.on) victory.draw(scene, camera, U.uSunDir.value); else curtain.render(scene, camera, U.uSunDir.value);
 }
 function frame(now) {
   const real = (now - last) / 1000; last = now;
@@ -279,7 +280,7 @@ renderer.setAnimationLoop(frame);
 // Shaders compile on first use: draw once here, while the front page still covers everything.
 await loading(0.9, 'Lighting the lanterns');
 // Also what is still invisible, so the first slash does not stutter. Asked politely: the driver compiles on its own threads.
-renderer.setRenderTarget(curtain.hidden); await renderer.compileAsync(scene, camera); await curtain.warm(); await finale.warm(); renderer.setRenderTarget(null); await renderer.compileAsync(curtain.overlay, camera);
+renderer.setRenderTarget(curtain.hidden); await renderer.compileAsync(scene, camera); await curtain.warm(); await finale.warm(); await victory.warm(); renderer.setRenderTarget(null); await renderer.compileAsync(curtain.overlay, camera);
 step(0.016); draw(); await loading(0.97); draw();
 
 // What the front page needs. onButton: called when a phone or gamepad button starts the game.
@@ -289,4 +290,4 @@ export const game = {
   begin(poster, bare, brief) { landed = true; opening = new Opening({ renderer, curtain, samurai, player, fx, camera, sound: () => sound }, poster, bare, brief); opening.update(0); step(0.001); draw(); },
 };
 player.waiting = () => game.onButton?.();
-if (import.meta.env.DEV) window.kage = { codes: B, frame, state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, world, finale, setCurtain, change, scene, fx, Sound, input, get sound() { return sound; } };
+if (import.meta.env.DEV) window.kage = { codes: B, frame, state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, world, finale, victory, setCurtain, change, scene, fx, Sound, input, get sound() { return sound; } };

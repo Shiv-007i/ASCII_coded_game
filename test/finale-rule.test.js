@@ -40,16 +40,6 @@ test('Rising moon waits for the heavy hit on heaven', () => {
   assert.equal(chain.hit('heaven', { heavy: true, count: 5, last: true }), risingMoon);
 });
 
-test('Three thunders completes when cleave, heaven and heavy skyfall land in one row', () => {
-  assert.ok(HITS.skyfall.heavy, 'skyfall should have a heavy moment');
-  const chain = new Chain();
-  assert.equal(chain.hit('cleave', { heavy: false, count: 1, last: false }), null);
-  assert.equal(chain.hit('heaven', { heavy: false, count: 2, last: false }), null);
-  chain.named(threeThunders);
-  assert.equal(chain.hit('skyfall', { heavy: false, count: 3, last: false }), null);
-  assert.equal(chain.hit('skyfall', { heavy: true, count: 4, last: true }), threeThunders);
-});
-
 test('Storm wheel does not count because it only has 2 moves', () => {
   assert.equal(stormWheel.moves.length, 2);
   const chain = new Chain();
@@ -59,23 +49,17 @@ test('Storm wheel does not count because it only has 2 moves', () => {
   assert.equal(chain.hit('stormLeft', { heavy: true, count: 3, last: true }), null);
 });
 
-test('moves must land in order and missing a move prevents the finale', () => {
-  const chain = new Chain();
-  // Skipped 'rise'.
-  assert.equal(chain.hit('slant', { heavy: false, count: 1, last: false }), null);
-  assert.equal(chain.hit('whirl', { heavy: false, count: 2, last: false }), null);
-  chain.named(fourWinds);
-  assert.equal(chain.hit('cross', { heavy: false, count: 3, last: true }), null);
+test('the last blow decides: skipped middle moves do not matter, but it must not be the first to land', () => {
+  const quick = new Chain(); // whoever presses fast skips a move
+  assert.equal(quick.hit('slant', { count: 1 }), null); quick.named(fourWinds); assert.equal(quick.hit('cross', { count: 2 }), fourWinds);
+  const alone = new Chain(); alone.named(fourWinds); assert.equal(alone.hit('cross', { count: 1 }), null);
 });
 
-test('count 1 starts a new row and forgets earlier hits', () => {
-  const chain = new Chain();
-  assert.equal(chain.hit('slant', { heavy: false, count: 1, last: false }), null);
-  assert.equal(chain.hit('rise', { heavy: false, count: 2, last: false }), null);
-  // New unbroken row begins at count 1.
-  assert.equal(chain.hit('whirl', { heavy: false, count: 1, last: false }), null);
-  chain.named(fourWinds);
-  assert.equal(chain.hit('cross', { heavy: false, count: 2, last: true }), null);
+test('a heavy last blow that smashes a guard counts, one move early too when it fells him', () => {
+  const smash = new Chain(); smash.named(risingMoon); assert.equal(smash.hit('heaven', { heavy: true, broke: true }), risingMoon);
+  const early = new Chain(); early.hit('cleave', { count: 1 }); assert.equal(early.hit('heaven', { heavy: true, count: 3 }), null); assert.equal(early.named(threeThunders), threeThunders); // the third press, while he falls
+  const queued = new Chain(); queued.named(threeThunders); queued.hit('cleave', { count: 1 }); assert.equal(queued.hit('heaven', { heavy: true, count: 3 }), threeThunders); // or pressed before
+  const late = new Chain(); late.hit('heaven', { heavy: true, count: 3 }); late.tick(1); assert.equal(late.named(threeThunders), null);
 });
 
 test('broken() forgets pending hits and named combo', () => {

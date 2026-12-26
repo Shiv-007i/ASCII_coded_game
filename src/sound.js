@@ -171,6 +171,13 @@ export class Sound {
     if (event === 'crack') f.crack(); if (event === 'burst') { f.shatter(); f[what]?.(); } if (event === 'release') f.release();
   }
 
+  // ---- the winner's film ----
+  victory(what, element) {
+    const f = (this.special ??= new FinaleSound(this)); if (what === 'open') { f.silence(); f.gather(0.3); f.slice(3); f[element]?.(); return; }
+    if (what === 'end') { f.release(); return; }
+    if (what === 'fall') { f.crack(); f.drip(1); } else if (['cut', 'lunge', 'drop', 'again'].includes(what)) { f.slice(what.length); f[element]?.(); } else f.drip(0.5);
+  }
+
   // ---- things that happen ----
   on(event, move) {
     const t = this.ctx.currentTime + 0.001, r = 0.93 + Math.random() * 0.15, side = Math.random() < 0.5 ? -1 : 1;

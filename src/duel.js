@@ -30,8 +30,8 @@ export class Duel {
 
   // players: two Player objects. ui: duel-ui.js. onLeave: to the main menu, which is another page, so nothing is tidied up here.
   // finale: finale.js, the pictures of the special moves. titles: titles.js.
-  constructor({ players, camera, fx, input, ui, onLeave, finale, titles }) {
-    Object.assign(this, { camera, fx, input, ui, onLeave, finale, titles });
+  constructor({ players, camera, fx, input, ui, onLeave, finale, titles, victory }) {
+    Object.assign(this, { camera, fx, input, ui, onLeave, finale, titles, victory });
     this.men = players.map((player, i) => ({ i, player, body: player.samurai, look: LOOKS[i], aura: new Aura(LOOKS[i].aura), health: HEALTH, wins: 0, combo: 0, hurtFor: 0, dealt: 0, push: V(), pull: null, ready: false, chain: new Chain() }));
     this.group = new THREE.Group(); this.group.add(...this.men.map((m) => m.aura.group));
     input.addEventListener('phone', ({ detail: { seat, on } }) => {
@@ -86,7 +86,7 @@ export class Duel {
 
   // Before the effects take this frame's sword events away. real: seconds on the clock.
   update(real) {
-    this.#t += real;
+    this.#t += real; if (this.victory?.on) this.victory.update(real);
     const { state, men, ui } = this, t = this.#t;
     if (state === 'lobby' || state === 'over') this.#listen();
     if (state === 'lobby') {
@@ -110,11 +110,15 @@ export class Duel {
       this.#strikes(real);
       const [a, b] = men; if (a.health <= 0 || b.health <= 0 || this.#time === 0) this.#finish();
     }
-    if (state === 'down' && t > 3.4) {
-      const best = men.find((m) => m.wins >= WINS);
-      if (best) { this.state = 'over'; this.#t = 0; ui.banner(''); ui.over({ name: best.look.name, color: best.look.aura, onRematch: () => this.#match(), onMenu: this.onLeave }); }
-      else { this.#round++; this.#begin(); }
-    }
+    // The last blow, a moment to understand it, then the winner's film.
+    if (state === 'down' && this.winner && this.victory && t > 1.15) return this.#celebrate(real);
+    if (state === 'down' && t > 3.4) this.#next();
+  }
+  // Another round, or the end of the match.
+  #next() {
+    const { men, ui } = this, best = men.find((m) => m.wins >= WINS);
+    if (best) { this.state = 'over'; this.#t = 0; ui.banner(''); ui.over({ name: best.look.name, color: best.look.aura, onRematch: () => this.#match(), onMenu: this.onLeave }); }
+    else { this.#round++; this.#begin(); }
   }
 
   // ---- the entrance: lanterns catch fire, he walks over the water, the other falls out of the sky, the moon, one clash ----
@@ -164,7 +168,7 @@ export class Duel {
   }
 
   // Called by main.js when a player has pressed the last button of a named combo.
-  named(i, combo) { if (this.state === 'fight') this.men[i].chain.named(combo); }
+  named(i, combo) { if (this.state !== 'fight' || this.special) return; const done = this.men[i].chain.named(combo); if (done) this.begin(this.men[i], this.men[1 - i], done); }
 
   #strikes(real) {
     const blows = [];
@@ -209,8 +213,10 @@ export class Duel {
     if (verdict.result === 'block') {
       const { heavy, broken } = verdict;
       b.health = Math.max(1, b.health - verdict.chip); b.push.addScaledVector(away, heavy ? 4.5 : 2); a.push.addScaledVector(away, -1.4);
+      const done = broken && a.chain.hit(move, { heavy, broke: true });
       if (broken) { s.suffer('reel'); b.player.struck(); } else b.player.shield(low, heavy ? 0.42 : 0.3);
       this.fx.clash(cross(), across, heavy); this.fx.heard.push(['clash']); this.input.phone?.buzz(b.i, heavy ? 45 : 20); this.ui.health(b.i, b.health / HEALTH);
+      if (done) this.begin(a, b, done);
     }
     if (verdict.result !== 'hit') return false;
     const { damage, heavy, counter } = verdict;
@@ -231,7 +237,8 @@ export class Duel {
     const { arena } = PLACES, mid = q.clone(), off = Math.hypot(mid.x - arena.x, mid.z - arena.z); if (off > 9) { mid.x = arena.x + (mid.x - arena.x) * 9 / off; mid.z = arena.z + (mid.z - arena.z) * 9 / off; }
     document.getElementById('duel')?.classList.add('is-special'); this.special = { a, b, combo, d, side, mid, t: 0, done: new Set(), cut: 0, roll: 0, y: q.y }; this.#later = []; this.ui.banner(''); this.#freeze(true);
     for (const m of this.men) { m.player.scripted = true; m.push.set(0, 0, 0); m.pull = null; m.player.struck(); m.body.sword.events.length = 0; }
-    b.body.suffer('reel'); this.finale.start(a.look, this.#round * 7 + a.wins); this.sound?.()?.finale('open', a.look.element); this.input.phone?.buzz(b.i, [90, 40, 90, 40, 200]);
+    b.body.suffer('reel'); this.finale.start(a.look, this.#round * 7 + a.wins, this.shows = ((this.shows ?? -1) + 1) % 3); // the three pictures take turns
+     this.sound?.()?.finale('open', a.look.element); this.input.phone?.buzz(b.i, [90, 40, 90, 40, 200]);
   }
   #special(real) {
     const s = this.special, { a, b, d, side, mid } = s, t = (s.t += real), once = (n, at, f) => { if (t >= at && !s.done.has(n)) { s.done.add(n); f(); } }, F = this.finale, A = a.body, B = b.body, hear = (e, i) => this.sound?.()?.finale(e, i ?? a.look.element);
@@ -267,12 +274,23 @@ export class Duel {
     cam.position.copy(eye); cam.fov = 40; cam.updateProjectionMatrix(); cam.lookAt(look); const jolt = t < T.black || t > T.bloom ? 0.03 : 0; cam.rotateZ(s.turn + (Math.random() - 0.5) * jolt * 0.4); cam.position.x += (Math.random() - 0.5) * jolt; cam.position.y += (Math.random() - 0.5) * jolt; this.#fresh = true;
   }
 
+  #celebrate(real) {
+    const w = this.winner, l = this.men[1 - w.i], film = this.victory;
+    if (!this.filming) {
+      this.filming = true; document.getElementById('duel')?.classList.add('is-special'); this.ui.banner(''); for (const m of this.men) m.player.scripted = true;
+      film.start(w.body, l.body, { ground: this.#ground(PLACES.arena.x), which: this.which, hear: (what) => this.sound?.()?.victory(what, w.look.element) }); this.titles?.victory(w.look, { place: film.film.title, last: w.wins >= WINS }); return;
+    }
+    const pressed = this.men.some((m) => { const { bits, taps } = this.input.read(m.i), hit = (bits | taps) & 255 & ~this.#held[m.i]; this.#held[m.i] = bits; return hit; }); if (pressed) film.skip();
+    if (film.playing) return;
+    this.filming = false; this.winner = null; this.titles?.clear(); document.getElementById('duel')?.classList.remove('is-special');
+    for (const m of this.men) { m.player.scripted = false; m.body.haste = 1; m.body.flow = 0; m.body.group.visible = true; } this.sound?.()?.victory('end'); this.#next();
+  }
   #finish() {
     const [a, b] = this.men, even = a.health === b.health, ko = a.health <= 0 || b.health <= 0, winner = even ? null : a.health > b.health ? a : b;
     this.state = 'down'; this.#t = 0; this.called = false; this.#later = []; this.#freeze(true);
-    if (winner) { winner.wins++; this.ui.wins(winner.i, winner.wins); }
+    this.winner = winner; if (winner) { winner.wins++; this.ui.wins(winner.i, winner.wins); }
     for (const m of this.men) if (m.health <= 0) m.body.suffer('defeat');
-    if (winner) setTimeout(() => { if (this.state === 'down' && !winner.body.hurt) winner.body.suffer('triumph'); }, 1100);
+    if (winner && !this.victory) setTimeout(() => { if (this.state === 'down' && !winner.body.hurt) winner.body.suffer('triumph'); }, 1100);
     this.fx.finish(); this.fx.heard.push(['ko']);
     this.ui.banner(ko ? (even ? 'Double K.O.' : 'K.O.') : 'Time', winner ? `${winner.look.name} takes the round` : 'Nobody takes the round', winner?.look.aura);
   }
@@ -281,7 +299,7 @@ export class Duel {
   settle(dt) {
     this.step = dt;
     const [a, b] = this.men, p = a.body.position, q = b.body.position, { arena } = PLACES;
-    if (this.special) { U.uRival.value.copy(q); for (const m of this.men) { m.aura.update(m.body.position, 0); m.body.own.uHit.value *= Math.exp(-dt * 16); } return; }
+    if (this.special || this.filming) { U.uRival.value.copy(q); for (const m of this.men) { m.aura.update(m.body.position, 0); m.body.own.uHit.value *= Math.exp(-dt * 16); } return; }
     for (const m of this.men) if (m.pull) { const k = Math.min(1, dt / m.pull.time), go = m.pull.left * k, y = m.player.yaw; m.body.position.x += Math.sin(y) * go; m.body.position.z += Math.cos(y) * go; m.pull.left -= go; m.pull.time -= dt; if (m.pull.time <= 0) m.pull = null; }
     for (const m of this.men) { m.body.position.addScaledVector(m.push, dt); m.push.multiplyScalar(Math.exp(-dt * 7)); m.body.own.uHit.value *= Math.exp(-dt * 16); }
     const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz), free = [a, b].some((m) => m.body.rolling || m.body.sword.move === 'flash' || m.body.sword.move === 'defeat' || m.body.sword.move === 'phantom');
@@ -294,6 +312,7 @@ export class Duel {
   // From the side, like a fighting game: closer when they are close, further when they part. Both players may turn it a little.
   film(real) {
     if (this.special) return this.#specialFilm(real);
+    if (this.filming) { this.#fresh = true; return this.victory.shoot(this.camera); }
     if (this.state === 'entrance') return this.#cinema(real);
     const [a, b] = this.men, p = a.body.position, q = b.body.position, cam = this.camera, d = V(q.x - p.x, 0, q.z - p.z), apart = d.length();
     if (apart > 0.2) { d.divideScalar(apart); const n = V(-d.z, 0, d.x); if (n.dot(this.#side) < 0) n.negate(); this.#side.lerp(n, this.#fresh ? 1 : 1 - Math.exp(-real * 5)).normalize(); }

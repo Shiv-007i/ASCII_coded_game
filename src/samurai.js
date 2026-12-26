@@ -111,7 +111,7 @@ export class Samurai {
 
   // speed: metres per second along yaw. turn: radians per second. floorAt(x, z, from): height to stand on.
   update(dt, time, floorAt) {
-    dt *= this.haste ?? 1; // in a finale he is faster than the world, or stands still in it
+    const real = dt; dt *= this.haste ?? 1; // in a finale he is faster than the world, or stands still in it
     const soft = (rate) => 1 - Math.exp(-dt * rate);
     const blade = this.sword.body, still = this.sword.busy || this.sword.move === 'sheathe' && this.speed < 0.3;
     const air = (this.#air = lerp(this.#air, this.grounded ? 0 : 1, soft(this.grounded ? 16 : 11)));
@@ -254,6 +254,6 @@ export class Samurai {
     this.root.updateMatrixWorld(true);
     this.sword.trail.update(dt, this.sword.mesh, this.sword.busy || this.sword.move === 'flick');
 
-    this.hero?.update(dt); // the sculpted body, with its clothes
+    this.hero?.update(this.flow ? Math.max(dt, real * this.flow) : dt); // the sculpted body, with its clothes. flow: in a film they go on waving while he hardly moves
   }
 }
