@@ -34,5 +34,5 @@ AUDIT (26 Dec): fixed 1 to 5: buttons pressed while frozen are forgotten (player
 OPEN from the audit: 6 no ETag or gzip in server/index.mjs; 8 dead code (fabric, frost, most of armour, people, themes, kit/motion, babble); 9 old bodies built and hidden (samurai.js, test/rig.test.js); 10 R sits down in a duel; 11 dev server shows docs and server code to the Wi-Fi.
 
 AUDIT, second half (26 Dec, late): 6 ETag + gzip (server/index.mjs), 7 tests for match, hub, public, 8 dead code gone (fabric, frost, armour, people, themes, patterns, dress, body, cloth, kit/motion, phone tilt, story parts), 9 the old body is 13 invisible joints (rig.js), checked: poses identical, pictures the same, 10 R does nothing in a duel, 11 dev server: phone door only opens to what a page needs.
-FOUND, not changed: the glow of burning and frozen hems (surface.js, PICTURE) never worked: it was set to 0 one line later. Its code is gone; it would be a new small effect.
+Glowing hems (surface.js, PICTURE): built anew, only on the ends of cape and coat, by place on the picture; the user left the choice to me, kept because it looks better and costs nothing.
 Tests and `npm run build` must not run at the same time (public.test.js reads dist).

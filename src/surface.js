@@ -209,6 +209,17 @@ export const makeSurface = (picture, own = NOBODY) => new THREE.ShaderMaterial({
         for (int i = 0; i < 8; i++) { vec3 d = uLights[i].xyz - vP; float r2 = dot(d, d); lamps += vec3(1., .55, .2) * uLights[i].w * max(dot(N, d) / sqrt(r2 + .01), 0.) * 5. / (1. + r2 * .4); }
         lit += dye * lamps / (1. + lamps.r * 1.2);
         c = mix(c, lit * 1.4 + dye * vec3(.03, .035, .06), uSpirit);
+        #ifdef PICTURE
+          // The torn ends of his clothes burn, hers freeze: both wear the same cut, so the places on the picture are the same.
+          bool cape = vUv.x < .313 && vUv.y > .31 && vUv.y < .5, coat = vUv.x > .263 && vUv.x < .438 && vUv.y > .565 && vUv.y < .69;
+          if (cape || coat) {
+            float lick = vnoise(vec2(vUv.x * 64., vUv.y * 40. + uTime * 1.5)) * .6 + vnoise(vec2(vUv.x * 150., vUv.y * 90. + uTime * 2.6)) * .4;
+            float burn = cape ? pow(smoothstep(.37, .5, vUv.y + (lick - .5) * .09), 1.6) : smoothstep(.3, .5, max(art.r, art.b) - min(art.r, art.b)) * mix(.15, 1., smoothstep(.58, .69, vUv.y + (lick - .5) * .08));
+            burn *= min(uAura.w, 1.) * uSpirit; float heat = clamp(burn * (.55 + .9 * lick), 0., 1.);
+            vec3 hot = uAura.r > uAura.b ? mix(vec3(.75, .05, .0), vec3(2.3, .85, .06), heat * heat) : mix(vec3(.03, .22, .95), vec3(.55, 1.5, 2.2), heat * heat); // from deep red to yellow, from deep blue to ice
+            c = mix(c, hot, min(1., burn * 1.15) * .92);
+          }
+        #endif
       }
       // In a duel each fighter glows in his own colour, and flashes when he is struck.
       if (hero) { float edge = 1. - max(dot(N, normalize(uEye - vP)), 0.); c += uAura.rgb * uAura.w * edge * edge * edge * .6 + mix(vec3(1.), uAura.rgb, .3) * uHit * (.5 + edge); }
