@@ -18,6 +18,7 @@ const RIFF = [[0, null, 0, 1, null, 0, 3, null, 0, null, 4, 3, 1, null, 0, null]
 const LEAD = [[[0, 5, 6], [6, 6, 4], [10, 8, 6]], [[0, 7, 12]], [[0, 9, 6], [6, 8, 4], [10, 7, 6]], [[0, 6, 8], [8, 5, 8]]];
 
 import { Ambience } from './ambience.js';
+import { FinaleSound } from './finale-sound.js';
 import { Orchestra } from './orchestra.js';
 import { THEMES } from './themes.js';
 const midi = (f) => 69 + 12 * Math.log2(f / 440);
@@ -206,6 +207,13 @@ export class Sound {
     if (ground === 'drum') { this.#play(this.don, t, 0.62 * force, this.sounds, { rate: left ? 0.92 : 1.12, pan, send: 0.3 }); this.#play(this.do, t, 0.36 * force, this.sounds, { rate: left ? 1 : 1.2, pan }); this.#play(this.snap, t, 0.1 * force, this.sounds, { rate: 0.55, pan }); return; }
     if (ground === 'water') { this.#whoosh(t, 0.3, 0.34 * force, [700, 1900 * r, 380], { q: 0.8, peak: 0.2 }); this.#whoosh(t + 0.06, 0.22, 0.16 * force, [2400, 3600, 1200], { q: 2, peak: 0.2 }); return; }
     this.band.foley('step', t, 0.62 * force, { kind: this.winter && ground !== 'wood' ? 'snow' : ground, pan, send: 0.06, to: this.sounds, rate: left ? 0.96 : 1.03 });
+  }
+
+  // ---- the finale of a combo ----
+  finale(event, what) {
+    const f = (this.special ??= new FinaleSound(this));
+    if (event === 'open') { f.silence(); f.gather(0.42); f[what]?.(); } if (event === 'cut') f.slice(what); if (event === 'silence') f.gather(0.5); if (event === 'bloom') for (let i = 0; i < 7; i++) setTimeout(() => f.slice(i + 6), i * 34);
+    if (event === 'crack') f.crack(); if (event === 'burst') { f.shatter(); f[what]?.(); } if (event === 'release') f.release();
   }
 
   // ---- things that happen ----

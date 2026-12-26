@@ -151,6 +151,11 @@ export class Effects {
     for (let i = 0; i < 6; i++) { const q = (i / 6) * 3.14 + r() * 0.4, L = (heavy ? 0.95 : 0.6) * (0.5 + r() * 0.8), d = side.clone().multiplyScalar(Math.cos(q) * L).add(V(0, Math.sin(q) * L, 0)); this.#slash(at.clone().sub(d), at.clone().add(d), i ? 0.022 : 0.06, 0.13 + r() * 0.08); } // a star, for two frames
     this.pulses.push([at.x, at.z, heavy ? 0.7 : 0.45]);
   }
+  // The end of a finale: the ground answers with fire or with ice.
+  burst(at, element) {
+    this.shake = 1.8; U.uShock.value.set(at.x, at.z, 0, 1.7); this.pulses.push([at.x, at.z, 1.3]); this.#burst(at, 150, 9, 1.2);
+    for (let i = 0; i < 16; i++) { const q = (i / 16) * 6.283 + this.#rand() * 0.3, L = 1.6 + this.#rand() * 4.5, end = at.clone().add(V(Math.cos(q) * L, -0.5, Math.sin(q) * L)); this.#slash(end.clone(), end.clone().add(V(0, 1.4 + this.#rand() * 4.2, 0)), element === 'frost' ? 0.1 : 0.14, 0.5 + this.#rand() * 0.4, i * 0.012, element === 'frost' ? 0 : 1); }
+  }
   finish() { this.#slow = 0.9; this.#inkFrame(); } // the last blow of a round
 
   // Returns how fast time runs right now.

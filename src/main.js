@@ -7,6 +7,7 @@ import { Pace } from './pace.js';
 import { Curtain, FONT, GLYPHS, KANJI } from './curtain.js';
 import { Duel } from './duel.js';
 import { createDuelUI } from './duel-ui.js';
+import { Finale } from './finale.js';
 import { Effects } from './fx.js';
 import { wear } from './hero.js';
 import { Input } from './input.js';
@@ -16,6 +17,7 @@ import { Opening } from './opening.js';
 import { Player, Solid } from './player.js';
 import { Samurai } from './samurai.js';
 import { Sound } from './sound.js';
+import { createTitles } from './titles.js';
 import { surface, U } from './surface.js';
 import { createUI } from './ui.js';
 import { renderShadow } from './world/shadow.js';
@@ -76,7 +78,8 @@ phone.then((links) => {
 });
 const second = new Player(null, camera, rival, solid, world.trunks, input.seat(1)); second.stage = 0;
 const screens = createDuelUI(document.getElementById('duel'));
-const duel = new Duel({ players: [player, second], camera, fx, input, ui: screens, onLeave: leave });
+const finale = new Finale(renderer, curtain);
+const duel = new Duel({ players: [player, second], camera, fx, input, ui: screens, onLeave: leave, finale, titles: createTitles(document.getElementById('duel')) }); duel.sound = () => sound;
 curtain.overlay.add(duel.group);
 
 // ---- the main menu: over the living world, once he has landed ----
@@ -157,7 +160,7 @@ function listen(dt) {
     if (!duel.on && (e === 'parry' || e === 'quake' || e === 'slam')) input.phone?.buzz(0, e === 'parry' ? [20, 30, 50] : 90); // felt in the hand
   }
   for (const bits of player.log.splice(0)) if (!duel.on) ui.press(bits);
-  second.log.length = 0; if (duel.on) for (const [i, q] of [player, second].entries()) if (q.combo) { const { name, kanji } = q.combo; input.phone?.tell(i, { name, kanji }); q.combo = null; }
+  second.log.length = 0; if (duel.on) for (const [i, q] of [player, second].entries()) if (q.combo) { const { name, kanji } = q.combo; duel.named(i, q.combo); input.phone?.tell(i, { name, kanji }); q.combo = null; }
   if (player.combo) { const { name, kanji } = player.combo; ui.perform(player.combo); input.phone?.tell(0, { name, kanji }); player.combo = null; }
   for (const [x, z, power] of fx.pulses.splice(0)) curtain.pulse(x, z, power);
   sound?.update(dt, { wind: gust(p.x, p.z), fight: duel.on ? duel.state === 'ready' || duel.state === 'fight' : s.sword.busy && !choosing, spirit: 1 - curtain.wipe, indoor: player.indoor, life: 0,
@@ -230,6 +233,7 @@ function step(real) {
   if (duel.on) { second.update(dt, real, fx); duel.settle(dt); }
   samurai.shelter = player.indoor;
   for (const s of cast) s.update(dt, time, floorAt);
+  if (finale.on && !duel.special) finale.update(real);
   if (duel.on) duel.film(real);
   world.update(dt, time, samurai.position, camera.position, cast);
   lightLamps();
@@ -254,7 +258,7 @@ function draw() {
   world.before(renderer, scene, camera, samurai.position);
   // Every second frame is enough for a shadow.
   if (odd) renderShadow(renderer, scene);
-  if (opening) opening.draw(scene, camera, U.uSunDir.value); else curtain.render(scene, camera, U.uSunDir.value);
+  if (opening) opening.draw(scene, camera, U.uSunDir.value); else if (finale.on) finale.draw(scene, camera, U.uSunDir.value); else curtain.render(scene, camera, U.uSunDir.value);
 }
 function frame(now) {
   const real = (now - last) / 1000; last = now;
@@ -273,7 +277,7 @@ renderer.setAnimationLoop(frame);
 // Shaders compile on first use: draw once here, while the front page still covers everything.
 await loading(0.9, 'Lighting the lanterns');
 // Also what is still invisible, so the first slash does not stutter. Asked politely: the driver compiles on its own threads.
-renderer.setRenderTarget(curtain.hidden); await renderer.compileAsync(scene, camera); await curtain.warm(); renderer.setRenderTarget(null); await renderer.compileAsync(curtain.overlay, camera);
+renderer.setRenderTarget(curtain.hidden); await renderer.compileAsync(scene, camera); await curtain.warm(); await finale.warm(); renderer.setRenderTarget(null); await renderer.compileAsync(curtain.overlay, camera);
 step(0.016); draw(); await loading(0.97); draw();
 
 // What the front page needs. onButton: called when a phone or gamepad button starts the game.
@@ -283,4 +287,4 @@ export const game = {
   begin(poster, bare, brief) { landed = true; opening = new Opening({ renderer, curtain, samurai, player, fx, camera, sound: () => sound }, poster, bare, brief); opening.update(0); step(0.001); draw(); },
 };
 player.waiting = () => game.onButton?.();
-if (import.meta.env.DEV) window.kage = { frame, state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, world, setCurtain, change, scene, fx, Sound, input, get sound() { return sound; } };
+if (import.meta.env.DEV) window.kage = { frame, state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, world, finale, setCurtain, change, scene, fx, Sound, input, get sound() { return sound; } };

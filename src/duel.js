@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { Aura } from './aura.js';
+import { T } from './finale.js';
+import { Chain } from './finale-rule.js';
 import { B } from './buttons.js';
 import { clamp, lerp, smooth } from './kit.js';
 import { LOOKS } from './looks.js';
@@ -27,9 +29,10 @@ export class Duel {
   on = false; state = 'off'; #t = 0; #time = ROUND; #round = 1; #side = V(0, 0, 1); #eye = V(); #look = V(); #fresh = true; #later = []; #held = [0, 0]; #missing = null; #turned = [0, 0]; #idle = 0; #shot = null;
 
   // players: two Player objects. ui: duel-ui.js. onLeave: to the main menu, which is another page, so nothing is tidied up here.
-  constructor({ players, camera, fx, input, ui, onLeave }) {
-    Object.assign(this, { camera, fx, input, ui, onLeave });
-    this.men = players.map((player, i) => ({ i, player, body: player.samurai, look: LOOKS[i], aura: new Aura(LOOKS[i].aura), health: HEALTH, wins: 0, combo: 0, hurtFor: 0, dealt: 0, push: V(), pull: null, ready: false }));
+  // finale: finale.js, the pictures of the special moves. titles: titles.js.
+  constructor({ players, camera, fx, input, ui, onLeave, finale, titles }) {
+    Object.assign(this, { camera, fx, input, ui, onLeave, finale, titles });
+    this.men = players.map((player, i) => ({ i, player, body: player.samurai, look: LOOKS[i], aura: new Aura(LOOKS[i].aura), health: HEALTH, wins: 0, combo: 0, hurtFor: 0, dealt: 0, push: V(), pull: null, ready: false, chain: new Chain() }));
     this.group = new THREE.Group(); this.group.add(...this.men.map((m) => m.aura.group));
     input.addEventListener('phone', ({ detail: { seat, on } }) => {
       if (on) this.paint(seat);
@@ -87,6 +90,7 @@ export class Duel {
       if (men.every((m) => m.ready)) this.#enter();
       return;
     }
+    if (this.special) return this.#special(real);
     if (state === 'entrance') return this.#perform(real);
     if (this.#missing !== null) return;
     if (state === 'ready') {
@@ -141,9 +145,13 @@ export class Duel {
     }
   }
 
+  // Called by main.js when a player has pressed the last button of a named combo.
+  named(i, combo) { if (this.state === 'fight') this.men[i].chain.named(combo); }
+
   #strikes(real) {
     const blows = [];
     for (const a of this.men) {
+      a.chain.tick(real);
       const b = this.men[1 - a.i], w = a.body.sword;
       a.hurtFor = a.body.hurt ? 0.12 : a.hurtFor - real; if (a.hurtFor <= 0) { a.combo = 0; b.dealt = 0; } // combo: hits he has taken in a row
       const plan = PLAN[w.move], p = a.body.position, q = b.body.position, far = Math.hypot(q.x - p.x, q.z - p.z);
@@ -193,8 +201,52 @@ export class Duel {
     b.push.addScaledVector(away, heavy ? 3 : 1.1); s.own.uHit.value = 0.55;
     this.fx.wound(at, across, heavy || counter); this.fx.heard.push([heavy ? 'crush' : 'wound']);
     this.ui.health(b.i, b.health / HEALTH); if (b.combo > 1) this.ui.combo(a.i, b.combo, a.dealt);
-    this.input.phone?.buzz(b.i, heavy ? [60, 30, 90] : 45); this.input.phone?.buzz(a.i, 18);
+    this.input.phone?.buzz(b.i, heavy ? [60, 30, 90] : 45); this.input.phone?.buzz(a.i, 18); b.chain.broken();
+    const done = a.chain.hit(move, { heavy, count: b.combo }); if (done) this.begin(a, b, done);
     return true;
+  }
+
+  // ---- the finale: a combo that connected to its last blow. See finale.js for what the eye sees ----
+  begin(a, b, combo) {
+    const p = a.body.position, q = b.body.position, d = V(q.x - p.x, 0, q.z - p.z); if (d.lengthSq() < 0.01) d.set(1, 0, 0); d.normalize();
+    const side = V(-d.z, 0, d.x); if (side.dot(this.#side) < 0) side.negate(); // the side the camera already stands on
+    const { arena } = PLACES, mid = q.clone(), off = Math.hypot(mid.x - arena.x, mid.z - arena.z); if (off > 9) { mid.x = arena.x + (mid.x - arena.x) * 9 / off; mid.z = arena.z + (mid.z - arena.z) * 9 / off; }
+    this.special = { a, b, combo, d, side, mid, t: 0, done: new Set(), cut: 0, roll: 0, y: q.y }; this.#later = []; this.ui.banner(''); this.#freeze(true);
+    for (const m of this.men) { m.player.scripted = true; m.push.set(0, 0, 0); m.pull = null; m.player.struck(); m.body.sword.events.length = 0; }
+    b.body.suffer('reel'); this.finale.start(a.look, this.#round * 7 + a.wins); this.sound?.()?.finale('open', a.look.element); this.input.phone?.buzz(b.i, [90, 40, 90, 40, 200]);
+  }
+  #special(real) {
+    const s = this.special, { a, b, d, side, mid } = s, t = (s.t += real), once = (n, at, f) => { if (t >= at && !s.done.has(n)) { s.done.add(n); f(); } }, F = this.finale, A = a.body, B = b.body, hear = (e, i) => this.sound?.()?.finale(e, i ?? a.look.element);
+    const MOVE = ['slant', 'gustRight', 'rise', 'whirl', 'gustLeft', 'cross', 'thrust', 'cleave'], floor = s.y;
+    // He is lifted off the ground and hangs there; every cut turns him a little.
+    const up = smooth(0.05, T.cuts, t) * (1 - smooth(T.burst, T.burst + 0.28, t)), hang = floor + up * (1.0 + 0.05 * Math.sin(t * 5)); B.position.set(mid.x, hang, mid.z); B.floor = hang; B.grounded = true; B.speed = 0;
+    if (t >= T.cuts && t < T.black - 0.06) {
+      const n = Math.floor((t - T.cuts) / T.every); if (n >= s.cut && s.cut < T.many) {
+        s.cut = n + 1; const way = n % 2 ? 1 : -1, lift = [0.1, 0.9, 0.35, 1.25, 0.6, 0.2, 1.05, 0.5][n % 8]; // out of nothing, now left, now right, now above him
+        A.position.copy(mid).addScaledVector(d, way * (1.25 + (n % 3) * 0.2)).addScaledVector(side, (n % 3 - 1) * 0.35); A.position.y = floor + lift; A.floor = A.position.y; A.yaw = Math.atan2(mid.x - A.position.x, mid.z - A.position.z); A.settle(); A.haste = 2.3; A.sword.attack(MOVE[n % MOVE.length], true);
+        B.yaw = A.yaw + Math.PI + (n % 2 ? 0.5 : -0.5); B.suffer(n % 2 ? 'flinchA' : 'flinchB'); B.haste = 1.5; F.cut(); if (n % 2) F.cut(); s.roll = way * (0.05 + 0.03 * (n % 3)); hear('cut', n); this.input.phone?.buzz(a.i, 14);
+      }
+    }
+    once('black', T.black, () => { // past him, back turned, blade low. Nothing moves
+      A.position.copy(mid).addScaledVector(d, 2.35); A.position.y = floor; A.floor = floor; A.yaw = Math.atan2(d.x, d.z); A.settle(); A.haste = 1.4; A.sword.attack('draw', true); B.haste = 0.12; s.roll = 0; hear('silence'); this.titles?.special(a.i, { name: s.combo.name, kanji: s.combo.kanji, color: a.look.aura });
+    });
+    once('still', T.black + 0.3, () => { A.haste = 0.05; });
+    once('bloom', T.bloom, () => { F.bloom(); hear('bloom'); });
+    once('crack', T.crack, () => hear('crack'));
+    once('burst', T.burst, () => {
+      hear('burst'); A.haste = B.haste = 1; A.sword.attack('flick', true); B.position.y = floor + 0.9; B.suffer('fall'); const p = V(mid.x, floor + 0.6, mid.z);
+      b.health = Math.max(0, b.health - 18); a.dealt += 18; this.ui.health(b.i, b.health / HEALTH); this.ui.combo(a.i, b.combo + T.many, a.dealt); this.fx.burst(p, a.look.element); this.input.phone?.buzz(b.i, [200, 40, 120]);
+    });
+    for (const m of [A, B]) if (m.sword.events.length) m.sword.events.length = 0; // these blows are only to be seen
+    const c = V(mid.x, hang + 1, mid.z).project(this.camera); F.update(real, new THREE.Vector2(clamp(c.x * 0.5 + 0.5, 0.2, 0.8), clamp(c.y * 0.5 + 0.5, 0.3, 0.7)));
+    if (t > T.burst + 0.42) { // and the fight goes on
+      this.special = null; for (const m of this.men) { m.player.scripted = false; m.body.haste = 1; m.player.reset(); m.body.floor = floor; } B.position.y = floor; if (this.state === 'fight') this.#freeze(false); this.sound?.()?.finale('release'); this.finishing = true;
+    }
+  }
+  #specialFilm(real) {
+    const s = this.special, t = s.t, cam = this.camera, look = V(s.mid.x, s.y + 1.35, s.mid.z), far = t < T.black ? 5.2 - 0.5 * smooth(0, T.black, t) : 5.0 - (t - T.black) * 0.35, along = t < T.black ? 0 : 1.0 * smooth(T.black, T.black + 0.01, t);
+    look.addScaledVector(s.d, along); const eye = look.clone().addScaledVector(s.side, far); eye.y = s.y + 0.55 + 0.25 * Math.sin(t); s.turn = lerp(s.turn ?? 0, s.roll, 1 - Math.exp(-real * 30));
+    cam.position.copy(eye); cam.fov = 40; cam.updateProjectionMatrix(); cam.lookAt(look); const jolt = t < T.black || t > T.bloom ? 0.03 : 0; cam.rotateZ(s.turn + (Math.random() - 0.5) * jolt * 0.4); cam.position.x += (Math.random() - 0.5) * jolt; cam.position.y += (Math.random() - 0.5) * jolt; this.#fresh = true;
   }
 
   #finish() {
@@ -211,6 +263,7 @@ export class Duel {
   settle(dt) {
     this.step = dt;
     const [a, b] = this.men, p = a.body.position, q = b.body.position, { arena } = PLACES;
+    if (this.special) { U.uRival.value.copy(q); for (const m of this.men) { m.aura.update(m.body.position, 0); m.body.own.uHit.value *= Math.exp(-dt * 16); } return; }
     for (const m of this.men) if (m.pull) { const k = Math.min(1, dt / m.pull.time), go = m.pull.left * k, y = m.player.yaw; m.body.position.x += Math.sin(y) * go; m.body.position.z += Math.cos(y) * go; m.pull.left -= go; m.pull.time -= dt; if (m.pull.time <= 0) m.pull = null; }
     for (const m of this.men) { m.body.position.addScaledVector(m.push, dt); m.push.multiplyScalar(Math.exp(-dt * 7)); m.body.own.uHit.value *= Math.exp(-dt * 16); }
     const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz), free = [a, b].some((m) => m.body.rolling || m.body.sword.move === 'flash' || m.body.sword.move === 'defeat' || m.body.sword.move === 'phantom');
@@ -222,6 +275,7 @@ export class Duel {
 
   // From the side, like a fighting game: closer when they are close, further when they part. Both players may turn it a little.
   film(real) {
+    if (this.special) return this.#specialFilm(real);
     if (this.state === 'entrance') return this.#cinema(real);
     const [a, b] = this.men, p = a.body.position, q = b.body.position, cam = this.camera, d = V(q.x - p.x, 0, q.z - p.z), apart = d.length();
     if (apart > 0.2) { d.divideScalar(apart); const n = V(-d.z, 0, d.x); if (n.dot(this.#side) < 0) n.negate(); this.#side.lerp(n, this.#fresh ? 1 : 1 - Math.exp(-real * 5)).normalize(); }

@@ -561,6 +561,7 @@ export class Curtain {
     U.uScreen.value.copy(this.printMat.uniforms.uSize.value);
   }
 
+  get hero() { return this.#hero.texture; } // the fighters alone, sharp, on nothing
   get aspect() { return (this.cols * this.cell[0]) / (this.rows * this.cell[1]); }
 
   // Gets every pass ready without holding up the page.

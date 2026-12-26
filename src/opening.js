@@ -60,7 +60,7 @@ void main(){
 }`;
 
 // The screen, broken from one point: rings of jagged pieces, small near the blow and large at the rim.
-function shards(aspect) {
+export function shards(aspect) {
   const r = rng(77), spokes = 17, rings = [0, 0.1, 0.24, 0.45, 0.75, 1.15, 1.8, 3.2], P = rings.map((R, i) => Array.from({ length: spokes }, (_, j) => {
     const a = ((j + (i % 2) * 0.5 + (r() - 0.5) * 0.55) / spokes) * Math.PI * 2, q = R * (1 + (r() - 0.5) * 0.3); return [0.12 + Math.cos(a) * q / aspect, 0.05 + Math.sin(a) * q];
   }));

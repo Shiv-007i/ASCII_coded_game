@@ -154,6 +154,7 @@ export class Samurai {
 
   // speed: metres per second along yaw. turn: radians per second. floorAt(x, z, from): height to stand on.
   update(dt, time, floorAt) {
+    dt *= this.haste ?? 1; // in a finale he is faster than the world, or stands still in it
     const soft = (rate) => 1 - Math.exp(-dt * rate);
     const blade = this.sword.body, still = this.sword.busy || this.sword.move === 'sheathe' && this.speed < 0.3;
     const air = (this.#air = lerp(this.#air, this.grounded ? 0 : 1, soft(this.grounded ? 16 : 11)));
