@@ -25,3 +25,7 @@ Then: check demo page (/demo) still works with the new fighters, menu page over 
 21:00 DONE: hat bone, fingers (a comment had swallowed their line), silk, moon shadows of the fighters on the water (lake.js), moonbeams (curtain.shafts), six levels (setLevel: care = level - 1), Intel starts at 4. Checked: menu, demo, finished build, 100 s robot fight, 53 tests.
 SPEED at 1080p, step + draw: RTX 4050 L0 11 ms, L1 10.5 ms. Intel UHD L3 27 ms, L4 16 ms, L5 13 ms.
 NOT checked: real phones, two real people, sound by ear. Demo world still has the old land.
+
+SOUND, HAT, LOADING (26 Dec, late): user said the music was "like a train, boom boom" (it was 47 % bass, 2.6 booms a second). New piece: src/battle-music.js (own tune, chords, choir; drums only mark phrases). User's reference is a Genshin boss theme (youtu.be/4YynNm5kIpI): take the kind of music, never the tune. node tools/listen.mjs out.wav 14 1 <bar> records and measures it.
+Hat: tied on, 4 degrees at most (hero.js update). SILK = heavy. Elbows, knees, wrists glide (hero.js #glide, #aim). Trail: centripetal curve. Loading: src/title.worker.js fight(): dashes, cuts, clash.
+Robots must wait for the opening (START in tools/bout.mjs), or one fighter hangs in the sky and all numbers are wrong.

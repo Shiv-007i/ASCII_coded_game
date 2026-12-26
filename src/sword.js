@@ -487,12 +487,12 @@ class Trail {
     if (cutting && speed > 5) past.unshift({ tip, base, age: 0 });
     this.mesh.visible = past.length > 1;
     if (!this.mesh.visible) return;
-    // Few frames pass during a cut, so the arc between them is rounded in.
-    const cm = (a, b, c, d, u) => V().set(...['x', 'y', 'z'].map((q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * u + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * u * u + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * u * u * u)));
+    // Few frames pass during a cut, so the arc between them is rounded in. Centripetal: no corners, however uneven the steps are.
+    const round = (k) => new THREE.CatmullRomCurve3(past.map((p) => p[k]), false, 'centripetal'), tips = round('tip'), bases = round('base'), long = BLADE * 0.9;
     let n = 0; const steps = 8, at = (i) => past[clamp(i, 0, past.length - 1)];
     for (let i = 0; i < past.length - 1; i++) for (let j = 0; j < steps && n < this.max; j++, n++) {
       const u = j / steps, f = 1 - lerp(at(i).age, at(i + 1).age, u) / this.#life;
-      const a = cm(at(i - 1).tip, at(i).tip, at(i + 1).tip, at(i + 2).tip, u), b = cm(at(i - 1).base, at(i).base, at(i + 1).base, at(i + 2).base, u);
+      const w = (i + u) / (past.length - 1), b = bases.getPoint(w), a = tips.getPoint(w).sub(b).setLength(long).add(b); // a blade never gets shorter
       this.pos.setXYZ(n * 2, a.x, a.y, a.z); this.pos.setXYZ(n * 2 + 1, b.x, b.y, b.z);
       this.fade.setXY(n * 2, Math.max(f, 0), 1); this.fade.setXY(n * 2 + 1, Math.max(f, 0), 0);
     }
