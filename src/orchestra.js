@@ -34,6 +34,19 @@ export const INSTRUMENTS = {
       for (let i = 0; i < n + over; i++) { const t = i / sr, step = base * (1 + deep * Math.sin(TAU * rate * t + start)); p += step; if (p >= 1) p -= 1; let s = 2 * p - 1; if (p < step) { const q = p / step; s -= q + q - q * q - 1; } else if (p > 1 - step) { const q = (p - 1) / step; s -= q * q + q + q + 1; } s *= 1 + swell * Math.sin(t * 1.9 + at); ch[0][i] += s * l; ch[1][i] += s * g; } }
     const done = ch.map((d) => { lowpass(d, sr, 2600); lowpass(d, sr, 5200); resonance(d, sr, 290, 3, 1.4); resonance(d, sr, 1150, 2.5, 1.2); const o = d.slice(0, n); for (let i = 0; i < over; i++) { const k = i / over; o[i] = d[i] * Math.sqrt(k) + d[n + i] * Math.sqrt(1 - k); } return o; });
     let top = 0; for (const d of done) for (const v of d) top = Math.max(top, Math.abs(v)); for (const d of done) for (let i = 0; i < n; i++) d[i] *= 0.8 / top; return done; },
+  // A low string through an amplifier that is far too loud: this drives a fight.
+  growl(sr, note) { const f = hz(note), n = Math.ceil(sr * 0.75), ch = [new Float32Array(n), new Float32Array(n)]; ch.forEach((d, c) => { let a = 0.13 + c * 0.4, b = 0.6, e = 0.3; for (let i = 0; i < n; i++) { const t = i / sr; a += f / sr * (c ? 1.004 : 0.997); b += f / sr * (c ? 0.994 : 1.005); e += f * 0.5 / sr; const raw = (a % 1 - 0.5) + (b % 1 - 0.5) + ((e % 1) < 0.5 ? 0.35 : -0.35); d[i] = Math.tanh(raw * (5 * Math.exp(-t * 5) + 1.6)) * Math.exp(-t * 4.2) * Math.min(1, t * 900); } resonance(d, sr, 720, 5, 1.1); resonance(d, sr, 2300, 4, 1.4); lowpass(d, sr, 5200); lowpass(d, sr, 7000); }); return finish(ch); },
+  // Fight drums, short and hard: 0 kick, 1 snare with a taiko's skin, 2 closed metal, 3 crash, 4 to 6 toms from low to high.
+  kit(sr, k) {
+    const r = dice(k * 77 + 13), n = Math.ceil(sr * [0.24, 0.3, 0.07, 1.7, 0.42, 0.36, 0.3][k]), ch = [new Float32Array(n), new Float32Array(n)]; let ph = 0, last = [0, 0];
+    for (let i = 0; i < n; i++) { const t = i / sr, w = [r() * 2 - 1, r() * 2 - 1], high = w.map((v, c) => { const h = v - last[c]; last[c] = v; return h; });
+      if (k === 0) { ph += TAU * (54 + 210 * Math.exp(-t * 58)) / sr; const v = Math.tanh(Math.sin(ph) * 2.2) * Math.exp(-t * 15) + w[0] * Math.exp(-t * 420) * 0.7; ch[0][i] = ch[1][i] = v; }
+      else if (k === 1) { ph += TAU * (196 + 120 * Math.exp(-t * 60)) / sr; for (const c of [0, 1]) ch[c][i] = Math.tanh((Math.sin(ph) * 0.8 + Math.sin(ph * 1.59) * 0.4) * Math.exp(-t * 21) + (w[c] * 0.55 + high[c] * 0.5) * (Math.exp(-t * 17) + 0.6 * Math.exp(-t * 90))); }
+      else if (k === 2) for (const c of [0, 1]) ch[c][i] = (high[c] + 0.35 * Math.sin(TAU * 8300 * t) * Math.sin(TAU * 5270 * t)) * Math.exp(-t * 75);
+      else if (k === 3) for (const c of [0, 1]) ch[c][i] = (high[c] * 0.8 + w[c] * 0.25 * Math.exp(-t * 9)) * (Math.exp(-t * 3) + Math.exp(-t * 30));
+      else { const f = [82, 118, 164][k - 4]; ph += TAU * f * (1 + 0.55 * Math.exp(-t * 30)) / sr; ch[0][i] = ch[1][i] = Math.tanh((Math.sin(ph) + 0.45 * Math.sin(ph * 1.594)) * 1.7) * Math.exp(-t * (11 + k)) + w[0] * Math.exp(-t * 160) * 0.5; } }
+    return finish(ch);
+  },
   // Sixteen singers on one open vowel: throats that buzz, shaped by the mouth. Loops without a seam.
   choir(sr, note) {
     const f = hz(note), n = Math.ceil(sr * 4), over = Math.ceil(sr * 1.2), r = dice(note * 37 + 11), ch = [new Float32Array(n + over), new Float32Array(n + over)];
@@ -61,8 +74,8 @@ export class Orchestra {
   ask(name, ...args) { const key = name + args; if (this.#asked.has(key)) return this.#shelf.get(key); this.#asked.add(key); if (this.workers) this.workers[this.#asked.size % this.workers.length].postMessage({ key, name, args, sr: this.ctx.sampleRate }); else this.#keep(key, name === 'room' ? renderRoom(this.ctx.sampleRate) : (INSTRUMENTS[name] ?? FOLEY[name])(this.ctx.sampleRate, ...args)); return this.#shelf.get(key); }
   // Notes are worked out when first needed; neighbours share one, a tone or less away.
   sample(name, note) {
-    const base = name === 'drum' ? note : Math.round(note / 2) * 2, b = this.ask(name, base);
-    return [b, name === 'drum' ? 1 : 2 ** ((note - base) / 12)];
+    const fixed = name === 'drum' || name === 'kit', base = fixed ? note : Math.round(note / 2) * 2, b = this.ask(name, base);
+    return [b, fixed ? 1 : 2 ** ((note - base) / 12)];
   }
   #to(node, pan, send, to) { const { ctx } = this; let n = node; if (pan) { const p = ctx.createStereoPanner(); p.pan.value = pan; n.connect(p); n = p; } n.connect(to ?? this.out); if (send) { const w = ctx.createGain(); w.gain.value = send; n.connect(w).connect(this.room); } }
   // Struck and plucked things. v 0..1: how hard; softer is also darker.

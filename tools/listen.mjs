@@ -6,7 +6,7 @@ try {
   const p = await eye.open('http://localhost:3220/src/battle-music.js', { width: 320, height: 200, ready: 'true', patience: 10 });
   const r = await p.run(`(async()=>{const S=${+seconds},B=${+battle},sr=44100,ctx=new OfflineAudioContext(2,S*sr,sr),{Sound}=await import('/src/sound.js'),s=new Sound(ctx);
     let kept=0;const t0=performance.now();const keep=s.band.onkeep;s.band.onkeep=(...a)=>{kept=performance.now();keep(...a)};kept=performance.now();await new Promise(r=>setTimeout(r,2500));while(performance.now()-kept<2500)await new Promise(r=>setTimeout(r,100));
-    const t1=performance.now();s.battle=B;s.from=-16*${+bar};s.calm.gain.value=1-B*.8;s.war.gain.value=Math.min(1,B*1.7)*.75;s.schedule(1.4);for(let q=1;q<S;q++)ctx.suspend(q).then(()=>{s.schedule(q+1.4);ctx.resume()}); // a moment ahead, as in the game
+    const t1=performance.now();s.battle=B;s.heat=${+(process.argv[6] ?? 0)};s.from=-16*${+bar};s.calm.gain.value=1-B*.8;s.war.gain.value=Math.min(1,B*1.7)*.95;s.schedule(1.4);for(let q=1;q<S;q++)ctx.suspend(q).then(()=>{s.schedule(q+1.4);ctx.resume()}); // a moment ahead, as in the game
     const t2=performance.now(),b=await ctx.startRendering(),t3=performance.now(),L=b.getChannelData(0),R=b.getChannelData(1),n=L.length;
     const m=new Float32Array(n);for(let i=0;i<n;i++)m[i]=(L[i]+R[i])/2;const lp=(f)=>{const k=1-Math.exp(-2*Math.PI*f/sr),o=new Float32Array(n);let y=0,z=0;for(let i=0;i<n;i++){y+=(m[i]-y)*k;z+=(y-z)*k;o[i]=z}return o};
     const E=(a)=>{let e=0;for(const v of a)e+=v*v;return e/n},low=lp(110),all=E(m),mid=lp(2500);let peak=0;for(const v of m)peak=Math.max(peak,Math.abs(v));

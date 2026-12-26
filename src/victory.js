@@ -51,6 +51,7 @@ uniform sampler2D tLive, tHero; uniform int uFilm; uniform float uT, uAspect, uG
 ${NOISE}
 // His shadow, with an edge that the wind tears off: x how much of him is here, y blade, z how light he is.
 vec3 him(vec2 uv, vec2 wind){
+  if (uGone > 0.) return vec3(0.); // he has left the drawing
   vec4 h = texture2D(tHero, uv); float b = clamp(h.a, 0., 1.), steel = step(11.4, h.a);
   for (int i = 1; i < 7; i++) { float k = float(i) / 6.; vec2 p = uv - wind * .62 * k * (.4 + 1.1 * noise(uv * 11. + uT * .8)) / vec2(uAspect, 1.); float a = texture2D(tHero, p).a; if (a > .5 && a < 11.4) b = max(b, smoothstep(.40 + k * .55, .46 + k * .55, noise(vec2(dot(uv * vec2(uAspect, 1.), vec2(-wind.y, wind.x) / max(length(wind), 1e-4)) * 150., dot(uv, wind) * 90. + 3.)))); }
   return vec3(b, steel, dot(h.rgb / max(h.a, .05), vec3(.3, .59, .11)));
@@ -58,7 +59,8 @@ vec3 him(vec2 uv, vec2 wind){
 float hairs(float across, float along, float seed){ return smoothstep(.3, .78, noise(vec2(along * 7. + seed, across * 150. + seed * 9.))); }
 // One stroke of a wide brush along a circle: from: where it begins, ran: how far it has run (in turns).
 float stroke(vec2 p, float R, float width, float from, float ran, float seed){
-  float r = length(p), a = fract(atan(p.y, p.x) / 6.2832 - from), w = width * (.55 + .45 * sin(a * 3.1416 / max(ran, .01))) + .012 * noise(vec2(a * 30., seed));
+  float r = length(p); if (abs(r - R) > width + .05) return 0.;
+  float a = fract(atan(p.y, p.x) / 6.2832 - from), w = width * (.55 + .45 * sin(a * 3.1416 / max(ran, .01))) + .012 * noise(vec2(a * 30., seed));
   float edge = smoothstep(w, w * .72, abs(r - R - .03 * sin(a * 9. + seed))); return edge * mix(1., hairs(r - R, a, seed), smoothstep(.15, .9, a / max(ran, .01))) * smoothstep(ran, ran - .035, a) * smoothstep(0., .02, a);
 }
 float splash(vec2 p, float size, float amount){ return smoothstep(amount, amount + .03, noise(p * size) * .7 + noise(p * size * 2.7) * .3); }
@@ -137,9 +139,9 @@ export class Victory {
     const { arena } = PLACES, [eye, look, lens, lean] = this.film.cam(this.t), o = V(arena.x, this.ground, arena.z); cam.position.copy(eye.add(o)); cam.up.set(0, 1, 0); cam.lookAt(look.add(o)); cam.rotateZ(lean); if (cam.fov !== lens) { cam.fov = lens; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld(); const c = V(this.w.position.x, this.w.position.y + 1.1, this.w.position.z).project(cam); this.u.uChest.value.set(clamp(c.x * 0.5 + 0.5, 0.1, 0.9), clamp(c.y * 0.5 + 0.5, 0.2, 0.8));
   }
-  // The world is only needed while it comes back.
+  // The world is only drawn while it comes back.
   draw(scene, camera, sun) {
-    const r = this.renderer, live = this.finale.picture(); this.curtain.figures = true; this.curtain.render(scene, camera, sun, live); this.curtain.figures = false;
+    const r = this.renderer, live = this.finale.picture(); if (this.playing) this.curtain.castOnly(scene, camera); else this.curtain.render(scene, camera, sun, live);
     this.u.tLive.value = live.texture; this.u.tHero.value = this.curtain.hero; this.u.uAspect.value = live.width / live.height; r.setRenderTarget(null); r.render(this.scene, this.flat);
   }
 }

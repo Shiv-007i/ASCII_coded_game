@@ -22,7 +22,8 @@ After the opening, choose **Multiplayer**. Both players scan the same code. The 
 - Walk with ◀ and ▶, step around him with ▲ and ▼.
 - Attacks use the same buttons for both fighters: ◀ or ▶ with □ or △ strikes towards him, ▼ with △ is the low sweep, ▼ with □ cuts and leaps back, ▲ with □ slips to his side.
 - Standing still or stepping back blocks high and middle cuts by itself, but a heavy blow breaks that. Hold ○ (or L1) for a real guard, ○ with ▼ for a low one. Low cuts must be guarded low, high cuts pass over a low guard, middle cuts beat it.
-- **Special moves** have no button. Land every blow of a combo of three or more moves in one row, and it breaks the screen: darkness, cuts everywhere, and extra damage. After one, it needs a few seconds of rest.
+- **Special moves** have no button. Finish a string of three moves, such as □ □ □ △ or △ △ △: when its last blow lands, or smashes a guard that was only instinct, the screen turns to ink, is cut in two or goes pale, and breaks like glass. Holding ○ guards against it. After one, it needs seven seconds of rest.
+- The winner of every round gets a short film. There are six, after ink drawings; they take turns, and any button ends one early.
 - Every fight opens with a short film: the lanterns, Kage over the water, Yuki out of the sky, the moon, one clash.
 - An attack that starts within about 2.4 metres always reaches him.
 - Tap ○ at the last moment to parry. A roll slips through a cut.
@@ -108,6 +109,8 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 | `src/sound.js` | Plays music and sound |
 | `src/orchestra.js` | The instruments: koto, shamisen, ten strings, a choir, bamboo flute, drums, steel and footsteps, worked out from how the real ones move, on another core |
 | `src/battle-music.js` | The fight music as notes |
+| `src/finale.js`, `src/finale-rule.js` | Special moves: the pictures, and when they come |
+| `src/victory.js` | The six films for the winner of a round |
 | `src/ambience.js` | The village itself: crickets, wind chimes, mill, owls, shutters |
 | `src/sword.js` | Sword motions, blade, scabbard and light trail |
 | `src/intro.js`, `src/title.worker.js` | The title page and the loading |
@@ -130,4 +133,4 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 - Health and damage follow the habits of *Tekken 8*: its [health](https://esports.gg/guides/tekken-8/health-in-tekken-8-explained) and [frame data](https://tekkendocs.com/t8/framedata). Shadow caching and half-size effects: a talk on [Genshin Impact](https://nugglet.github.io/posts/2022/12/console_graphics_rendering_pipeline_genshin_impact).
 - Mood and lessons: [ASCII RONIN](https://freztech.itch.io/ascii-ronin). Grass that clumps and rolls in waves: *Ghost of Tsushima*.
 - Sword motions: original keyframes with anime timing, based on written iaido basics, such as the [Toyama-ryu notes on chiburi and noto](https://toyamaryu.org/kihon_fundamentals_chiburi_noto.htm).
-- Music: original, in the dark miyako-bushi scale. Koto and flute while exploring; in a fight a tune for strings, shamisen, flute and choir, with drums only to mark the phrases. All instruments are synthesised; no recordings are used.
+- Music: original, in the dark miyako-bushi scale. Koto and flute while exploring; in a fight a fast riff for a distorted low string and shamisen, a tune for strings and choir, and short drums that never play two bars alike. It grows wilder when somebody is about to lose. All instruments are synthesised; no recordings are used.

@@ -36,3 +36,8 @@ OPEN from the audit: 6 no ETag or gzip in server/index.mjs; 8 dead code (fabric,
 AUDIT, second half (26 Dec, late): 6 ETag + gzip (server/index.mjs), 7 tests for match, hub, public, 8 dead code gone (fabric, frost, armour, people, themes, patterns, dress, body, cloth, kit/motion, phone tilt, story parts), 9 the old body is 13 invisible joints (rig.js), checked: poses identical, pictures the same, 10 R does nothing in a duel, 11 dev server: phone door only opens to what a page needs.
 Glowing hems (surface.js, PICTURE): built anew, only on the ends of cape and coat, by place on the picture; the user left the choice to me, kept because it looks better and costs nothing.
 Tests and `npm run build` must not run at the same time (public.test.js reads dist).
+
+WINNER FILMS AND SPECIALS (27 Dec): the user never saw a special move. Three causes: (1) on Intel (care >= 3) the sharp fighters were not drawn, so the black screen was empty; (2) a standing man blocks, so no string could connect; (3) fast pressing skips middle moves. Now: finale-rule.js (last blow decides), curtain.figures / castOnly, three pictures (uMode), refracting glass.
+src/victory.js: six films after docs/design/ref/pose_01..06 (user's "cool fight pose" PDF). Look: node tools/films.mjs out.webp 0,1,2 0.8,1.9,3 800x450 [level]. Hits: curtain.blow (black and white, stroke, cracks). Music: 160 bpm, sound.heat.
+Speed on Intel, level 4: fight 18 ms, films about 25 ms, special 17 ms. The body movements are unchanged on purpose (user loves them).
+Not checked: sound by ear, real phones, two people.

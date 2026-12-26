@@ -367,3 +367,5 @@
 /* While a special move fills the picture, nothing else is on it. */
 #duel > :not(.duel-titles) { transition: opacity 120ms linear; }
 #duel.is-special > :not(.duel-titles) { opacity: 0; }
+
+.duel-tip { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink); }

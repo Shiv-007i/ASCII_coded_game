@@ -33,7 +33,7 @@ void main(){
   if (uMode == 2) { float l = dot(live, vec3(.3, .59, .11)); paper = mix(live, vec3(mix(.80, 1., smoothstep(.02, .5, l))) - wash * .10, uInk); paper = mix(paper, vec3(.985), uDark); }
   float brush = uMode == 2 ? 0. : 1.;
   // Two strokes of a wide brush run round them, like the drawing of a storm.
-  for (int i = 0; i < 3; i++) { float k = float(i), R = .43 + k * .13 + .05 * sin(a * 2. + k * 2.1 + uTime * .6), run = fract((a / 6.2832) + k * .37 - uTime * (.55 - k * .1)), body = smoothstep(.075 - k * .012, .0, abs(r - R) - .02 * noise(vec2(a * 14., k))), hair = smoothstep(.32, .75, noise(vec2(run * 9., (r - R) * 170. + k * 9.)));
+  if (dark < 1. && brush > 0.) for (int i = 0; i < 3; i++) { float k = float(i), R = .43 + k * .13 + .05 * sin(a * 2. + k * 2.1 + uTime * .6), run = fract((a / 6.2832) + k * .37 - uTime * (.55 - k * .1)), body = smoothstep(.075 - k * .012, .0, abs(r - R) - .02 * noise(vec2(a * 14., k))), hair = smoothstep(.32, .75, noise(vec2(run * 9., (r - R) * 170. + k * 9.)));
     paper = mix(paper, vec3(.05, .04, .06), body * hair * smoothstep(0., .25, run) * smoothstep(1., .55, run) * uSwirl * .92 * brush); }
   float drops = smoothstep(.80, .83, noise(uv * vec2(uAspect, 1.) * 34. + 9.)) * smoothstep(.52, .7, fbm(uv * 4. + 1.)); paper = mix(paper, vec3(.06, .05, .07), drops * uSwirl * (1. - uDark * (1. - brush)));
   float leaf = smoothstep(.93, .95, noise(uv * vec2(uAspect, 1.) * 46. + vec2(uTime * 3., -uTime * 1.2))) * step(.45, noise(uv * 5. + 4.)); paper = mix(paper, uColor, leaf * uSwirl);
@@ -51,7 +51,7 @@ void main(){
   for (int i = 0; i < ${CUTS}; i++) {
     vec4 s = uCut[i], l = uCutLife[i]; if (l.x <= 0.) continue; // s: a point on it, its direction. l: life 0..1, width, half length, seed
     vec2 d = (uv - s.xy) * vec2(uAspect, 1.); float along = dot(d, s.zw) / l.z, across = dot(d, vec2(-s.w, s.z)) + .02 * sin(along * 3. + l.w * 20.) , grow = smoothstep(0., .18, l.x) * 2.2 - 1.1;
-    if (abs(along) > 1. || along > grow) continue; float taper = pow(1. - along * along, .7) * (1. - smoothstep(.55, 1., l.x)), w = l.y * taper, e = abs(across);
+    if (abs(along) > 1. || along > grow) continue; float taper = pow(1. - along * along, .7) * (1. - smoothstep(.55, 1., l.x)), w = l.y * taper, e = abs(across); if (e > l.y * 4. + .18) continue;
     float bristle = noise(vec2(along * 5. + l.w * 40., across / max(l.y, .001) * 9.)), outer = smoothstep(w * 2.9, w * 1.2, e + bristle * w * 1.3), core = smoothstep(w, w * .55, e);
     c = mix(c, mix(vec3(.03, .02, .04), uColor * 1.6, max(dark, .15)), outer * .93); c = mix(c, vec3(1.35), core);
     c += uColor * exp(-e * 22.) * taper * .22 * (1. + dark);
@@ -115,8 +115,10 @@ export class Finale {
     u.uCrack.value = t < T.crack ? 0 : t < T.burst ? 0.35 + 0.65 * Math.abs(Math.sin((t - T.crack) * 24)) : 1 - smooth(T.burst + 0.2, T.end, t); u.uBurst.value = t < T.burst ? 0 : (t - T.burst) * (soft ? 0.4 : 1.35);
     if (t >= T.end) this.on = false;
   }
+  // The world behind is not to be seen now, so it need not be drawn. The pale picture is made of it.
+  get covers() { return this.on && this.mode !== 2 && this.t > T.ink + 0.05 && this.t < T.burst; }
   draw(scene, camera, sun) {
-    const r = this.renderer; this.curtain.figures = true; this.curtain.render(scene, camera, sun, this.live); this.curtain.figures = false; this.u.tHero.value = this.curtain.hero;
+    const r = this.renderer; if (this.covers) this.curtain.castOnly(scene, camera); else { this.curtain.figures = true; this.curtain.render(scene, camera, sun, this.live); this.curtain.figures = false; } this.u.tHero.value = this.curtain.hero;
     if (this.t < T.crack) { r.setRenderTarget(null); r.render(this.scene, this.flat); return; }
     if (this.t < T.burst) { this.captured = true; r.setRenderTarget(this.still); r.render(this.scene, this.flat); r.setRenderTarget(null); r.render(this.broken, this.flat); return; }
     r.setRenderTarget(null); r.render(this.scene, this.flat); const auto = r.autoClear; r.autoClear = false; r.render(this.broken, this.flat); r.autoClear = auto;

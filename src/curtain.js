@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { lerp } from './kit.js';
 import { COMMON, U } from './surface.js';
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
 // THE CURTAIN
 // 1. The world is drawn to a hidden image (alpha = what each pixel is, see ID in kit.js).
 // 2. A small light image collects sun shafts, glow and soft contact shadows.
@@ -429,7 +431,7 @@ void main(){
   gl_FragColor = vec4(s, 1.);
 }`;
 const finishFragment = /* glsl */ `
-uniform sampler2D tWoven, tGlow, tHaze; uniform vec2 uSize; uniform float uGlow, uTime, uMono, uShafts; uniform vec3 uSunAt;
+uniform sampler2D tWoven, tGlow, tHaze; uniform vec2 uSize; uniform float uGlow, uTime, uMono, uShafts, uPower; uniform vec3 uSunAt, uBlowColor; uniform vec4 uBlow; // where on the screen, the angle of the cut, its age in seconds
 float grain(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void main(){
   vec2 uv = gl_FragCoord.xy / uSize;
@@ -445,6 +447,16 @@ void main(){
   c = mix(c, c * c * (3. - 2. * c), .3 * on); c = mix(c, c * .95 + vec3(.012, .016, .022), on);
   // Ink, paper and one colour: memories and the breath before a duel. Only red stays.
   if (uMono > 0.) { float red = smoothstep(.40, .27, max(c.g, c.b) / max(c.r, .02)) * smoothstep(.14, .3, c.r), k = pow(smoothstep(.02, 1.15, l), .74); vec3 ink = mix(vec3(.035, .03, .04), vec3(.94, .89, .80), k * k * (3. - 2. * k)); c = mix(c, mix(ink, vec3(.80, .10, .05) * (.35 + 1.5 * l), red), uMono); }
+  // A blow that lands: one breath of black and white, a stroke along the cut, and the screen cracks like glass around it.
+  if (uPower > 0.) {
+    vec2 d = (uv - uBlow.xy) * vec2(uSize.x / uSize.y, 1.); float age = uBlow.w, r = length(d), turn = atan(d.y, d.x) / 6.2832 + .5, life = 1. - age / .42;
+    if (uPower > .8 && age < .075) { float k = smoothstep(.10, .34, dot(c, vec3(.3, .59, .11))); k = age < .04 ? k : 1. - k; c = mix(vec3(.02), mix(vec3(1.), uBlowColor, .12), k); }
+    float n = 23., s = floor(turn * n), j = grain(vec2(s, 3.) + floor(uBlow.xy * 40.)), ray = abs(fract(turn * n) - .5 - (j - .5) * .7) / n * 6.2832 * r, reach = (.10 + .34 * j) * uPower * smoothstep(0., .05, age);
+    float bow = abs(r - reach * (.35 + .4 * grain(vec2(s, 8.)))), web = max(smoothstep(.0030, .0008, ray) * step(.015, r) * step(r, reach), smoothstep(.0028, .0008, bow) * step(.35, j)) * step(.5, uPower);
+    c = mix(c, c * .55 + texture2D(tWoven, uv + d * .05).rgb * .6, smoothstep(reach, reach * .3, r) * .6 * life * step(.5, uPower)); c += web * mix(vec3(1.), uBlowColor, .25) * life * 1.1;
+    vec2 way = vec2(cos(uBlow.z), sin(uBlow.z)); float along = dot(d, way) / (1.15 * uPower + .12), across = abs(dot(d, vec2(-way.y, way.x)) + .012 * sin(along * 3.)), thick = (.0008 + .0185 * uPower * uPower) * pow(max(1. - along * along, 0.), .8) * pow(max(life, 0.), 1.5) * step(along, age * 34. - 1.);
+    c = mix(c, uBlowColor * 1.1, smoothstep(thick * 2.4, thick, across)); c = mix(c, vec3(1.), smoothstep(thick, thick * .5, across)); c += uBlowColor * exp(-across * 16.) * smoothstep(0., .01, thick) * .35;
+  }
   c += (grain(gl_FragCoord.xy + fract(uTime * 7.) * 91.) - .5) * .035 * on * (1. - l);
   // The wide picture of a cinema.
   float bar = ${BAR} * smoothstep(.2, 1., on) * uSize.y; c *= step(bar, gl_FragCoord.y) * step(gl_FragCoord.y, uSize.y - bar);
@@ -480,7 +492,7 @@ export class Curtain {
     this.cellMat = make(cellFragment, { ...both, tShape: t(), tPrev: t(), uTexel: v2(), uCount: t(GLYPHS.length), uBeat: t(0), uStill: t(1) });
     this.ghostMat = make(ghostFragment, { ...both, tPast: t(), uFresh: t(0) });
     this.glowMat = make(glowFragment, { tWoven: t(this.woven.texture), uSize: v2() });
-    this.finishMat = make(finishFragment, { tWoven: t(this.woven.texture), tGlow: t(this.#glow[0].texture), tHaze: t(this.#haze[0].texture), uSize: v2(), uGlow: t(0), uTime: U.uTime, uMono: t(0), uShafts: t(0), uSunAt: this.sun });
+    this.finishMat = make(finishFragment, { tWoven: t(this.woven.texture), tGlow: t(this.#glow[0].texture), tHaze: t(this.#haze[0].texture), uSize: v2(), uGlow: t(0), uTime: U.uTime, uMono: t(0), uShafts: t(0), uSunAt: this.sun, uPower: t(0), uBlow: t(new THREE.Vector4()), uBlowColor: t(new THREE.Color()) });
     const unproject = t(new THREE.Matrix4());
     this.printMat = make(printFragment, { ...U, ...both, uUnproject: unproject, tPaint: t(this.#paint.texture), tKanji: t(), uDrift: t([0, 0]), tGhost: t(), uDusk: t(0), tFire: t(this.#air.textures[0]), tMirror: t(this.#air.textures[1]), tAir: t(this.#air.textures[2]), tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture), tHero: t(this.#hero.texture), uSharp: t(0),
       uCell: t([8, 16]), uAcross: t(16), uSize: v2(), uLens: v2(), uWipe: t(0), uLensR: t(0), uText: t(0), uRush: t(0), uDim: t(0), uInk: t(0) }, { vertexShader: printVertex });
@@ -562,6 +574,17 @@ export class Curtain {
   }
 
   figures = false;
+  // Only the two, on nothing: enough for a film that covers the world.
+  castOnly(scene, camera) {
+    const r = this.#renderer, seen = camera.layers.mask, clear = r.getClearAlpha(), depth = U.uDepth.value; camera.layers.set(2); r.setClearAlpha(0); U.uDepth.value = null; r.setRenderTarget(this.#hero); r.render(scene, camera); r.setRenderTarget(null); camera.layers.mask = seen; r.setClearAlpha(clear); U.uDepth.value = depth;
+  }
+  // at: a point in the world. power: 0.3 a light cut, 1 one that knocks down. The hard black and white comes at most once a second.
+  #hardAt = 9;
+  blow(at, camera, angle, power, color) {
+    const p = at.clone().project(camera), u = this.finishMat.uniforms; if (power > 0.8 && (this.#hardAt < 1 || calm.matches)) power = 0.8; if (power > 0.8) this.#hardAt = 0;
+    u.uPower.value = power; u.uBlow.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, angle, 0); u.uBlowColor.value.set(color);
+  }
+  #age(real) { const u = this.finishMat.uniforms; this.#hardAt += real; if (u.uPower.value && (u.uBlow.value.w += real) > 0.42) u.uPower.value = 0; }
   get hero() { return this.#hero.texture; } // the fighters alone, sharp, on nothing
   get aspect() { return (this.cols * this.cell[0]) / (this.rows * this.cell[1]); }
 
@@ -576,7 +599,7 @@ export class Curtain {
   forget() { const r = this.#renderer; for (const g of this.#ghosts) { r.setRenderTarget(g); r.clear(); } r.setRenderTarget(null); this.#haunted = 0; }
   // A ring of light through the letters, spreading over the ground from x, z.
   pulse(x, z, strength) { this.#pulses[this.#next = (this.#next + 1) % 6].set(x, z, 0, strength); }
-  tick(dt) { for (const p of this.#pulses) if (p.w > 0) { p.z += dt * (5 + 9 * p.w); p.w = Math.max(0, p.w - dt * 0.42); } }
+  tick(dt, real = dt) { this.#age(real); for (const p of this.#pulses) if (p.w > 0) { p.z += dt * (5 + 9 * p.w); p.w = Math.max(0, p.w - dt * 0.42); } }
 
   #soften([a, b], step, wide = step) { // wide: sideways, as in the lenses films are shot with
     const u = this.blurMat.uniforms;

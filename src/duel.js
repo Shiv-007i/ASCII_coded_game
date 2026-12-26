@@ -214,6 +214,7 @@ export class Duel {
       const { heavy, broken } = verdict;
       b.health = Math.max(1, b.health - verdict.chip); b.push.addScaledVector(away, heavy ? 4.5 : 2); a.push.addScaledVector(away, -1.4);
       const done = broken && a.chain.hit(move, { heavy, broke: true });
+      if (broken) this.curtain?.blow(at, this.camera, 0.5 - a.i, 0.8, a.look.aura);
       if (broken) { s.suffer('reel'); b.player.struck(); } else b.player.shield(low, heavy ? 0.42 : 0.3);
       this.fx.clash(cross(), across, heavy); this.fx.heard.push(['clash']); this.input.phone?.buzz(b.i, heavy ? 45 : 20); this.ui.health(b.i, b.health / HEALTH);
       if (done) this.begin(a, b, done);
@@ -223,7 +224,7 @@ export class Duel {
     b.health = Math.max(0, b.health - damage); b.combo++; a.dealt += damage; b.hurtFor = 0.12;
     s.yaw = wrap(toward + Math.PI); s.suffer(heavy ? 'fall' : counter ? 'reel' : b.combo % 2 ? 'flinchA' : 'flinchB'); s.speed = 0; b.player.struck(); b.pull = null;
     b.push.addScaledVector(away, heavy ? 3 : 1.1); s.own.uHit.value = 0.55;
-    this.fx.wound(at, across, heavy || counter); this.fx.heard.push([heavy ? 'crush' : 'wound']);
+    this.fx.wound(at, across, heavy || counter); this.fx.heard.push([heavy ? 'crush' : 'wound']); this.curtain?.blow(at, this.camera, ((b.combo * 1.9 + a.i) % 2.4) - 1.2, heavy ? 1 : counter ? 0.75 : 0.32 + Math.min(b.combo, 5) * 0.05, a.look.aura);
     this.ui.health(b.i, b.health / HEALTH); if (b.combo > 1) this.ui.combo(a.i, b.combo, a.dealt);
     this.input.phone?.buzz(b.i, heavy ? [60, 30, 90] : 45); this.input.phone?.buzz(a.i, 18); b.chain.broken();
     const done = a.chain.hit(move, { heavy, count: b.combo }); if (done) this.begin(a, b, done);
@@ -283,7 +284,10 @@ export class Duel {
     const pressed = this.men.some((m) => { const { bits, taps } = this.input.read(m.i), hit = (bits | taps) & 255 & ~this.#held[m.i]; this.#held[m.i] = bits; return hit; }); if (pressed) film.skip();
     if (film.playing) return;
     this.filming = false; this.winner = null; this.titles?.clear(); document.getElementById('duel')?.classList.remove('is-special');
-    for (const m of this.men) { m.player.scripted = false; m.body.haste = 1; m.body.flow = 0; m.body.group.visible = true; } this.sound?.()?.victory('end'); this.#next();
+    for (const m of this.men) { m.player.scripted = false; m.body.haste = 1; m.body.flow = 0; m.body.group.visible = true; } this.sound?.()?.victory('end');
+    // Behind the menu at the very end: he stands, the other lies.
+    if (w.wins >= WINS) for (const [m, x, move] of [[w, -0.9, 'triumph'], [l, 1.3, 'defeat']]) { const { arena } = PLACES, s = m.body, y = this.#ground(arena.x); s.position.set(arena.x + x, y, arena.z); s.floor = y; s.yaw = x < 0 ? Math.PI / 2 : -Math.PI / 2; s.settle(); s.suffer(move); }
+    this.#next();
   }
   #finish() {
     const [a, b] = this.men, even = a.health === b.health, ko = a.health <= 0 || b.health <= 0, winner = even ? null : a.health > b.health ? a : b;

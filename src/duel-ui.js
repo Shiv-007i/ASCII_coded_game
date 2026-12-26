@@ -185,6 +185,7 @@ export function createDuelUI(root) {
       center.append(el('p', 'duel-qr-text', NO_SERVER_TEXT));
     }
 
+    center.append(el('p', 'duel-qr-text duel-tip', 'Special move: finish a string such as □ □ □ △ or △ △ △. Holding ○ guards against it.'));
     grid.append(c0.card, center, c1.card);
 
     const foot = el('div', 'duel-lobby-foot');

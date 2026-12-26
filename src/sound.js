@@ -12,13 +12,13 @@ const KOTO = [[[0, 5], [3, 6], [6, 8]], [[4, 7]], [[0, 9], [3, 8], [6, 6], [12, 
 const FLUTE = { 1: [[8, 8, 7]], 3: [[0, 7, 4], [5, 6, 3], [9, 5, 7]], 5: [[8, 10, 7]], 7: [[0, 9, 3], [4, 8, 3], [8, 6, 8]] };
 
 import { Ambience } from './ambience.js';
-import { NOTES, playFight } from './battle-music.js';
+import { BEAT, NOTES, playFight } from './battle-music.js';
 import { FinaleSound } from './finale-sound.js';
 import { Orchestra } from './orchestra.js';
 const midi = (f) => 69 + 12 * Math.log2(f / 440);
 
 export class Sound {
-  battle = 0; #next = 0; #step = 0; #calmNow = true; from = null; #levels = { music: 0.6, sounds: 0.8 }; #call = 9; #bell = 16;
+  heat = 0; battle = 0; #next = 0; #step = 0; #calmNow = true; from = null; #levels = { music: 0.6, sounds: 0.8 }; #call = 9; #bell = 16;
 
   constructor(ctx = new AudioContext()) {
     this.ctx = ctx;
@@ -116,9 +116,9 @@ export class Sound {
       for (const [s, d, n] of FLUTE[eight] ?? []) if (s === at) this.band.blow(midi(tone(d, 0)), t, n * STEP * 1.1, 0.14);
     }
     if (war < 0.03) { this.from = null; return; }
-    playFight(this.band, step - (this.from ??= step), t, STEP, this.war);
+    playFight(this.band, step - (this.from ??= step), t, BEAT, this.war, this.heat);
   }
-  schedule(until) { while (this.#next < until) { this.#compose(this.#step++, this.#next); this.#next += STEP; } }
+  schedule(until) { while (this.#next < until) { this.#compose(this.#step++, this.#next); this.#next += this.from === null ? STEP : BEAT; } }
 
   // ---- the world ----
   #air(gain, filter) {
@@ -128,19 +128,19 @@ export class Sound {
     for (const [d, o, v] of [[0, 1, 0.022], [3, 1, 0.017], [6, 1, 0.012], [9, 1, 0.008]]) { const a = ctx.createOscillator(), l = ctx.createOscillator(), g = gain(v, this.spirit), m = gain(v * 0.8, g.gain); a.frequency.value = tone(d, o); l.frequency.value = 0.06 + d * 0.013; l.connect(m); a.connect(g); a.start(); l.start(); }
   }
   // Every frame. wind 0..1, fight: is a blade out, spirit: curtain 0..1, water, bell, fire: metres away.
-  update(dt, { wind, fight, spirit, water, bell, fire, indoor }) {
+  update(dt, { wind, fight, spirit, water, bell, fire, indoor, heat = 0 }) {
     const { ctx } = this, now = ctx.currentTime; if (ctx.state !== 'running') return;
     const ease = (p, v, time = 0.25) => p.setTargetAtTime(v, now, time);
     ease(this.wind.g.gain, (0.03 + wind * 0.2) * (1 - indoor * 0.75)); ease(this.wind.f.frequency, 220 + wind * 460); ease(this.leaves.g.gain, wind * wind * 0.05 * (1 - indoor * 0.8));
     ease(this.water.g.gain, 0.08 * Math.max(0, 1 - water / 22) ** 2); ease(this.fire.g.gain, 0.045 * Math.max(0, 1 - fire / 12) ** 2 * (0.6 + 0.4 * Math.random()), 0.05); ease(this.spirit.gain, spirit * (1 - this.battle * 0.6), 0.8);
-    this.battle = Math.max(0, Math.min(1, this.battle + (fight ? dt / 2.5 : -dt / 9)));
+    this.heat = heat; this.battle = Math.max(0, Math.min(1, this.battle + (fight ? dt / 2.5 : -dt / 9)));
     if (fight && this.#calmNow && this.battle > 0) { // one held breath, then everything
       this.#calmNow = false; this.battle = Math.max(this.battle, 0.4);
       for (const g of [this.calm.gain, this.war.gain]) g.cancelScheduledValues(now); this.calm.gain.setTargetAtTime(0.04, now, 0.03); this.war.gain.setValueAtTime(0, now); this.war.gain.setTargetAtTime(0.9, now + 0.38, 0.02);
       this.#whoosh(now, 0.42, 0.4, [300, 2200, 9500], { peak: 0.97, q: 0.8 }); this.#play(this.don, now + 0.42, 0.9, this.war, { rate: 0.7, send: 0.5 }); this.#play(this.sub, now + 0.42, 0.5, this.war); this.hush = now + 0.9;
     }
     if (this.battle < 0.02) this.#calmNow = true;
-    if (now > (this.hush ?? 0)) { ease(this.calm.gain, 1 - this.battle * 0.8, 0.6); ease(this.war.gain, this.#calmNow ? 0 : Math.min(1, this.battle * 1.7) * 0.75, 0.4); }
+    if (now > (this.hush ?? 0)) { ease(this.calm.gain, 1 - this.battle * 0.8, 0.6); ease(this.war.gain, this.#calmNow ? 0 : Math.min(1, this.battle * 1.7) * 0.95, 0.4); }
     if ((this.#call -= dt) < 0) { this.#call = 9 + Math.random() * 14; if (!indoor && this.battle < 0.3) this.#cicada(now); }
     if ((this.#bell -= dt) < 0) { this.#bell = 40 + Math.random() * 25; const v = 0.2 * Math.max(0.15, 1 - bell / 90); this.#steel(now, 97, 8, v, { send: 0.9 }); this.#play(this.do, now, v, this.sounds, { rate: 0.7, send: 0.6 }); }
     this.schedule(now + 0.35);
@@ -209,8 +209,8 @@ export class Sound {
     if (event === 'curtain') { [0, 3, 5, 8, 10].forEach((d, i) => this.#steel(t + i * 0.08, tone(d, 1), 2.2, 0.05, { send: 0.9 })); this.#whoosh(t, 1, 0.3, [200, 1400, 6500], { peak: 0.7 }); this.#drop(t, 60, 40, 1.2, 0.3); }
     if (event === 'uncurtain') { [10, 8, 5, 3, 0].forEach((d, i) => this.#steel(t + i * 0.07, tone(d, 1), 1.2, 0.035, { send: 0.7 })); this.#whoosh(t, 0.8, 0.25, [5200, 1200, 220], { peak: 0.2 }); }
     // The duel.
-    if (event === 'wound') { this.band.foley('hit', t, 0.85, { send: 0.22, to: this.sounds }); this.#whoosh(t, 0.16, 0.5, [5200, 2400, 700], { q: 0.9, peak: 0.08 }); }
-    if (event === 'crush') { this.band.foley('hit', t, 1.1, { rate: 0.8, send: 0.35, to: this.sounds }); this.band.strike('drum', 0, t, 0.8, { to: this.sounds, send: 0.5 }); this.#whoosh(t, 0.2, 0.6, [6200, 2600, 500], { q: 0.9, peak: 0.08 }); }
+    if (event === 'wound') { this.band.foley('hit', t, 0.95, { send: 0.22, to: this.sounds }); this.band.strike('kit', 0, t, 0.8, { to: this.sounds, send: 0.1 }); this.band.strike('kit', 1, t + 0.012, 0.5, { to: this.sounds, send: 0.25 }); this.#whoosh(t, 0.16, 0.5, [5200, 2400, 700], { q: 0.9, peak: 0.08 }); }
+    if (event === 'crush') { this.band.foley('hit', t, 1.2, { rate: 0.8, send: 0.35, to: this.sounds }); for (const [k, v, late] of [[0, 1.1, 0], [4, 0.9, 0], [1, 0.9, 0.015], [3, 0.5, 0.02]]) this.band.strike('kit', k, t + late, v, { to: this.sounds, send: 0.35 }); this.#play(this.glass, t + 0.03, 0.75, this.sounds, { rate: 1.25, send: 0.4 }); this.#drop(t, 110, 34, 0.45, 0.5); this.#whoosh(t, 0.2, 0.6, [6200, 2600, 500], { q: 0.9, peak: 0.08 }); }
     if (event === 'clash') this.band.foley('clash', t, 0.6, { send: 0.35, to: this.sounds });
     if (event === 'round') { this.#play(this.don, t, 1, this.sounds, { rate: 0.7, send: 0.6 }); this.#play(this.don, t + 0.16, 0.7, this.sounds, { rate: 0.85, send: 0.5 }); }
     if (event === 'draw') { this.#whoosh(t, 0.24, 0.7, [1800, 5200, 9500], { q: 2.6, peak: 0.85, pan: [-0.4, 0.3] }); this.#steel(t + 0.12, 1760 * r, 2.4, 0.13, { send: 0.7, bend: 1.02 }); }

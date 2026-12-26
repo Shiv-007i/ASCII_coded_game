@@ -17,6 +17,7 @@ import { clamp, lerp } from './kit.js';
 import { LOOKS } from './looks.js';
 import { Opening } from './opening.js';
 import { Player, Solid } from './player.js';
+import { HEALTH } from './rules.js';
 import { Samurai } from './samurai.js';
 import { Sound } from './sound.js';
 import { createTitles } from './titles.js';
@@ -166,7 +167,7 @@ function listen(dt) {
   second.log.length = 0; if (duel.on) for (const [i, q] of [player, second].entries()) if (q.combo) { const { name, kanji } = q.combo; duel.named(i, q.combo); input.phone?.tell(i, { name, kanji }); q.combo = null; }
   if (player.combo) { const { name, kanji } = player.combo; ui.perform(player.combo); input.phone?.tell(0, { name, kanji }); player.combo = null; }
   for (const [x, z, power] of fx.pulses.splice(0)) curtain.pulse(x, z, power);
-  sound?.update(dt, { wind: gust(p.x, p.z), fight: duel.on ? duel.state === 'ready' || duel.state === 'fight' : s.sword.busy && !choosing, spirit: 1 - curtain.wipe, indoor: player.indoor,
+  sound?.update(dt, { wind: gust(p.x, p.z), fight: duel.on ? duel.state === 'ready' || duel.state === 'fight' : s.sword.busy && !choosing, spirit: 1 - curtain.wipe, indoor: player.indoor, heat: duel.on ? 1 - Math.min(...duel.men.map((m) => m.health)) / HEALTH : 0,
     fire: Math.min(...lamps.slice(0, 8).map((l) => l.d)), water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, bell: Math.hypot(p.x - PLACES.bell.x, p.z - PLACES.bell.z) });
   if (!duel.on) sound?.place.update(dt, { x: p.x, z: p.z, wind: gust(p.x, p.z), night: clamp(0.75 - U.uSunDir.value.y * 1.6), winter: U.uWinter.value, truth: U.uTruth.value, indoor: player.indoor ? 1 : 0, sad: 0,
     water: Math.hypot(p.x - POND.x, p.z - POND.z) - 9, mill: Math.hypot(p.x - PLACES.mill.x, p.z - PLACES.mill.z), street: clamp(1 - Math.abs(p.x) / 26) * clamp((82 - p.z) / 10) * clamp((p.z + 10) / 10) });
@@ -247,7 +248,7 @@ function step(real) {
   curtain.lens.r = lens < 1 && curtain.lens.r < 2 ? 0 : lerp(curtain.lens.r, lens, 1 - Math.exp(-real * 11));
   curtain.lens.x = canvas.width / 2; curtain.lens.y = canvas.height * 0.5;
   Object.assign(curtain, { rush: fx.rush, dim: fx.dim, ink: fx.ink, ghost: Math.max(...cast.map((s) => s.blur)) });
-  fx.spirit = U.uSpirit.value = 1 - curtain.wipe; curtain.tick(dt);
+  fx.spirit = U.uSpirit.value = 1 - curtain.wipe; curtain.tick(dt, real);
   // The main shrine calls: every few seconds a slow ring of light crosses the land.
   if (!LAKE && (call += dt) > 9) { call = 0; curtain.pulse(PLACES.hall.x, PLACES.hall.z, 0.95); }
   listen(real);
@@ -257,7 +258,7 @@ function step(real) {
 let odd = false, opening = null, landed = false;
 function draw() {
   camera.updateMatrixWorld(); scene.updateMatrixWorld(); // once for all passes of this picture
-  odd = !odd;
+  odd = !odd; const film = victory.playing ? victory : finale.covers && !opening ? finale : null; if (film) return film.draw(scene, camera, U.uSunDir.value); // it covers the whole world
   world.before(renderer, scene, camera, samurai.position);
   // Every second frame is enough for a shadow.
   if (odd) renderShadow(renderer, scene);
@@ -267,7 +268,7 @@ function frame(now) {
   const real = (now - last) / 1000; last = now;
   const began = performance.now(), dt = clamp(real, 0.001, 0.05);
   if (player.stage === 1 && !opening) return player.update(dt, dt, fx); // behind the title page nothing needs drawing
-  if (real < 0.4) measure(real); // a hidden tab is not a slow computer
+  if (real < 0.4 && !finale.on && !victory.on) measure(real); // a hidden tab is not a slow computer, and a film says nothing about the fight
   if (opening && !opening.update(dt)) { opening.dispose(); opening = null; player.frozen = true; }
   if (landed && !opening && player.stage === 0) { landed = false; if (PAGE) enter(PAGE); else menu(); }
   step(dt); draw(); busy += performance.now() - began;
