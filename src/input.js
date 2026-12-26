@@ -38,6 +38,7 @@ export class Input extends EventTarget {
     this.phone = new PhoneHost({ players: 2, room: links[0].room });
     if (links[0].room) sessionStorage.room = links[0].room;
     for (const name of ['join', 'leave']) this.phone.addEventListener(name, ({ detail: { seat } }) => { if (name === 'join') this.phone.buzz(seat, 60); this.dispatchEvent(new CustomEvent('phone', { detail: { seat, on: name === 'join', any: this.phone.seats.size > 0 } })); });
+    this.phone.addEventListener('replaced', () => this.dispatchEvent(new Event('replaced')));
     return links;
   }
 

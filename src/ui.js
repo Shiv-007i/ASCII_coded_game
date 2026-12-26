@@ -363,5 +363,11 @@ export function createUI({ onCurtain, onChange } = {}) {
     failBox.firstChild.textContent = message || 'WebGL2 is required.';
   }
 
-  return { set, setFps, toggle, hint, fail, perform, press, phone };
+  // The game was opened in a second window, and that one has the phones now.
+  function taken(onBack) {
+    const back = el('button', { className: 'duel-btn', type: 'button', onclick: () => { box.remove(); onBack(); } }, 'Play here'), box = el('div', { className: 'fail-overlay is-taken' }, el('div', { className: 'fail-msg', role: 'alertdialog', 'aria-label': 'Phones are in another window' }, el('p', {}, 'The game is open in another window. The phones play there now.'), back));
+    document.body.append(box); back.focus();
+  }
+
+  return { set, setFps, toggle, hint, fail, taken, perform, press, phone };
 }

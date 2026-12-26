@@ -28,6 +28,9 @@ export class PhoneHost extends EventTarget {
     };
   }
 
+  /** After 'replaced': this screen wants the phones back. The other one is told in turn. */
+  takeBack() { this.#open(); }
+
   #send(msg) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(msg)); }
   #emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
   #leave(seat) { this.seats.get(seat)?.link.close(); if (this.seats.delete(seat)) this.#emit('leave', { seat }); }

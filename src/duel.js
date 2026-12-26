@@ -26,7 +26,7 @@ export const PLAN = Object.fromEntries(Object.entries(HITS).filter(([name]) => !
 }));
 
 export class Duel {
-  on = false; state = 'off'; #t = 0; #time = ROUND; #round = 1; #side = V(0, 0, 1); #eye = V(); #look = V(); #fresh = true; #later = []; #held = [0, 0]; #missing = null; #turned = [0, 0]; #idle = 0; #shot = null;
+  on = false; state = 'off'; #t = 0; #time = ROUND; #round = 1; #side = V(0, 0, 1); #eye = V(); #look = V(); #fresh = true; #later = []; #held = [0, 0]; #missing = new Set(); #paused = false; #turned = [0, 0]; #idle = 0; #shot = null;
 
   // players: two Player objects. ui: duel-ui.js. onLeave: to the main menu, which is another page, so nothing is tidied up here.
   // finale: finale.js, the pictures of the special moves. titles: titles.js.
@@ -39,13 +39,20 @@ export class Duel {
       if (!this.on) return;
       if (this.state === 'lobby') this.men[seat].ready = false;
       // A phone that drops out stops the fight, so nobody loses to bad Wi-Fi.
-      else if (!on && ['ready', 'fight'].includes(this.state)) { this.#missing = seat; ui.banner('Paused', `${LOOKS[seat].name}'s phone is gone. Waiting for it.`, LOOKS[seat].aura); this.#freeze(true); }
-      else if (on && seat === this.#missing) { this.#missing = null; ui.banner(''); this.#freeze(this.state !== 'fight'); }
+      else if (!on) { this.#missing.add(seat); this.#pause(); }
+      else if (this.#missing.delete(seat)) this.#pause();
     });
   }
 
   // Gives a phone its fighter's colour and name.
   paint(seat) { const { name, kanji, aura } = LOOKS[seat]; this.input.phone?.tell(seat, { fighter: { name, kanji, aura } }); }
+  // Films play on without a phone; the fight itself waits. Asked whenever a phone comes or goes, a round begins or a finale ends.
+  #pause() {
+    if (this.special || !['ready', 'fight'].includes(this.state)) return;
+    const [seat] = this.#missing;
+    if (seat !== undefined) { this.#paused = true; this.titles?.clear(); this.ui.banner('Paused', `${LOOKS[seat].name}'s phone is gone. Waiting for it.`, LOOKS[seat].aura); this.#freeze(true); }
+    else if (this.#paused) { this.#paused = false; this.ui.banner(''); if (this.state === 'ready') this.#t = 0; this.#freeze(this.state !== 'fight'); }
+  }
   #freeze(on) { for (const m of this.men) m.player.frozen = on; }
 
   open(links) {
@@ -70,7 +77,7 @@ export class Duel {
   #begin() { // a round
     this.#place(); this.#freeze(true); this.state = 'ready'; this.#t = 0; this.#time = ROUND;
     this.men.forEach((m) => { this.ui.health(m.i, 1); this.ui.wins(m.i, m.wins); }); this.ui.timer(ROUND);
-    if (this.titles) this.titles.round(this.#round); else this.ui.banner(`Round ${this.#round}`); this.fx.heard.push(['round']);
+    if (this.titles) this.titles.round(this.#round); else this.ui.banner(`Round ${this.#round}`); this.fx.heard.push(['round']); this.#pause();
   }
   #match() { this.#round = 1; for (const m of this.men) { m.wins = 0; m.player.scripted = false; m.body.bow = 0; m.body.sword.ready = true; } this.#turned = [0, 0]; this.ui.hud({ fighters: LOOKS.map((l) => ({ name: l.name, kanji: l.kanji, color: l.aura })) }); this.#begin(); }
 
@@ -92,7 +99,7 @@ export class Duel {
     }
     if (this.special) return this.#special(real);
     if (state === 'entrance') return this.#perform(real);
-    if (this.#missing !== null) return;
+    if (this.#paused) return;
     if (state === 'ready') {
       if (t > 1.3) { this.called = true; if (this.titles) this.titles.fight(); else ui.banner('Fight'); this.fx.heard.push(['fight']); this.state = 'fight'; this.#freeze(false); this.#t = 0; }
       return;
@@ -251,7 +258,7 @@ export class Duel {
     for (const m of [A, B]) if (m.sword.events.length) m.sword.events.length = 0; // these blows are only to be seen
     const c = V(mid.x, hang + 1, mid.z).project(this.camera); F.update(real, new THREE.Vector2(clamp(c.x * 0.5 + 0.5, 0.2, 0.8), clamp(c.y * 0.5 + 0.5, 0.3, 0.7)));
     if (t > T.burst + 0.42) { // and the fight goes on
-      document.getElementById('duel')?.classList.remove('is-special'); this.special = null; for (const m of this.men) { m.player.scripted = false; m.body.haste = 1; m.player.reset(); m.body.floor = floor; } B.position.y = floor; if (this.state === 'fight') this.#freeze(false); this.sound?.()?.finale('release'); this.finishing = true;
+      document.getElementById('duel')?.classList.remove('is-special'); this.special = null; for (const m of this.men) { m.player.scripted = false; m.body.haste = 1; m.player.reset(); m.body.floor = floor; } B.position.y = floor; if (this.state === 'fight') this.#freeze(false); this.sound?.()?.finale('release'); this.finishing = true; this.#pause();
     }
   }
   #specialFilm(real) {

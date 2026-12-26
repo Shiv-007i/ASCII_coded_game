@@ -403,6 +403,11 @@ body {
   transition: color 600ms ease, background-color 600ms ease, border-color 600ms ease;
 }
 
+/* lies over every screen of the game, also the lobby */
+.is-taken { --ink: #f3e6cf; --paper: #0d0a10; --line: rgb(243 230 207 / 0.35); z-index: 40; background: rgb(6 5 9 / 0.75); color: var(--ink); font: 600 16px/1.5 'M PLUS 1 Code', monospace; }
+.is-taken p { margin: 0 0 16px; }
+.is-taken .duel-btn { color: var(--ink); font-family: inherit; cursor: pointer; }
+
 @media (prefers-reduced-motion: reduce) {
   #ui,
   #ui * {

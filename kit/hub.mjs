@@ -4,6 +4,9 @@ import { WebSocketServer } from 'ws';
 
 const RECLAIM_MS = 120_000; // how long a lost phone's seat is kept for it
 
+// Only pages we served may connect, not any website open on this laptop.
+export function ownPage(req) { try { return new URL(req.headers.origin).host === req.headers.host; } catch { return false; } } // no origin: not a browser page
+
 export function createHub() {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
   let host = null;
@@ -87,10 +90,7 @@ export function createHub() {
 
   return {
     upgrade(req, socket, head) {
-      // Only pages we served may connect, not any website open on this laptop.
-      let origin;
-      try { origin = new URL(req.headers.origin).host; } catch { /* no origin: not a browser page */ }
-      if (origin !== req.headers.host) return socket.destroy();
+      if (!ownPage(req)) return socket.destroy();
       wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws));
     },
     get size() { return wss.clients.size; },

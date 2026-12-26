@@ -5,7 +5,7 @@ import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
-import { createHub } from '../kit/hub.mjs';
+import { createHub, ownPage } from '../kit/hub.mjs';
 import { ensureCert, lanAddresses } from './network.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,7 +25,13 @@ const rooms = new Map(); // name -> { hub, empty }. At home there is one room, w
 function hubOf(name) {
   if (PUBLIC ? !ROOM.test(name) : name) return null;
   let room = rooms.get(name);
-  if (!room) { if (rooms.size >= MOST_ROOMS) return null; rooms.set(name, room = { hub: createHub(), empty: false }); }
+  if (!room) {
+    if (rooms.size >= MOST_ROOMS) { // full: a room nobody is in makes place
+      const old = [...rooms].find(([, r]) => !r.hub.size); if (!old) return null;
+      old[1].hub.close(); rooms.delete(old[0]);
+    }
+    rooms.set(name, room = { hub: createHub(), empty: false });
+  }
   return room.hub;
 }
 // A room nobody has been in for two rounds of this is swept away. Until then a lost phone finds its seat again.
@@ -67,7 +73,7 @@ for (const [server, port, address] of servers) {
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {}); // a stranger hanging up must not stop everybody's game
     let hub = null;
-    try { const url = new URL(req.url, 'http://x'); hub = url.pathname === '/ws' && hubOf(PUBLIC ? url.searchParams.get('room') ?? '' : ''); } catch { /* not an address */ }
+    try { const url = new URL(req.url, 'http://x'); hub = url.pathname === '/ws' && ownPage(req) && hubOf(PUBLIC ? url.searchParams.get('room') ?? '' : ''); } catch { /* not an address */ }
     if (hub) hub.upgrade(req, socket, head); else socket.destroy();
   });
   server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${port} is busy. Is the game already running?` : e); process.exit(1); });

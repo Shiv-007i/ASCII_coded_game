@@ -3,9 +3,7 @@ import { clamp, lerp } from './kit.js';
 import { makeSurface, surface } from './surface.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-let H = 1 / 90, care = 1; // fixed step, so cloth behaves the same at any frame rate
-// For slow processors: bigger steps and half the corrections. A little looser, and less than half the work.
-export function simpleCloth() { H = 1 / 60; care = 0.5; }
+const H = 1 / 90; // fixed step, so cloth behaves the same at any frame rate
 const t0 = V(), t1 = V(), t2 = V();
 
 function sheetMesh(geometry, count, color, id, pattern, own, skin = surface) {
@@ -87,7 +85,7 @@ export class Sheet {
       this.fresh = false;
     }
     this.spare = Math.min(this.spare + dt, 0.07);
-    const links = this.links, stiff = Math.ceil(this.stiff * care); measure(bodies, this.pad);
+    const links = this.links, stiff = this.stiff; measure(bodies, this.pad);
     while (this.spare >= H) {
       this.spare -= H; this.age += H;
       for (let i = cols; i < p.length; i++) {

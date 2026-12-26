@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import '@fontsource/m-plus-1-code/500.css';
 import '@fontsource/m-plus-1-code/700.css';
 import './style.css';
-import { simpleCloth } from './cloth.js';
 import { clothCare } from './engine/cloth.js';
 import { Pace } from './pace.js';
 import { Curtain, FONT, GLYPHS, KANJI } from './curtain.js';
@@ -73,6 +72,7 @@ const input = new Input(canvas);
 const player = new Player(canvas, camera, samurai, solid, world.trunks, input);
 const phone = input.connectPhone();
 input.addEventListener('phone', ({ detail: { seat, on } }) => { if (on) input.phone.tell(seat, { mode: 'fight' }); });
+input.addEventListener('replaced', () => ui.taken(() => input.phone.takeBack()));
 phone.then((links) => {
   if (!links) return;
   ui.phone(links, false);
@@ -180,7 +180,7 @@ const LEVELS = [{ pixels: 3.7e6, detail: 0.8, grass: 1 }, { pixels: 2.1e6, detai
 // Graphics built into the processor start in the middle instead of stuttering their way down.
 const chip = (() => { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); })();
 let level = /SwiftShader|Basic Render|llvmpipe/i.test(chip) ? 5 : /Intel(?!.*Arc)|Radeon\(TM\) (Graphics|Vega)|Vega \d|Mali|Adreno/i.test(chip) ? 4 : 1; // the best level must be earned: Pace climbs there when the frame rate holds
-function setLevel(n) { const care = Math.max(0, n - 1); level = n; clothCare(care); curtain.sharp = care < 3; curtain.shafts = LAKE && care < 2 ? 0.5 : 0; curtain.detail = LEVELS[n].detail; world.quality(LEVELS[n].grass, care); fit(); }
+function setLevel(n) { const care = Math.max(0, n - 1); level = n; clothCare(simple ? 3 : care); curtain.sharp = care < 3; curtain.shafts = LAKE && care < 2 ? 0.5 : 0; curtain.detail = LEVELS[n].detail; world.quality(LEVELS[n].grass, care); fit(); }
 function fit() {
   // A budget of pixels, not a multiple of the window: a huge or very sharp screen must not cost four times as much.
   const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(LEVELS[level].pixels / (innerWidth * innerHeight))), w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio);
@@ -218,7 +218,7 @@ function measure(real) {
   ui.setFps(Math.round(fps));
   const next = pace.second(fps, work, level);
   if (next !== level) setLevel(next);
-  if (pace.simple && !simple) { simple = true; simpleCloth(); }
+  if (pace.simple && !simple) { simple = true; clothCare(3); }
 }
 
 let call = 6, time = 0, last = performance.now(), walked = 0;

@@ -189,7 +189,8 @@ export class Player {
   // real: seconds on the clock. dt: seconds in the world, which effects may slow down.
   update(dt, real, fx) {
     if (this.stage === 1) { if (this.input.read().bits) this.waiting?.(); } // the front page: only listens for a start
-    else if (this.frozen) { this.#now = 0; this.#walk = null; if (this.samurai.guarding) this.samurai.guard(false); }
+    else if (this.frozen) { this.#now = this.#toward(this.input.read()).bits; this.#walk = null; // what he presses now is forgotten, or it would all fire at "Fight"
+      if (this.samurai.guarding) this.samurai.guard(false); }
     else this.#buttons(real);
     this.#sinceRoll = this.samurai.rolling ? 0 : this.#sinceRoll + dt;
     if (!this.scripted) this.#move(dt); // the opening moves him by itself

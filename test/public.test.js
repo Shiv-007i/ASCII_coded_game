@@ -37,5 +37,10 @@ test('on the internet every game has its own room', { skip: !fs.existsSync('dist
   await assert.rejects(join('guess', { t: 'host' })); await assert.rejects(join(a.room, { t: 'host' }, 'https://elsewhere.example'));
   await new Promise((done) => { const s = net.connect(PORT, '127.0.0.1', () => s.write('GET // HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n')); s.on('close', done); s.on('error', done); }); // nonsense
   assert.equal((await fetch(at)).status, 200); // and it is still there
-  for (const ws of [screenA, screenB, phone]) ws.close();
+  // Two hundred strangers: some turned away, some that come and go. Neither may keep a player out, nor take the rooms people are in.
+  const name = (i) => `stranger${String(i).padStart(4, '0')}`;
+  await Promise.allSettled(Array.from({ length: 205 }, (_, i) => join(name(i), { t: 'host' }, 'https://elsewhere.example')));
+  for (let wave = 0; wave < 3; wave++) { await Promise.all(Array.from({ length: 70 }, (_, i) => join(name(300 + wave * 70 + i), { t: 'x' }).then((ws) => new Promise((ok) => { ws.on('close', ok); ws.close(); })))); }
+  const late = await join(name(999), { t: 'host', players: 2 }); assert.equal(late.readyState, 1); assert.equal(screenA.readyState, 1); assert.equal(phone.readyState, 1);
+  for (const ws of [screenA, screenB, phone, late]) ws.close();
 });
