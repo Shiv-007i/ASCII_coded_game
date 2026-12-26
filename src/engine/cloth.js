@@ -7,9 +7,14 @@
 //   cloth.carry();                                    turned or moved while nobody saw him: the cloth goes along as it hangs, at once
 import * as THREE from 'three';
 
-const PART = 1 / 240,
-  ROUNDS = 5,
-  FRAME = 1 / 60;
+let PART = 1 / 240,
+  ROUNDS = 5;
+const FRAME = 1 / 60;
+// For weaker computers: bigger steps and fewer corrections. Looser, and less than half the work.
+export function clothCare(level) {
+  PART = level > 1 ? 1 / 120 : 1 / 240;
+  ROUNDS = level > 2 ? 3 : level > 1 ? 4 : 5;
+}
 // from bone to bone: how thick the body is there with its trousers and sleeves on
 const BODY = [
   ['LeftUpLeg', 'LeftLeg', 0.135, 0.15],

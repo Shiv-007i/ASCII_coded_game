@@ -3,6 +3,7 @@ import '@fontsource/m-plus-1-code/500.css';
 import '@fontsource/m-plus-1-code/700.css';
 import './style.css';
 import { simpleCloth } from './cloth.js';
+import { clothCare } from './engine/cloth.js';
 import { Pace } from './pace.js';
 import { Curtain, FONT, GLYPHS, KANJI } from './curtain.js';
 import { Duel } from './duel.js';
@@ -173,13 +174,13 @@ function listen(dt) {
 
 addEventListener('blur', () => { held = 0; });
 
-// ---- quality: five levels, from a gaming laptop down to an old office one ----
+// ---- quality: six levels, from a gaming computer down to an old office one ----
 // pixels: of the finished picture. detail: size of the world under the letters. grass: share of the blades.
-const LEVELS = [{ pixels: 2.1e6, detail: 0.6, grass: 1 }, { pixels: 1.7e6, detail: 0.52, grass: 0.75 }, { pixels: 1.25e6, detail: 0.5, grass: 0.5 }, { pixels: 0.85e6, detail: 0.5, grass: 0.3 }, { pixels: 0.55e6, detail: 0.5, grass: 0.15 }];
+const LEVELS = [{ pixels: 3.7e6, detail: 0.8, grass: 1 }, { pixels: 2.1e6, detail: 0.6, grass: 1 }, { pixels: 1.7e6, detail: 0.52, grass: 0.75 }, { pixels: 1.25e6, detail: 0.5, grass: 0.5 }, { pixels: 0.85e6, detail: 0.5, grass: 0.3 }, { pixels: 0.55e6, detail: 0.5, grass: 0.15 }];
 // Graphics built into the processor start in the middle instead of stuttering their way down.
 const chip = (() => { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); })();
-let level = /SwiftShader|Basic Render|llvmpipe/i.test(chip) ? 4 : /Intel(?!.*Arc)|Radeon\(TM\) (Graphics|Vega)|Vega \d|Mali|Adreno/i.test(chip) ? 2 : 0;
-function setLevel(n) { level = n; curtain.sharp = n < 3; curtain.detail = LEVELS[n].detail; world.quality(LEVELS[n].grass, n); fit(); }
+let level = /SwiftShader|Basic Render|llvmpipe/i.test(chip) ? 5 : /Intel(?!.*Arc)|Radeon\(TM\) (Graphics|Vega)|Vega \d|Mali|Adreno/i.test(chip) ? 3 : 1; // the best level must be earned: Pace climbs there when the frame rate holds
+function setLevel(n) { const care = Math.max(0, n - 1); level = n; clothCare(care); curtain.sharp = care < 3; curtain.shafts = LAKE && care < 2 ? 0.5 : 0; curtain.detail = LEVELS[n].detail; world.quality(LEVELS[n].grass, care); fit(); }
 function fit() {
   // A budget of pixels, not a multiple of the window: a huge or very sharp screen must not cost four times as much.
   const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(LEVELS[level].pixels / (innerWidth * innerHeight))), w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio);

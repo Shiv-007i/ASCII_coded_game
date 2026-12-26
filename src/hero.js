@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createCloth } from './engine/cloth.js';
+import { U } from './surface.js';
+import { gust } from './wind.js';
 import { ID, Kit, smooth } from './kit.js';
 import { makeSurface } from './surface.js';
 
@@ -16,6 +18,10 @@ export async function wear(samurai) {
   const { scene } = await loader.loadAsync(outfit.model); samurai.hero = new Hero(scene, samurai);
 }
 
+// The same wind that carries the petals. x, y: where it blows to, w: how fast it travels.
+const BREEZE = { gust, uniforms: { uBreeze: { value: new THREE.Vector4(0.83, 0.55, 1.35, 7) } } };
+// Lighter and longer waves than the engine's own cloth: this is silk, and it follows every turn a beat late.
+const SILK = { cape: { air: 14, wave: 8.5, follow: 0.2, hold: [0.08, 0.0002] }, tailA: { air: 17, wave: 13, follow: 0.16 }, tailB: { air: 16, wave: 12, follow: 0.18 }, coatL: { air: 11, wave: 6.5, follow: 0.27 }, coatR: { air: 11, wave: 6.5, follow: 0.27 }, sashA: { air: 9, wave: 4, follow: 0.3 }, sashB: { air: 9, wave: 4, follow: 0.3 } };
 class Hero {
   constructor(scene, samurai) {
     this.samurai = samurai; this.scene = scene; const C = samurai.outfit, root = samurai.root;
@@ -32,7 +38,7 @@ class Hero {
     // The old body goes, its bones stay. The old blade stays too: it burns.
     samurai.rig.mesh.material = new THREE.MeshBasicMaterial({ visible: false }); samurai.hat.visible = samurai.mask.visible = samurai.saya.visible = samurai.short.visible = false;
     for (const c of samurai.cloths) c.mesh.removeFromParent(); samurai.cloths = []; bones.sword?.scale.setScalar(1e-4);
-    root.add(scene); root.updateMatrixWorld(true); this.cloth = createCloth(scene, { gravity: 7, breeze: 1.5 }); // measured as she was built, before anything moves
+    root.add(scene); root.updateMatrixWorld(true); this.cloth = createCloth(scene, { gravity: 6.2, breeze: 1.5, wind: BREEZE, kinds: SILK }); // measured as she was built, before anything moves
     const rest = samurai.rig.mesh.skeleton.boneInverses, names = samurai.rig.bones.map((b) => b.name); this.undo = Object.fromEntries(names.map((n, i) => [n, rest[i]])); this.old = Object.fromEntries(samurai.rig.bones.map((b) => [b.name, b]));
     const at = (n) => V().setFromMatrixPosition(this.bind[n]);
     this.limbs = []; // [bone, the old bone, how the sculpture's limb turns into the hanging one]
@@ -49,11 +55,20 @@ class Hero {
     const eyes = new Kit(); for (const s of [-1, 1]) eyes.add(new THREE.ConeGeometry(0.0125, 0.058, 4), { color: C.glow, id: ID.BODY, emissive: 4, pos: [s * 0.037, 0, 0], rot: [0, s * 0.25, s * 1.82], scale: [0.8, 1, 0.5] });
     this.eyes = new THREE.Mesh(eyes.build(), makeSurface(null, samurai.own)); this.eyes.layers.enable(2); this.eyes.frustumCulled = false; bones.Head.add(this.eyes); this.eyes.matrixAutoUpdate = true;
     const inv = this.bind.Head.clone().invert(), p = V(0.001, 1.7, 0.158).applyMatrix4(inv); this.eyes.position.copy(p); this.eyes.quaternion.setFromRotationMatrix(M().extractRotation(inv));
-    this.order = []; scene.traverse((o) => { if (o.isBone) this.order.push(o); });
+    this.#hatOnSpring(scene);
+    this.shut = [1, 1]; this.wrist = [Q(), Q()]; this.order = []; scene.traverse((o) => { if (o.isBone) this.order.push(o); });
     this.pose(); scene.updateWorldMatrix(true, true); this.cloth.settle();
   }
   // A finger joint, and the axis it closes around, in its own space.
   #joint(name, axis, sign) { const b = this.bones[name]; if (!b) return null; const up = Q().setFromRotationMatrix(M().extractRotation(this.bind[b.parent.name.replace(/^mixamorig:?/, '')])).invert(); return { b, rest: b.quaternion.clone(), axis: axis.clone().applyQuaternion(up).multiplyScalar(sign) }; }
+
+  // The hat is part of the skin. Its points get a bone of their own, so that it can lag, nod and swing.
+  #hatOnSpring(scene) {
+    const hat = this.hat = new THREE.Bone(); hat.name = 'hat'; const at = M().makeTranslation(0, 1.77, 0.01), v = V(); this.bones.Head.add(hat); this.bind.Head.clone().invert().multiply(at).decompose(hat.position, hat.quaternion, hat.scale); this.hatRest = hat.quaternion.clone(); this.hatUp = Q().setFromRotationMatrix(M().extractRotation(this.bind.Head)).invert();
+    scene.traverse((o) => { if (!o.isSkinnedMesh) return; const s = o.skeleton, n = s.bones.length, head = s.bones.indexOf(this.bones.Head), g = o.geometry, p = g.attributes.position, j = g.attributes.skinIndex, w = g.attributes.skinWeight, si = new Uint16Array(j.count * 4), sw = new Float32Array(j.count * 4), built = this.bind.Head.clone().multiply(s.boneInverses[head]); // from the skin's own space to where she was built
+      for (let i = 0; i < j.count; i++) { let mine = 0; for (let k = 0; k < 4; k++) { si[i * 4 + k] = j.getComponent(i, k); sw[i * 4 + k] = w.getComponent(i, k); if (si[i * 4 + k] === head) mine += sw[i * 4 + k]; } v.fromBufferAttribute(p, i).applyMatrix4(built); const r = Math.hypot(v.x, v.z - 0.01); if (mine > 0.6 && (v.y > 1.8 || (r > 0.155 && v.y > 1.66))) { si.set([n, 0, 0, 0], i * 4); sw.set([1, 0, 0, 0], i * 4); } }
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); o.bind(new THREE.Skeleton([...s.bones, hat], [...s.boneInverses, at.clone().invert().multiply(built)]), o.bindMatrix); });
+  }
 
   // Puts every bone where the old body has it.
   pose() {
@@ -69,10 +84,14 @@ class Hero {
       const h = this.hands[i], fore = old[`fore${i}`], x = V(1, 0, 0).applyQuaternion(fore.quaternion), y = V(0, 1, 0).applyQuaternion(fore.quaternion), full = Q().setFromRotationMatrix(M().makeBasis(x, y, V().crossVectors(x, y))).multiply(h.basis);
       const goal = i ? this.samurai.hands?.[1] : this.samurai.hands?.[0], wrist = (goal ?? fore.position.clone().addScaledVector(y, 0.31)).clone().sub(h.grip.clone().applyQuaternion(full)); want[`${side}Hand`] = M().compose(wrist, full.clone().multiply(h.turn), ONE);
       const way = wrist.clone().sub(fore.position).normalize(), now = h.foreWay.clone().applyQuaternion(full); want[`${side}ForeArm`] = M().compose(fore.position, Q().setFromUnitVectors(now, way).multiply(full).multiply(h.fore), ONE);
-      const shut = this.samurai.fists?.[i] ?? 1; for (const c of h.curls) if (c) c.b.quaternion.copy(c.rest).premultiply(Q().setFromAxisAngle(c.axis, 0.18 + shut * 0.62)); h.thumb.forEach((c, j) => { if (c) c.b.quaternion.copy(c.rest).premultiply(Q().setFromAxisAngle(c.axis, shut * (j ? 0.35 : 0.12))); });
+      const ease = 1 - Math.exp(-(this.dt ?? 0.016) * 14), shut = this.shut[i] += ((this.samurai.fists?.[i] ?? 1) - this.shut[i]) * ease; // fingers take their time
+      h.curls.forEach((c, j) => { if (!c) return; const finger = Math.floor(j / 3), late = shut * (1 + finger * 0.05) + (1 - shut) * 0.07 * Math.sin((this.time ?? 0) * 1.9 + finger * 0.8 + i * 2); c.b.quaternion.copy(c.rest).premultiply(Q().setFromAxisAngle(c.axis, 0.14 + finger * 0.03 * (1 - shut) + late * 0.63)); }); // one after the other, never like a claw
+      h.thumb.forEach((c, j) => { if (c) c.b.quaternion.copy(c.rest).premultiply(Q().setFromAxisAngle(c.axis, shut * (j ? 0.35 : 0.12))); });
     }
     const done = new Map(), space = (o) => { if (done.has(o)) return done.get(o); const n = o.name.replace(/^mixamorig:?/, ''); let m; if (o === this.scene) m = M(); else if (want[n]) m = want[n]; else { o.updateMatrix(); m = space(o.parent).clone().multiply(o.matrix); } done.set(o, m); return m; };
     for (const o of this.order) { const n = o.name.replace(/^mixamorig:?/, ''); if (want[n]) space(o.parent).clone().invert().multiply(want[n]).decompose(o.position, o.quaternion, o.scale); }
   }
-  update(dt) { this.pose(); if (this.jumped) { this.jumped = false; this.scene.updateWorldMatrix(true, true); this.cloth.carry(); } this.cloth.update(dt); }
+  update(dt) {
+    this.dt = dt; this.time = (this.time ?? 0) + dt; const h = this.samurai.hat.rotation; this.hat.quaternion.copy(this.hatRest).premultiply(this.hatUp.clone().multiply(Q().setFromEuler(new THREE.Euler(h.x * 0.85, 0, h.z * 0.85))).multiply(this.hatUp.clone().invert()));
+    this.pose(); if (this.jumped) { this.jumped = false; this.scene.updateWorldMatrix(true, true); this.cloth.carry(); } this.cloth.update(dt); }
 }

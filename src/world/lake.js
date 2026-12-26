@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { ID, rng } from '../kit.js';
-import { COMMON, makeSurface, surface, U } from '../surface.js';
+import { COMMON, LIGHTING, makeSurface, surface, U } from '../surface.js';
 import { buildBamboo } from './grove.js';
 import { createLakeLand } from './lake-land.js';
 import { createLakeSky } from './lake-sky.js';
@@ -56,7 +56,7 @@ function createWater(mirror) {
   const material = new THREE.ShaderMaterial({
     uniforms: { ...U, tMirror: { value: mirror.texture }, uMirror: { value: new THREE.Matrix4() }, uRings: { value: rings } },
     vertexShader: 'varying vec3 vP; varying vec4 vM; uniform mat4 uMirror; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vM = uMirror * w; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: COMMON + /* glsl */ `
+    fragmentShader: COMMON + LIGHTING + /* glsl */ `
       uniform sampler2D tMirror; uniform vec4 uRings[${RINGS}], uShock; varying vec3 vP; varying vec4 vM;
       // How the water leans at this spot: slow swell, wind, and the rings that feet and blades leave.
       vec2 lean(vec2 p, float far, out float crest){
@@ -83,6 +83,12 @@ function createWater(mirror) {
         vec3 col = mix(deep, seen, glass * .93);
         // Broken moonlight on every small slope that looks at the moon.
         vec3 N = normalize(vec3(s.x * 2.2, 1., s.y * 2.2)), R = reflect(way, N); col += uSun * pow(max(dot(R, uSunDir), 0.), 240.) * .5;
+        // The moon stands behind them: bodies, capes and blades throw long shadows over the water, bent by its waves. Only theirs: the hills would darken the whole lake.
+        vec3 h = (uShadowHimMatrix * vec4(vP + vec3(s.x, .05, s.y) * vec3(2.5, 1., 2.5), 1.)).xyz;
+        if (all(greaterThan(h, vec3(.01))) && all(lessThan(h, vec3(.99)))) {
+          float dark = 0.; for (int i = 0; i < 4; i++) dark += .25 * step(texture2D(uShadowHim, h.xy + vec2(i & 1, i >> 1) / 768. - .5 / 768.).r, h.z - .0005);
+          col *= mix(vec3(1.), vec3(.22, .2, .36), dark);
+        }
         col += vec3(.75, .82, 1.) * crest * .5; // the lip of a ring catches light
         col = mix(col, uFog * .8, (1. - exp(-pow(far * uFogDensity, 1.6))) * .85);
         gl_FragColor = vec4(col, 16.);
@@ -171,6 +177,7 @@ export async function createWorld(loading, { renderer, curtain }) {
       for (const s of cast) { const f = feet.get(s) ?? { half: 0, rest: 0 }; feet.set(s, f); const now = Math.floor(s.phase * 2), p = s.position; f.rest += dt; if (!s.grounded) { f.air = true; continue; } if (f.air) { f.air = false; ring(p.x, p.z, 1.5); } if (now !== f.half && s.gait > 0.4) { f.half = now; f.rest = 0; ring(p.x, p.z, 0.45 + s.gait * 0.1); } else if (f.rest > 2.4) { f.rest = 0; ring(p.x, p.z, 0.28); } }
       wheel.rotation.z = -time * 0.35; boats.update(time);
     },
-    before(renderer, scene, camera) { reflect(renderer, scene, camera); }, bake() {}, quality(_, level) { share = [0.6, 0.5, 0.42, 0.34, 0.25][level] ?? 0.4; },
+    // Water never stands still, so on weaker computers every second mirror picture is enough.
+    before(renderer, scene, camera) { if (this.low && (this.odd = !this.odd) && this.eye?.distanceTo(camera.position) < 0.12) return; (this.eye ??= camera.position.clone()).copy(camera.position); reflect(renderer, scene, camera); }, bake() {}, quality(_, level) { this.low = level > 1; share = [0.6, 0.5, 0.42, 0.34, 0.25][level] ?? 0.4; },
   };
 }
