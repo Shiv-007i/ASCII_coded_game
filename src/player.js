@@ -16,8 +16,9 @@ const STEP = 0.36, GRACE = 0.12;                             // climbs steps thi
 // Every wall, floor, step and stone as real triangles.
 export class Solid {
   #trees = []; #ray = new THREE.Ray(); #body = new Capsule(); #moved = new THREE.Vector3();
-  constructor(geometries) { this.add(geometries); }
+  constructor(geometries) { if (geometries) this.add(geometries); }
   add(geometries) {
+    if (!geometries.length) return this;
     const group = new THREE.Group();
     for (const g of geometries) group.add(new THREE.Mesh(g));
     const tree = new Octree(); tree.trianglesPerLeaf = 24; tree.maxLevel = 9; // half the loading time, no difference while playing

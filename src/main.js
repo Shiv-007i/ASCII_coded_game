@@ -17,23 +17,9 @@ import { Samurai } from './samurai.js';
 import { Sound } from './sound.js';
 import { surface, U } from './surface.js';
 import { createUI } from './ui.js';
-import { createArena } from './world/arena.js';
-import { createGrass } from './world/grass.js';
-import { createGround } from './world/ground.js';
 import { renderShadow } from './world/shadow.js';
-import { createPond } from './world/pond.js';
-import { createShrines } from './world/shrines.js';
-import { forgotten } from './world/hard.js';
-import { createGhosts } from './world/ghosts.js';
-import { createGrove } from './world/grove.js';
-import { createScenery } from './world/scenery.js';
-import { createFestival, createTown } from './world/town.js';
-import { createStreet } from './world/street.js';
-import { createMotes, createPetals, createSky } from './world/sky.js';
-import { height, PLACES, POND, pondDistance, road, START } from './world/terrain.js';
+import { LAKE, PLACES, POND, START } from './world/terrain.js';
 import { gust } from './wind.js';
-import { createTrees } from './world/trees.js';
-import { createVillage } from './world/village.js';
 
 const canvas = document.getElementById('view');
 const state = { curtain: true, text: 0.6, size: 11, glow: 0.8, dusk: 0.8, music: 0.6, sounds: 0.8 };
@@ -64,29 +50,21 @@ const curtain = new Curtain(renderer);
 const samurai = new Samurai(START.x, START.z);
 await loading(0.17, 'Waking the second blade');
 const rival = new Samurai(START.x + 3, START.z, LOOKS[1]); rival.group.visible = false;
-await loading(0.25, 'Raising the shrines');
-const arena = createArena(), shrines = createShrines(), village = createVillage(), pond = createPond(), street = createStreet(), scenery = createScenery(), ghosts = createGhosts(), town = createTown(), feast = createFestival();
-// Bamboo behind the houses, on both sides of the street: where the land ends, one can see why.
-const groves = [[[-17, 86], [-17.5, 58], [-17, 33], [-12, 24]], [[27, 30], [28, 50], [20, 62], [18, 86]]].map(createGrove);
-await loading(0.45, 'Waiting for the cherry trees');
-const trees = createTrees();
-await loading(0.65, 'Sowing the grass');
-const grass = createGrass();
+const { createWorld } = await (LAKE ? import('./world/lake.js') : import('./world/land.js'));
+const world = await createWorld(loading, { renderer, curtain });
 scene.matrixWorldAutoUpdate = false; // see draw()
-const ground = createGround(); ground.renderOrder = 2; grass.group.traverse((o) => { o.renderOrder = 1; }); // houses and trees first: what they hide is not painted twice
-scene.add(createSky(), ground, grass.group, trees.group, pond.group, samurai.group, rival.group, scenery.moving, ghosts.moving, town.moving, feast.group, ...groves.map((g) => g.group), createMotes(), createPetals(trees.sakura));
+scene.add(...world.moving, samurai.group, rival.group);
 const fx = new Effects();
 curtain.overlay.add(samurai.arc, rival.arc, fx.group);
-for (const { geometry } of [arena, shrines, village, ...street.blocks, ...scenery.statics, ...ghosts.statics, ...town.blocks]) {
+for (const geometry of world.still) {
   const mesh = new THREE.Mesh(geometry, surface);
   mesh.layers.enable(1);
   scene.add(mesh);
 }
 await loading(0.8, 'Laying the stones');
-const marked = [arena.solid, shrines.solid, village.solid, pond.solid, trees.solid, ...street.blocks.map((b) => b.solid), ...[...scenery.statics, ...ghosts.statics, ...town.blocks].map((b) => b.solid).filter(Boolean)], solid = new Solid(marked);
-solid.add([forgotten([arena, shrines, village, ...street.blocks, ...scenery.statics, ...ghosts.statics, ...town.blocks].map((b) => b.geometry), marked, solid)]); // crates, screens, posts: whatever one can see
+const solid = new Solid(); for (const s of world.solids(solid)) solid.add(s);
 const input = new Input(canvas);
-const player = new Player(canvas, camera, samurai, solid, trees.trunks, input);
+const player = new Player(canvas, camera, samurai, solid, world.trunks, input);
 const phone = input.connectPhone();
 input.addEventListener('phone', ({ detail: { seat, on } }) => { if (on) input.phone.tell(seat, { mode: 'fight' }); });
 phone.then((links) => {
@@ -94,7 +72,7 @@ phone.then((links) => {
   ui.phone(links, false);
   input.addEventListener('phone', (e) => ui.phone(null, e.detail.any));
 });
-const second = new Player(null, camera, rival, solid, trees.trunks, input.seat(1)); second.stage = 0;
+const second = new Player(null, camera, rival, solid, world.trunks, input.seat(1)); second.stage = 0;
 const screens = createDuelUI(document.getElementById('duel'));
 const duel = new Duel({ players: [player, second], camera, fx, input, ui: screens, onLeave: leave });
 curtain.overlay.add(duel.group);
@@ -127,6 +105,7 @@ function menu() {
   choosing = true; player.frozen = true; document.body.classList.add('intro-on'); // the panels belong to the demo
   screens.menu((what) => {
     if (!choosing) return; choosing = false; sound?.on('pick'); screens.hide();
+    if (what === 'demo') { location.href = '/demo'; return; } // the demo has another world
     history.pushState(null, '', `/${what}`); enter(what); // this page is still untouched, so it can simply become the other one
   });
 }
@@ -135,7 +114,7 @@ addEventListener('keydown', (e) => { if (e.code !== 'Escape' || choosing || open
 const floorAt = (x, z, from) => solid.floor(x, z, from);
 
 // Many lanterns, but only the eight nearest light the scene. They fade with distance, so none pops.
-const lamps = [...arena.lights.map((l) => ({ ...l, strength: 0.6 })), ...shrines.lights, ...village.lights, ...street.lights, ...scenery.lights, ...town.lights].map((l) => ({ ...l, d: 0 }));
+const lamps = world.lights.map((l) => ({ ...l, d: 0 }));
 function lightLamps() {
   for (const l of lamps) l.d = Math.hypot(l.x - samurai.position.x, l.z - samurai.position.z);
   lamps.sort((p, q) => p.d - q.d);
@@ -159,16 +138,14 @@ try {
   s.ctx.addEventListener('statechange', live); addEventListener('pointerdown', wake); addEventListener('keydown', wake); live();
 } catch { /* no audio device: the game goes on silently */ }
 addEventListener('visibilitychange', () => { if (document.hidden) sound?.ctx.suspend(); else sound?.ctx.resume(); });
-// The arena floor is a giant drum. Only the arena.
-const onDrum = (p) => Math.hypot(p.x - PLACES.arena.x, p.z - PLACES.arena.z) < 17 && p.y > PLACES.arena.y + 0.2;
 // What one of them does with his feet.
 function tread(s) {
-  const p = s.position, wet = pondDistance(p.x, p.z) < 1.05 && p.y < POND.level - 0.05;
+  const p = s.position, under = world.underfoot(p, s.floor), drum = under === 'drum';
   const half = Math.floor(s.phase * 2);
-  if (half !== s.treadHalf && s.grounded && s.gait > 0.5) sound?.step(wet ? 'water' : onDrum(p) ? 'drum' : s.floor > height(p.x, p.z) + 0.06 ? 'wood' : road(p.x, p.z) > 0.5 ? 'dirt' : 'grass', 0.55 + s.gait * 0.09, half % 2 === 0);
-  if (half !== s.treadHalf && s.grounded && s.gait > 0.5 && onDrum(p)) curtain.pulse(p.x, p.z, 0.16 + s.gait * 0.02); // the skin of the drum ripples
+  if (half !== s.treadHalf && s.grounded && s.gait > 0.5) sound?.step(under, 0.55 + s.gait * 0.09, half % 2 === 0);
+  if (half !== s.treadHalf && s.grounded && s.gait > 0.5 && drum) curtain.pulse(p.x, p.z, 0.16 + s.gait * 0.02); // the skin of the drum ripples
   s.treadHalf = half;
-  if (!!s.flying !== !s.grounded) { s.flying = !s.grounded; if (s.flying && s.vy > 2) sound?.on('jump'); else if (!s.flying) sound?.step(wet ? 'water' : onDrum(p) ? 'drum' : 'dirt', 1.3); }
+  if (!!s.flying !== !s.grounded) { s.flying = !s.grounded; if (s.flying && s.vy > 2) sound?.on('jump'); else if (!s.flying) sound?.step(under === 'drum' || under === 'water' ? under : 'dirt', 1.3); }
   if (s.rolling !== !!s.tumbling && (s.tumbling = s.rolling)) sound?.on('roll');
 }
 function listen(dt) {
@@ -196,7 +173,7 @@ const LEVELS = [{ pixels: 2.1e6, detail: 0.6, grass: 1 }, { pixels: 1.7e6, detai
 // Graphics built into the processor start in the middle instead of stuttering their way down.
 const chip = (() => { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); })();
 let level = /SwiftShader|Basic Render|llvmpipe/i.test(chip) ? 4 : /Intel(?!.*Arc)|Radeon\(TM\) (Graphics|Vega)|Vega \d|Mali|Adreno/i.test(chip) ? 2 : 0;
-function setLevel(n) { level = n; curtain.sharp = n < 3; curtain.detail = LEVELS[n].detail; grass.setQuality(LEVELS[n].grass); trees.setQuality(LEVELS[n].grass); fit(); }
+function setLevel(n) { level = n; curtain.sharp = n < 3; curtain.detail = LEVELS[n].detail; world.quality(LEVELS[n].grass, n); fit(); }
 function fit() {
   // A budget of pixels, not a multiple of the window: a huge or very sharp screen must not cost four times as much.
   const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(LEVELS[level].pixels / (innerWidth * innerHeight))), w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio);
@@ -252,8 +229,7 @@ function step(real) {
   samurai.shelter = player.indoor;
   for (const s of cast) s.update(dt, time, floorAt);
   if (duel.on) duel.film(real);
-  scenery.update(time); ghosts.update(time, samurai.position, camera.position); town.update(time, samurai.position);
-  pond.update(dt, time, samurai.position);
+  world.update(dt, time, samurai.position, camera.position, cast);
   lightLamps();
   trail(dt);
   U.uHero.value.copy(samurai.position); U.uEye.value.copy(camera.position);
@@ -264,7 +240,7 @@ function step(real) {
   Object.assign(curtain, { rush: fx.rush, dim: fx.dim, ink: fx.ink, ghost: Math.max(...cast.map((s) => s.blur)) });
   fx.spirit = U.uSpirit.value = 1 - curtain.wipe; curtain.tick(dt);
   // The main shrine calls: every few seconds a slow ring of light crosses the land.
-  if ((call += dt) > 9) { call = 0; curtain.pulse(PLACES.hall.x, PLACES.hall.z, 0.95); }
+  if (!LAKE && (call += dt) > 9) { call = 0; curtain.pulse(PLACES.hall.x, PLACES.hall.z, 0.95); }
   listen(real);
   walked += samurai.speed * dt;
   if (walked > 9) ui.hint(false);
@@ -273,7 +249,7 @@ let odd = false, opening = null, landed = false;
 function draw() {
   camera.updateMatrixWorld(); scene.updateMatrixWorld(); // once for all passes of this picture
   odd = !odd;
-  grass.update(samurai.position); for (const g of groves) g.update(camera); trees.update(camera, samurai.position);
+  world.before(renderer, scene, camera, samurai.position);
   // Every second frame is enough for a shadow.
   if (odd) renderShadow(renderer, scene);
   if (opening) opening.draw(scene, camera, U.uSunDir.value); else curtain.render(scene, camera, U.uSunDir.value);
@@ -289,7 +265,7 @@ function frame(now) {
 }
 
 ui.set(state);
-trees.bake(renderer); // the pictures of the distant trees
+world.bake(renderer); // the pictures of the distant trees
 setLevel(level);
 renderer.setAnimationLoop(frame);
 // Shaders compile on first use: draw once here, while the front page still covers everything.
@@ -305,4 +281,4 @@ export const game = {
   begin(poster, bare, brief) { landed = true; opening = new Opening({ renderer, curtain, samurai, player, fx, camera, sound: () => sound }, poster, bare, brief); opening.update(0); step(0.001); draw(); },
 };
 player.waiting = () => game.onButton?.();
-if (import.meta.env.DEV) window.kage = { frame, state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, pond, setCurtain, change, grass, scene, fx, Sound, input, get sound() { return sound; } };
+if (import.meta.env.DEV) window.kage = { frame, state, U, curtain, player, samurai, camera, renderer, game, duel, rival, second, screens, setLevel, get level() { return level; }, get simple() { return simple; }, get opening() { return opening; }, set opening(v) { opening = v; }, step, draw, solid, world, setCurtain, change, scene, fx, Sound, input, get sound() { return sound; } };

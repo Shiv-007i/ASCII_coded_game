@@ -272,6 +272,16 @@ function blocked(x, z) {
   return false;
 }
 
+// A few thick stands of bamboo at given places, for the lake.
+export function buildBamboo(places, rand) {
+  const palette = { root: '#1d3527', mid: '#2f5a3e', top: '#4d7d50', ring: '#9fbf98', shade: '#1a2c22', leafDark: '#183226', leafMid: '#2c5a40', leafTip: '#5f9468' };
+  const kinds = [buildBambooVariant(11, 8.6, 0.052, 0.55, -0.22, [0.13, 0.26, 0.39, 0.53, 0.67, 0.81], 5, 84, palette), buildBambooVariant(23, 9.2, 0.056, -0.45, 0.48, [0.12, 0.25, 0.38, 0.52, 0.66, 0.8], 6, 84, palette)];
+  const group = new THREE.Group(), o = new THREE.Object3D(), spots = kinds.map(() => []);
+  for (const p of places) for (let i = 0; i < 26; i++) { const a = rand() * 6.283, r = Math.sqrt(rand()) * 4.2; spots[i % 2].push([p.x + Math.cos(a) * r, p.y - 0.2, p.z + Math.sin(a) * r, rand() * 6.283, 1.05 + rand() * 0.55, (rand() - 0.5) * 0.1]); }
+  kinds.forEach((k, j) => { const mesh = new THREE.InstancedMesh(k.near, surface, spots[j].length); spots[j].forEach(([x, y, z, turn, size, tilt], i) => { o.position.set(x, y, z); o.rotation.set(tilt, turn, tilt); o.scale.set(size * 1.7, size * 1.35, size * 1.7); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); }); mesh.layers.enable(1); mesh.frustumCulled = false; group.add(mesh); });
+  return group;
+}
+
 export function createGrove(line) {
   const group = new THREE.Group();
   if (!line || line.length < 2) return { group, update() {} };

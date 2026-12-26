@@ -41,7 +41,9 @@ const vec3 GOLD = vec3(1., .6, .26);`;
 
 // The evening sky, laid on in bands of wiped colour like the sky of a woodblock print.
 const PAINT = /* glsl */ `
+uniform float uLake;
 vec3 paintSky(vec3 ray){
+  if (uLake > .5) { float s = dot(normalize(ray.xz + 1e-4), normalize(uSunDir.xz)) * .5 + .5; s *= s; return mix(mix(vec3(.10, .085, .21), vec3(.50, .11, .10), s), vec3(.03, .025, .07), smoothstep(0., .5, max(ray.y, 0.))); }
   float up = max(ray.y, 0.), side = dot(normalize(ray.xz + 1e-4), normalize(uSunDir.xz)) * .5 + .5; side *= side;
   vec3 c = mix(mix(vec3(.31, .29, .35), vec3(.8, .5, .32), side), mix(vec3(.2, .2, .28), vec3(.44, .3, .31), side), smoothstep(0., .16, up));
   return mix(mix(c, mix(vec3(.115, .125, .19), vec3(.2, .165, .215), side), smoothstep(.08, .36, up)), vec3(.05, .06, .105), smoothstep(.26, .72, up));
@@ -216,7 +218,8 @@ void main(){
   // The picture sinks into moonlight. The letters keep its colour, and carry the light.
   vec3 blue = mix(real, vec3(luma(real)) * vec3(.62, .82, 1.35), .5) * vec3(.3, .33, .45);
   vec3 night = mix(real, blue, uDusk * on * (his ? .12 : 1.));
-  if (id == 14) night = mix(night, mix(vec3(.86, .3, .15), vec3(1., .52, .25), smoothstep(-.05, .06, uv.y - uSunAt.y)), min(uDusk * 1.25, 1.) * on); // the sun burns down to an ember
+  if (uLake > .5) night = mix(real, his ? real : mix(vec3(luma(real)), real, 1.18) * (id == 0 || id >= 14 ? vec3(1.) : vec3(.86, .82, .95)), uDusk * on);
+  else if (id == 14) night = mix(night, mix(vec3(.86, .3, .15), vec3(1., .52, .25), smoothstep(-.05, .06, uv.y - uSunAt.y)), min(uDusk * 1.25, 1.) * on); // the sun burns down to an ember
   float painted = min(uDusk * 1.25, 1.) * on, fog = 0., near = 1.; vec3 ray = normalize(vRay), haze = vec3(0.);
   // The hidden picture is small, so the border between land and sky is worked out softly from its four nearest points.
   vec2 at4 = uv * vec2(textureSize(tScene, 0)) - .5, part = fract(at4); ivec2 p4 = ivec2(floor(at4)), end = textureSize(tScene, 0) - 1; float open = 0.;
@@ -224,11 +227,12 @@ void main(){
   vec3 plain = night;
   if (painted > 0. && id != 14) {
     haze = paintSky(vec3(ray.x, .03, ray.z)); vec3 dome = paintSky(ray) * (.5 + .62 * (id == 0 ? luma(real) : .78)); float side = dot(normalize(ray.xz), normalize(uSunDir.xz)) * .5 + .5;
-    if (id == 0) night = mix(night, mix(min(plain, dome), dome, smoothstep(.3, 1., open)), painted); // the clouds of the real sky, in the colours of the evening
+    if (uLake > .5 && (id == 0 || id >= 15)) night = plain; // this sky is painted already, and the water is a true mirror
+    else if (id == 0) night = mix(night, mix(min(plain, dome), dome, smoothstep(.3, 1., open)), painted); // the clouds of the real sky, in the colours of the evening
     else if (id == 15) night = mix(night, mix(haze * .74, vec3(.1, .105, .16), .12 + .6 * smoothstep(.0, .18, ray.y)), painted);
     else if (!his) {
       float z = metres(texture2D(tDepth, uv).r), mark = texture2D(tPaint, uv).a;
-      night *= mix(vec3(1.08), vec3(1.55, 1.28, .92), side * side * painted); // looking towards the sun, the land turns golden
+      night *= mix(vec3(1.08), uLake > .5 ? vec3(1.3, 1.02, 1.0) : vec3(1.55, 1.28, .92), side * side * painted); // looking towards the sun, the land turns golden
       // Far things sink into the colour of the horizon, layer behind layer.
       fog = id == 9 ? 0. : (1. - exp(-max(z - 14., 0.) * .012)) * .6 * painted;
       // The lens is focused on the fighters. What lies far behind them goes soft.
@@ -271,7 +275,7 @@ void main(){
   vec3 col = mix(under, letter, ink * min(k * 1.35, 1.));
 
   if (on > 0. && uDusk > 0.) {
-    if (id == 8 || id == 2 || id == 1 || id == 16) {
+    if (id == 8 || id == 2 || id == 1 || (id == 16 && uLake < .5)) {
       // Water is never perfectly still: the reflection is drawn soft, and softer the longer it is.
       vec2 soft = vec2(1.1, 1.9) / vec2(textureSize(tMirror, 0)); vec4 wet = texture2D(tMirror, uv) * .28;
       for (int i = 0; i < 6; i++) { float q = float(i) * 1.047; wet += texture2D(tMirror, uv + vec2(cos(q), sin(q)) * soft * (i % 2 == 0 ? 1. : 2.)) * .12; }
@@ -359,7 +363,7 @@ void main(){
     oFire.rgb = fire / (1. + dot(fire, vec3(.35, .45, .2)) * .8); // many fires together stay golden instead of flooding everything
   }
   // Wet stone and packed earth: a dark mirror with dry patches. a: how much of it is wet.
-  if ((id == 8 || id == 2 || id == 1 || id == 16) && far < 60.) {
+  if ((id == 8 || id == 2 || id == 1 || (id == 16 && uLake < .5)) && far < 60.) {
     vec2 e = 1.5 / vec2(textureSize(tDepth, 0)); vec3 N = normalize(cross(worldAt(uv + vec2(0., e.y)) - P, worldAt(uv + vec2(e.x, 0.)) - P));
     float level = smoothstep(.93, .985, abs(N.y));
     if (level > 0.) {

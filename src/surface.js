@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PEOPLE } from './people.js';
+import { LAKE } from './world/terrain.js';
 
 // One set of uniforms and one lighting function shared by everything in the hidden world.
 // Output: rgb = light, a = what this is (see ID in kit.js), so the curtain knows what it looks at.
@@ -8,6 +9,7 @@ export const U = {
   uTime: { value: 0 }, uWind: { value: 1 }, uGust: { value: 0 },
   uSunDir: { value: V3() }, uSun: { value: V3() }, uSky: { value: V3() }, uBounce: { value: V3() },
   uFog: { value: V3() }, uZenith: { value: V3() }, uVoid: { value: V3() }, uRim: { value: V3() },
+  uLake: { value: LAKE ? 1 : 0 }, // 1: the night lake of the duel, 0: the old land at dusk
   uStill: { value: 0 }, // 1 during a film shot: nothing dissolves in front of the camera
   uTruth: { value: 0 }, // 1: the Clear Eye is open. No roofs, no lanterns, ten years of snow
   uWinter: { value: 0 }, // 1: the snowy road before the village
@@ -101,10 +103,10 @@ bool hides(vec3 P){
 const NOBODY = { uAura: { value: new THREE.Vector4() }, uHit: { value: 0 } };
 // Characters are drawn like anime: light falls in steps, metal reflects a painted sky, cloth lets the sun through, a bright rim
 // and a dark contour. solid: the body, whose aMat.z means metal instead of wind.
-// people: clothes, faces and hair come from people.js.
-export const makeSurface = (pattern, own = NOBODY, solid = false, people = false) => new THREE.ShaderMaterial({
+// people: clothes, faces and hair come from people.js. picture: the pattern is the whole look of a finished model (bark, leaves with holes).
+export const makeSurface = (pattern, own = NOBODY, solid = false, people = false, picture = false) => new THREE.ShaderMaterial({
   uniforms: { ...U, ...own, ...(pattern && { uPattern: { value: pattern } }) },
-  defines: { ...(pattern && { PATTERN: 1 }), ...(solid && { SOLID: 1 }), ...(people && { PEOPLE: 1 }) },
+  defines: { ...(pattern && { PATTERN: 1 }), ...(solid && { SOLID: 1 }), ...(people && { PEOPLE: 1 }), ...(picture && { PICTURE: 1 }) },
   vertexColors: true,
   side: THREE.DoubleSide,
   vertexShader: COMMON + /* glsl */ `
@@ -178,7 +180,12 @@ export const makeSurface = (pattern, own = NOBODY, solid = false, people = false
     void main(){
       vec3 dye = vCol; float thread = 0.; // thread: how much of this spot is gold embroidery
       #ifdef PATTERN
-        vec4 art = texture2D(uPattern, vUv); dye = mix(vCol, art.rgb, art.a);
+        vec4 art = texture2D(uPattern, vUv);
+        #ifdef PICTURE
+          if (vMat.x == 4. && art.a < .45) discard; dye = vCol * art.rgb; art.a = 0.;
+        #else
+          dye = mix(vCol, art.rgb, art.a);
+        #endif
         thread = art.a * smoothstep(.45, .85, art.r) * max(smoothstep(.2, .5, art.r - art.b), smoothstep(.2, .4, art.b - art.r) * .8); // gold, or ice
       #endif
       float id = floor(vMat.x + .5);

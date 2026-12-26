@@ -2,6 +2,9 @@ import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { clamp, lerp, smooth } from '../kit.js';
 
 // Pure functions only: this file decides where everything is, and draws nothing.
+// The duel has a world of its own: a still lake, flat as a mirror (lake.js). Only the demo still walks on the old land.
+export const LAKE = typeof location !== 'undefined' && !/^\/demo/.test(location.pathname);
+export const WATER = 0.1;
 export const WORLD = 340;      // side of the ground, metres
 export const EDGE = 150;       // the samurai is turned back around here
 export const START = { x: 0, z: -5 }; // in the arena, facing the main shrine
@@ -78,6 +81,7 @@ export function roadDistance(x, z) {
 }
 
 export function height(x, z) {
+  if (LAKE) return WATER;
   let h = n2(x / 42, z / 42) * 3.2 + n2(x / 15, z / 15, 1) * 0.7;
   const level = (p) => { h = lerp(h, p.y, smooth(p.flat + (p.blend ?? 20), p.flat, Math.hypot(x - p.x, z - p.z))); };
   for (const p of Object.values(PLACES)) if (p !== PLACES.arena) level(p);

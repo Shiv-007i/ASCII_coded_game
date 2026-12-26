@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, rng, smooth } from './kit.js';
 import { U } from './surface.js';
-import { PLACES, height, roadLines } from './world/terrain.js';
+import { LAKE, PLACES, height, roadLines } from './world/terrain.js';
 
 // Everything that makes a hit feel like anime: stopped time, slashes of light, sparks, shock rings, one ink frame.
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -45,7 +45,7 @@ export class Effects {
     for (let i = 0; i < WISPS; i++) {
       const [x, z] = i % 3 ? roads[Math.floor(r() * roads.length)] : (() => { const p = homes[Math.floor(r() * homes.length)], q = r() * 6.28, d = 5 + r() * 9; return [p.x + Math.cos(q) * d, p.z + Math.sin(q) * d]; })();
       const q = r() * 6.28, d = i % 3 ? 1.6 + r() * 2.4 : 0, X = x + Math.cos(q) * d, Z = z + Math.sin(q) * d;
-      spots.push(X, height(X, Z) + 0.7 + r() * 1.5, Z); seeds.push(r());
+      if (LAKE) { const a = r() * 6.28, b = 17 + r() * 34; spots.push(Math.cos(a) * b, height(0, 0) + 0.5 + r() * 2.2, PLACES.arena.z + Math.sin(a) * b); } else spots.push(X, height(X, Z) + 0.7 + r() * 1.5, Z); seeds.push(r());
     }
     const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(spots, 3)); f.setAttribute('aSeed', new THREE.Float32BufferAttribute(seeds, 1));
     this.wisps = new THREE.Points(f, light(/* glsl */ `
