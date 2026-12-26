@@ -8,7 +8,7 @@ import { COMBOS } from '../src/combos.js';
 import { HEALTH, HITS, LONGEST, ROUND, WINS, judge } from '../src/rules.js';
 import { MOVES } from '../src/sword.js';
 
-const plain = (v) => JSON.stringify(v, (k, x) => (typeof x === 'function' ? x.toString() : typeof x === 'number' ? +x.toFixed(5) : x));
+const plain = (v) => JSON.stringify(v, (k, x) => (typeof x === 'function' ? x.toString().replaceAll('\r', '') : typeof x === 'number' ? +x.toFixed(5) : x));
 const now = Object.fromEntries([...Object.entries({ HITS, COMBOS, rules: [HEALTH, ROUND, WINS, LONGEST, judge] }), ...Object.entries(MOVES).map(([k, v]) => [`move ${k}`, v])].map(([k, v]) => [k, createHash('sha1').update(plain(v)).digest('hex').slice(0, 12)]));
 const file = new URL('./lock.json', import.meta.url);
 if (process.env.LOCK === 'write') fs.writeFileSync(file, JSON.stringify(now, null, 1) + '\n');

@@ -81,13 +81,13 @@ Places to find: the duelling arena (its floor is a drum: listen to your steps), 
 
 - Grass lies in tiles. Tiles outside the view are never drawn, and only those at his feet use the finest blades.
 - There are almost 900 trees. Near ones have a full model, farther ones a simple one, and beyond 40 metres a tree is a picture of itself: two triangles, photographed from eight sides at the start (`src/world/impostor.js`). They are sorted again only when the view has really changed.
-- A villager is one single drawing. Patterns, folds and faces are mathematics in the shader, not triangles or images.
 - Sky and ground are painted last, so nothing hidden by a house is painted twice.
 - The world is drawn at 60 % size, because the letters carry the look. The number of screen pixels has a fixed budget too.
 - Soft things (fire in the letters, wet mirrors, mist, glow) are worked out on a picture nine times smaller.
 - The shadow of the land is drawn once and kept until he has walked eight metres. Only his own small shadow is redrawn.
 - Six quality levels, from a gaming computer to an old office one. Built-in graphics start on a light one, and the game moves between levels by watching the frame rate.
 - Cloth is most of the processor work, so its loops are plain numbers without temporary objects. On a slow processor the cloth gets simpler, and the picture stays as it is.
+- The server sends models and code packed, and a browser that has them already only hears "not changed".
 - The fighters are drawn a second time in full sharpness, with smooth edges and an ink outline, while the world under the letters stays small.
 - The lake is a true mirror: the scene is drawn once more from under the water. On light levels only every second picture. The long moon shadows on it reuse the fighters' own shadow picture, so they cost almost nothing.
 - The title page is drawn on its own thread, so building the world never freezes it.
@@ -101,23 +101,22 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 |---|---|
 | `src/curtain.js` | The curtain: character choice, light shafts and glow, printing, wipe and lens |
 | `src/surface.js` | Shared light, mist, wind and the golden-hour colors |
-| `src/samurai.js` | Body and its animations |
-| `src/cloth.js` | Cloak and scarf sheets, soft trousers and sleeves, springs |
+| `src/samurai.js`, `src/rig.js` | The movements, written for 13 invisible joints |
+| `src/hero.js` | Lays the sculpted fighters over those joints: hands, hat, eyes |
+| `src/engine/cloth.js` | Capes, scarves and coats, from our 3D engine (MIT) |
 | `src/fx.js` | Hit stop, slow motion, slashes, sparks, fox fires, ink frame |
 | `src/sound.js` | Plays music and sound |
-| `src/orchestra.js` | The instruments: koto, shamisen, felt piano, ten strings, bamboo flute, drums, steel and footsteps, worked out from how the real ones move, on another core |
-| `src/themes.js` | The music as notes: one village tune in many clothes |
-| `src/ambience.js` | The village itself: crickets, wind chimes, mill, owls, shutters, and small sounds of hands and feet |
+| `src/orchestra.js` | The instruments: koto, shamisen, ten strings, a choir, bamboo flute, drums, steel and footsteps, worked out from how the real ones move, on another core |
+| `src/battle-music.js` | The fight music as notes |
+| `src/ambience.js` | The village itself: crickets, wind chimes, mill, owls, shutters |
 | `src/sword.js` | Sword motions, blade, scabbard and light trail |
 | `src/intro.js`, `src/title.worker.js` | The title page and the loading |
 | `src/duel.js`, `src/rules.js` | Two-player fights: rounds, hits, camera, and all damage numbers |
 | `src/duel-ui.js` | Menu, lobby, health bars |
-| `src/rig.js`, `src/armour.js`, `src/frost.js` | The skeleton with its one skin, and all plates, hands and shoes. Yuki's suit follows old samurai armour: horned helmet, iron war face, laced rows |
 | `src/looks.js`, `src/aura.js` | The two fighters and their auras |
 | `src/opening.js` | The opening: he falls, cuts the title in half, it shatters, and the pieces become the game |
 | `src/combos.js` | Every combo, and how button presses become moves |
 | `src/input.js` | Phone, gamepads, keyboard and mouse as the same eight buttons |
-| `src/fabric.js` | Dragon, waves and blossoms painted onto cloak, trousers and hat |
 | `play.html`, `src/play.js` | The phone screen |
 | `kit/`, `server/` | The phone connection, from [Car_And_Controller](https://github.com/Shiv-007i/Car_And_Controller) |
 | `src/player.js` | Movement, collisions, jumping and camera |
@@ -131,4 +130,4 @@ Buildings, the bridge and rocks collide as real triangles through Three.js's Oct
 - Health and damage follow the habits of *Tekken 8*: its [health](https://esports.gg/guides/tekken-8/health-in-tekken-8-explained) and [frame data](https://tekkendocs.com/t8/framedata). Shadow caching and half-size effects: a talk on [Genshin Impact](https://nugglet.github.io/posts/2022/12/console_graphics_rendering_pipeline_genshin_impact).
 - Mood and lessons: [ASCII RONIN](https://freztech.itch.io/ascii-ronin). Grass that clumps and rolls in waves: *Ghost of Tsushima*.
 - Sword motions: original keyframes with anime timing, based on written iaido basics, such as the [Toyama-ryu notes on chiburi and noto](https://toyamaryu.org/kihon_fundamentals_chiburi_noto.htm).
-- Music: original, in the dark miyako-bushi scale. Drone, koto and flute while exploring; taiko, deep bass and distorted shamisen when the blade is out. All instruments are synthesised; no recordings are used.
+- Music: original, in the dark miyako-bushi scale. Koto and flute while exploring; in a fight a tune for strings, shamisen, flute and choir, with drums only to mark the phrases. All instruments are synthesised; no recordings are used.
