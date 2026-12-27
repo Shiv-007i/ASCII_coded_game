@@ -206,7 +206,8 @@ void main(){
   float on = 1. - clean, k = clamp(WEAVE[clamp(id, 0, 19)] * uText * 1.5, 0., 1.) * on;
 
   if (id == 3) k *= .62; else if (his) k *= .4; // grass is fine already, and cloth has its own patterns
-  float seed = hash(vec2(cell)), beat = .95 + .05 * sin(uTime * (1.5 + seed * 3.) + seed * 40.);
+  ivec2 four = cell / 2; float s4 = hash(vec2(four) * 1.13 + 4.7); bool large = s4 < .06; // here four letters may join into one
+  float seed = large ? s4 * 9. : hash(vec2(cell)), beat = .95 + .05 * sin(uTime * (1.5 + seed * 3.) + seed * 40.);
   vec3 fire = on > 0. && !sky ? texture2D(tFire, uv).rgb : vec3(0.);
   if (his) fire *= .3; // on himself it would drown the colours of his clothes
   if (id == 15) k = 0.;
@@ -254,10 +255,9 @@ void main(){
   letter = mix(letter, haze * .8, fog * .7); if (!sky && !his) k *= near;
   // Four neighbours of the same tone may join into one large sign.
   if (!sky && !his && on > 0.) {
-    ivec2 four = cell / 2; float s = hash(vec2(four) * 1.13 + 4.7);
-    if (s < .06) {
+    if (large) {
       vec4 a = texelFetch(tCells, four * 2, 0), b = texelFetch(tCells, four * 2 + 1, 0); float la = luma(a.rgb), lb = luma(b.rgb);
-      if (int(a.a) >= ${FIRST} && int(b.a) >= ${FIRST} && abs(la - lb) < .25 * max(la, lb)) { ink = kanji(s * 16., px - four * uCell * 2, uCell.y * 2); shadow = 0.; }
+      if (int(a.a) >= ${FIRST} && int(b.a) >= ${FIRST} && abs(la - lb) < .25 * max(la, lb)) { ink = kanji(s4 * 16., px - four * uCell * 2, uCell.y * 2); shadow = 0.; }
     }
   }
   // The sky stays empty and quiet. Only its stars are written.

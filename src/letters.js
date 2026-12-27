@@ -1,6 +1,6 @@
 // The letters of the curtain: only Japanese ones. From a dot to the densest kanji, so that light and dark can be written.
-// MARKS: dots, strokes and brackets. They follow edges and thin out into light; the ones after them read as writing.
-const MARKS = [...'　・、。ー…‥「」『』（）〈〉ヽヾ゛゜丶丿一二三ノ乙'];
+// MARKS: dots, strokes and corner brackets. They follow edges and thin out into light; the ones after them read as writing.
+const MARKS = [...'　・、。ー…‥「」『』ヽヾ゛゜丶丿一二三ノ乙'];
 
 // Calm places are written with old texts, down the columns and from right to left, as on a scroll. Every material has its own.
 // All are many centuries old and belong to everybody.

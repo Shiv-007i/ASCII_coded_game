@@ -216,7 +216,7 @@ export const makeSurface = (picture, own = NOBODY) => new THREE.ShaderMaterial({
             float lick = vnoise(vec2(vUv.x * 64., vUv.y * 40. + uTime * 1.5)) * .6 + vnoise(vec2(vUv.x * 150., vUv.y * 90. + uTime * 2.6)) * .4;
             float burn = cape ? pow(smoothstep(.37, .5, vUv.y + (lick - .5) * .09), 1.6) : smoothstep(.3, .5, max(art.r, art.b) - min(art.r, art.b)) * mix(.15, 1., smoothstep(.58, .69, vUv.y + (lick - .5) * .08));
             burn *= min(uAura.w, 1.) * uSpirit; float heat = clamp(burn * (.55 + .9 * lick), 0., 1.);
-            vec3 hot = uAura.r > uAura.b ? mix(vec3(.75, .05, .0), vec3(2.3, .85, .06), heat * heat) : mix(vec3(.03, .22, .95), vec3(.55, 1.5, 2.2), heat * heat); // from deep red to yellow, from deep blue to ice
+            vec3 hot = uAura.r >= uAura.b ? mix(vec3(.75, .05, .0), vec3(2.3, .85, .06), heat * heat) : mix(vec3(.03, .22, .95), vec3(.55, 1.5, 2.2), heat * heat); // from deep red to yellow, from deep blue to ice
             c = mix(c, hot, min(1., burn * 1.15) * .92);
           }
         #endif
