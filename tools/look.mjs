@@ -7,7 +7,7 @@ const [, , out, size = '1280x720', path = 'multiplayer', js = ''] = process.argv
 try {
   const p = await eye.open(`http://localhost:3220/${path.replace(/^\/+/, '')}`, { width, height, ready: '!!window.kage', patience: 60 }), shots = js.split('||'), pics = [];
   // Hands: K.fight() begins a round at once, K.go(seconds) lets the game run by itself, step by step.
-  await p.run(`(async()=>{await new Promise(r=>setTimeout(r,2500));const k=window.kage;k.renderer.setAnimationLoop(null);dispatchEvent(new CustomEvent('kage-go'));document.getElementById('front')?.remove();
+  await p.run(`(async()=>{const k=window.kage,rest=(ms)=>new Promise(r=>setTimeout(r,ms));for(let i=0;i<60&&!k.opening;i++){document.getElementById('intro')?.click();await rest(100)}k.renderer.setAnimationLoop(null);for(let i=0,t=performance.now();k.opening&&i<900;i++)k.frame(t+=16.7);k.player.stage=0;document.querySelectorAll('.is-taken').forEach((e)=>e.remove());
     window.K={go(s,dt=1/60){for(let t=0;t<s;t+=dt)k.step(dt);k.draw();},intro(){k.opening=null;k.player.stage=0;if(!k.duel.on)k.duel.open(null);for(const m of k.duel.men)m.ready=true;K.go(.02)},
     fight(){k.opening=null;k.player.stage=0;if(!k.duel.on)k.duel.open(null);k.duel.quick();K.go(1.6)},
     look(e,t,fov=40){const c=k.camera;c.position.set(...e);c.up.set(0,1,0);c.lookAt(...t);c.fov=fov;c.updateProjectionMatrix();k.U.uEye.value.copy(c.position)},

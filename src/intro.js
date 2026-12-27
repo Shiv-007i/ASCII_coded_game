@@ -4,7 +4,7 @@ import '@fontsource/m-plus-1-code/700.css';
 // rises behind the word. It is drawn in title.worker.js; here it only gets its letters. Then opening.js takes over.
 const root = document.getElementById('intro'), canvas = document.getElementById('title'), line = document.getElementById('intro-line');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const FONT = '"M PLUS 1 Code", "Yu Gothic", "MS Gothic", monospace', LETTERS = 'アカサタナハマヤラワイキシチニヒミリ影風火花月刀侍夢+=-/\\|<>*#%&KAGE0123456789';
+const FONT = '"M PLUS 1 Code", "Yu Gothic", "MS Gothic", monospace', LETTERS = 'いろはにほへとちりぬるをわかよたれそつねならむうゐのおくやまけふこえてあさきゆめみしゑひもせすアカサタナハマヤラワ影風火花月刀侍夢雪水剣心空';
 const INK = ['#fff3d8', '#ffd38a', '#f0a03c', '#c4551f', '#0a0609']; // the last one is for letters standing in front of the sun
 const TAU = Math.PI * 2;
 

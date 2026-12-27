@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { lerp } from './kit.js';
+import { FIRST, GLYPHS, LENGTHS, LINES, LONGEST, SIGNS, WRITTEN } from './letters.js';
 import { COMMON, U } from './surface.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -14,18 +15,12 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 //    footprints, ripple with the wind, and flare when a blow lands. Then the whole weave glows.
 // 6. All of it is shot like a scene at dusk: calm evening colours like a film, soft focus far away,
 //    letters that only burn where there is light, sideways bloom, grain, and the wide bars of a cinema.
+// The letters are Japanese and square (letters.js). Where there is an edge, the one with the closest shape stands there;
+// calm places carry real old texts, a different one for every material.
 // Shape matching follows the idea in "Beyond the Luminance Ramp" (Edoardo Lunardi, Codrops),
-// rewritten with exact 2 x 4 coverage and memory against flicker.
+// rewritten with exact 3 x 3 coverage and memory against flicker.
 
 export const FONT = '"M PLUS 1 Code"';
-// One calm vocabulary for everything, so the text reads as a single fabric.
-// Latin signs for light tones and edges, katakana for the body of the cloth.
-export const GLYPHS = [...' .\'`,:;-~=+!|/\\<>()?ivrcxzsaeoJYCLTIUVXZ0%#&8WMB@$アイウエオカキクコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン'];
-
-// Signs that mean something, drawn large: they hang in the evening clouds and lie here and there on the land.
-export const KANJI = [...'影雪風月花夢刀火水山空心夜星雲雨桜竹松川道声光闇音剣侍神鬼龍鶴灯霧霜春秋冬命魂絆祈永遠静'];
-const KANA = GLYPHS.indexOf('i'); // from here on, signs that read as writing. The ones before are dots and strokes
-
 const BAR = 0.058; // height of each cinema bar, as a share of the picture
 
 const quadVertex = 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }';
@@ -99,39 +94,42 @@ void main(){
 }`;
 
 const cellFragment = SHARED + /* glsl */ `
-uniform sampler2D tShape, tPrev;
-uniform vec2 uTexel; uniform int uCount; uniform float uBeat, uStill;
+uniform sampler2D tShape, tPrev, tLines;
+uniform vec2 uTexel; uniform ivec2 uGrid; uniform int uCount;
+const int WRITTEN[20] = int[20](${WRITTEN.join(', ')}), LENGTHS[${LENGTHS.length}] = int[${LENGTHS.length}](${LENGTHS.join(', ')}); uniform float uBeat, uStill;
 float tone(vec3 c){ return dot(film(c), vec3(.35, .5, .15)); }
 // Cells remember their last colour, so one bad value would stay forever. max() drops NaN; isnan() gets optimised away.
 vec4 clean4(vec4 c){ return min(max(c, vec4(0.)), vec4(64., 64., 64., 511.)); }
 void main(){
   ivec2 cell = ivec2(gl_FragCoord.xy);
   vec4 old = clean4(texelFetch(tPrev, cell, 0));
-  vec3 sum = vec3(0.); float v[8], n[8], all = 0.; for (int i = 0; i < 8; i++) v[i] = n[i] = 0.;
-  for (int y = 0; y < 8; y++) for (int x = 0; x < 4; x++) {
-    vec4 s = clean4(texelFetch(tScene, ivec2((vec2(cell * ivec2(4, 8) + ivec2(x, y)) + .5) * uTexel), 0));
+  vec3 sum = vec3(0.); float v[9], n[9], all = 0.; for (int i = 0; i < 9; i++) v[i] = n[i] = 0.;
+  for (int y = 0; y < 6; y++) for (int x = 0; x < 6; x++) {
+    vec4 s = clean4(texelFetch(tScene, ivec2((vec2(cell * 6 + ivec2(x, y)) + .5) * uTexel), 0));
     s.rgb = min(s.rgb, 4.);
-    // Slots go top-left, top-right, next row... The hidden image starts at the bottom.
+    // Slots go top-left, top-middle, top-right, next row... The hidden image starts at the bottom.
     // The fighters stand in front of the cloth: their colours must not leak into the letters around them.
-    float w = s.a > 9.5 && s.a < 12.5 ? .01 : 1.; int slot = (3 - y / 2) * 2 + x / 2;
+    float w = s.a > 9.5 && s.a < 12.5 ? .01 : 1.; int slot = (2 - y / 2) * 3 + x / 2;
     v[slot] += tone(s.rgb) * w; n[slot] += w; sum += s.rgb * w; all += w;
   }
-  sum /= all; for (int i = 0; i < 8; i++) v[i] /= n[i];
-  for (int i = 0; i < 8; i++) if (n[i] < .5) v[i] = dot(film(sum), vec3(.35, .5, .15));
-  float peak = 0., low = 1., mean = 0.;
-  for (int i = 0; i < 8; i++) { peak = max(peak, v[i]); low = min(low, v[i]); mean += v[i] * .125; }
+  sum /= all; for (int i = 0; i < 9; i++) v[i] /= n[i];
+  for (int i = 0; i < 9; i++) if (n[i] < .5) v[i] = dot(film(sum), vec3(.35, .5, .15));
+  float peak = 0., low = 1.;
+  for (int i = 0; i < 9; i++) { peak = max(peak, v[i]); low = min(low, v[i]); }
   // Even areas get a light, even weave. Where something has an edge, the glyph follows the edge.
   float edge = smoothstep(.05, .3, peak - low);
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 9; i++) {
     float shape = peak > .001 ? pow((v[i] - low * .75) / max(peak - low * .75, .001), 1.5) * peak : 0.;
     v[i] = clamp(mix(v[i] * (.24 + .6 * v[i]), shape * 1.05, edge), 0., 1.);
   }
+  // Which letter of its text would stand here: down the columns, from the right edge to the left.
+  int line = WRITTEN[clamp(idAt((vec2(cell) + .5) / vec2(uGrid)), 0, 19)], place = uGrid.y - 1 - cell.y + (uGrid.x - 1 - cell.x) * uGrid.y, written = int(texelFetch(tLines, ivec2(place % LENGTHS[line], line), 0).r);
   int prev = int(old.a), best = 0; float fresh = fract(old.a), even = 1. - edge; float bestD = 1e9, prevD = 1e9;
   for (int g = 0; g < uCount; g++) {
     float d = 0.;
-    for (int i = 0; i < 8; i++) { float w = texelFetch(tShape, ivec2(i, g), 0).r, e = v[i] - w; d += e * e; }
+    for (int i = 0; i < 9; i++) { float w = texelFetch(tShape, ivec2(i, g), 0).r, e = v[i] - w; d += e * e; }
     // On even ground there is no shape to follow. Real writing stands there, and its brightness carries the tone (see print).
-    d = mix(d, .06 * hash(vec2(cell) * .37 + float(g) * 3.71) + (g < ${KANA} ? .4 : 0.), even);
+    d = mix(d, g == written ? 0. : 1., even);
     if (g == prev) prevD = d;
     if (d < bestD) { bestD = d; best = g; }
   }
@@ -150,13 +148,13 @@ varying float vSeen; varying vec3 vRay;
 uniform ivec2 uCell, uDrift; uniform int uAcross;
 // One large sign. at: where in it, size: how big it is printed.
 float kanji(float seed, ivec2 at, int size){
-  int k = int(seed * 971.) % ${KANJI.length}; vec2 full = vec2(textureSize(tKanji, 0)); float s = full.x / 8.;
+  int k = int(seed * 971.) % ${SIGNS.length}; vec2 full = vec2(textureSize(tKanji, 0)); float s = full.x / 8.;
   return textureLod(tKanji, (vec2(k % 8, k / 8) * s + (vec2(at.x, size - 1 - at.y) + .5) * s / float(size)) / full, 0.).r;
 }
 uniform vec2 uSize, uLens;
 uniform float uWipe, uLensR, uText, uRush, uDim, uInk, uDusk;
 // How strongly each material turns to text, in ID order. Light, steel, petals, sun and fish are real.
-const float WEAVE[20] = float[20](.4, .6, .45, .85, 1., .95, 1., 1.05, .42, 0., .1, .12, 0., 0., 0., .6, .7, 0., 0., 0.);
+const float WEAVE[20] = float[20](.55, .7, .6, .85, 1.1, 1., 1.15, 1.15, .7, 0., .1, .12, 0., 0., 0., .6, .9, 0., 0., 0.);
 float luma(vec3 c){ return dot(c, vec3(.3, .59, .11)); }
 // The scene with its stair-steps smoothed away (after FXAA by Timothy Lottes).
 vec3 smoothScene(vec2 uv){
@@ -214,9 +212,9 @@ void main(){
   if (id == 15) k = 0.;
   float bright = dot(film(c.rgb * 1.4), vec3(.35, .5, .15));
   // In the shade the writing thins out letter by letter, so the darkness stays clean.
-  if (!sky && !his) k *= smoothstep(seed * .5 - .02, seed * .5 + .22, bright + dot(fire, vec3(.1)) - .06);
+  if (!sky && !his) k *= smoothstep(seed * .36 - .04, seed * .36 + .18, bright + dot(fire, vec3(.1)) - .06);
   // Letters gather where there is light, and let the picture speak where there is none.
-  if (!sky && !his) k *= mix(1., .3 + .55 * smoothstep(.12, 1., dot(fire, vec3(.5))), uDusk * on);
+  if (!sky && !his) k *= mix(1., .62 + .38 * smoothstep(.12, 1., dot(fire, vec3(.5))), uDusk * on);
   // The picture sinks into moonlight. The letters keep its colour, and carry the light.
   vec3 blue = mix(real, vec3(luma(real)) * vec3(.62, .82, 1.35), .5) * vec3(.3, .33, .45);
   vec3 night = mix(real, blue, uDusk * on * (his ? .12 : 1.));
@@ -238,7 +236,7 @@ void main(){
       // Far things sink into the colour of the horizon, layer behind layer.
       fog = id == 9 ? 0. : (1. - exp(-max(z - 14., 0.) * .012)) * .6 * painted;
       // The lens is focused on the fighters. What lies far behind them goes soft.
-      float blur = smoothstep(22., 75., z) * painted; near = 1. - .8 * smoothstep(16., 55., z) * painted;
+      float blur = smoothstep(22., 75., z) * painted; near = 1. - .5 * smoothstep(20., 70., z) * painted;
       if (blur > 0.) { vec2 b = 1.6 / vec2(textureSize(tPaint, 1)); vec3 s = vec3(0.); for (int i = 0; i < 4; i++) s += textureLod(tPaint, uv + (vec2(i & 1, i >> 1) * 2. - 1.) * b * .5, 1.3).rgb * .25; s = film(s); night = mix(night, mix(s, vec3(luma(s)) * vec3(.62, .82, 1.35), .5) * vec3(.3, .33, .45), blur * .85); }
       night = mix(night, haze * .6, fog);
       // The last light catches every edge that looks at the sky, and a line of ink closes every shape.
@@ -246,20 +244,20 @@ void main(){
       night = mix(night, dome, smoothstep(.0, .7, open) * painted);
     }
   }
-  vec3 under = night * (1. - .5 * k) + real * min(fire, 1.4) * .34 * on;
+  vec3 under = night * (1. - .62 * k) + real * min(fire, 1.4) * .34 * on;
   vec3 base = film(c.rgb * 1.4 * (sky ? 1. : mix(1., light.a, .5)) + .012);
   float top = max(max(base.r, base.g), max(base.b, .001));
-  vec3 letter = mix(base, base / top * pow(top, .7), .75) * mix(1., .5, uDusk * on) * beat + fire * (.3 + base) * 1.35;
+  vec3 letter = mix(base, base / top * pow(top, .7), .75) * mix(1., .82, uDusk * on) * beat + fire * (.3 + base) * 1.35;
   letter *= 1. + (vec3(hash(vec2(cell) + 1.7), hash(vec2(cell) + 5.3), hash(vec2(cell) + 9.1)) - .5) * vec3(.2, .13, .26); // hand-dyed: no two letters have quite the same colour
   letter += fresh * fresh * base * .5 * on;
   if (!sky && !his) letter *= mix(vec3(1.), vec3(1.2, 1.06, .84), painted);
   letter = mix(letter, haze * .8, fog * .7); if (!sky && !his) k *= near;
-  // Two neighbours of the same tone may join into one large sign.
+  // Four neighbours of the same tone may join into one large sign.
   if (!sky && !his && on > 0.) {
-    ivec2 pair = cell / ivec2(2, 1); float s = hash(vec2(pair) * 1.13 + 4.7);
+    ivec2 four = cell / 2; float s = hash(vec2(four) * 1.13 + 4.7);
     if (s < .06) {
-      vec4 a = texelFetch(tCells, pair * ivec2(2, 1), 0), b = texelFetch(tCells, pair * ivec2(2, 1) + ivec2(1, 0), 0); float la = luma(a.rgb), lb = luma(b.rgb);
-      if (int(a.a) >= ${KANA} && int(b.a) >= ${KANA} && abs(la - lb) < .25 * max(la, lb)) { ink = kanji(s * 16., px - pair * uCell * ivec2(2, 1), uCell.y); shadow = 0.; }
+      vec4 a = texelFetch(tCells, four * 2, 0), b = texelFetch(tCells, four * 2 + 1, 0); float la = luma(a.rgb), lb = luma(b.rgb);
+      if (int(a.a) >= ${FIRST} && int(b.a) >= ${FIRST} && abs(la - lb) < .25 * max(la, lb)) { ink = kanji(s * 16., px - four * uCell * 2, uCell.y * 2); shadow = 0.; }
     }
   }
   // The sky stays empty and quiet. Only its stars are written.
@@ -477,7 +475,7 @@ export class Curtain {
     const t = (value = null) => ({ value }), v2 = () => t(new THREE.Vector2());
     const target = (extra) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, ...extra });
     this.hidden = target({ depthBuffer: true, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
-    this.#cells = [target(), target()]; this.#light = [target(), target()];
+    const exact = { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }; this.#cells = [target(exact), target(exact)]; this.#light = [target(), target()];
     this.#ghosts = [target(), target()];
     this.#air = target({ count: 3 });
     this.#hero = target({ depthBuffer: true, samples: 4 }); this.#paint = target({ minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
@@ -489,64 +487,69 @@ export class Curtain {
     this.lightMat = make(lightFragment, { ...both, uSize: v2(), uAspect: t(1) });
     this.paintMat = make(paintFragment, both);
     this.blurMat = make(blurFragment, { tLight: t(), uStep: v2() });
-    this.cellMat = make(cellFragment, { ...both, tShape: t(), tPrev: t(), uTexel: v2(), uCount: t(GLYPHS.length), uBeat: t(0), uStill: t(1) });
+    this.cellMat = make(cellFragment, { ...both, tShape: t(), tPrev: t(), tLines: t(), uGrid: t([1, 1]), uTexel: v2(), uCount: t(GLYPHS.length), uBeat: t(0), uStill: t(1) });
     this.ghostMat = make(ghostFragment, { ...both, tPast: t(), uFresh: t(0) });
     this.glowMat = make(glowFragment, { tWoven: t(this.woven.texture), uSize: v2() });
     this.finishMat = make(finishFragment, { tWoven: t(this.woven.texture), tGlow: t(this.#glow[0].texture), tHaze: t(this.#haze[0].texture), uSize: v2(), uGlow: t(0), uTime: U.uTime, uMono: t(0), uShafts: t(0), uSunAt: this.sun, uPower: t(0), uBlow: t(new THREE.Vector4()), uBlowColor: t(new THREE.Color()) });
     const unproject = t(new THREE.Matrix4());
     this.printMat = make(printFragment, { ...U, ...both, uUnproject: unproject, tPaint: t(this.#paint.texture), tKanji: t(), uDrift: t([0, 0]), tGhost: t(), uDusk: t(0), tFire: t(this.#air.textures[0]), tMirror: t(this.#air.textures[1]), tAir: t(this.#air.textures[2]), tCells: t(), tAtlas: t(), tLight: t(this.#light[0].texture), tHero: t(this.#hero.texture), uSharp: t(0),
-      uCell: t([8, 16]), uAcross: t(16), uSize: v2(), uLens: v2(), uWipe: t(0), uLensR: t(0), uText: t(0), uRush: t(0), uDim: t(0), uInk: t(0) }, { vertexShader: printVertex });
+      uCell: t([16, 16]), uAcross: t(16), uSize: v2(), uLens: v2(), uWipe: t(0), uLensR: t(0), uText: t(0), uRush: t(0), uDim: t(0), uInk: t(0) }, { vertexShader: printVertex });
     this.airMat = make(airFragment, { ...U, ...both, uSize: v2(), uUnproject: unproject, uProject: t(new THREE.Matrix4()), uPulse: t(this.#pulses) }, { glslVersion: THREE.GLSL3 });
     this.#quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.printMat);
     this.#quad.frustumCulled = false;
     this.#scene.add(this.#quad);
   }
 
+  // Letters with very many strokes: drawn thinner, or they would close up into a black square.
+  #dense = null;
+  #heavy(family) {
+    if (this.#dense) return this.#dense; const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d', { willReadFrequently: true }); x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `700 46px ${family}`;
+    return this.#dense = new Set(GLYPHS.filter((ch) => { x.clearRect(0, 0, 48, 48); x.fillText(ch, 24, 25); const d = x.getImageData(0, 0, 48, 48).data; let ink = 0; for (let i = 3; i < d.length; i += 4) ink += d[i]; return ink / 255 / 48 / 48 > 0.33; }));
+  }
   // Draw every glyph at its exact printed size, and measure where its ink sits.
   #atlas(w, h) {
-    const across = 16, rows = Math.ceil(GLYPHS.length / across);
+    const across = 16, rows = Math.ceil(GLYPHS.length / across), family = `${FONT}, "Yu Gothic", "MS Gothic", sans-serif`;
     const canvas = document.createElement('canvas');
     canvas.width = across * w; canvas.height = rows * h;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = `700 ${h}px ${FONT}, "Cascadia Mono", Consolas, monospace`;
+    const heavy = this.#heavy(family);
     GLYPHS.forEach((ch, i) => {
       const x = (i % across) * w, y = Math.floor(i / across) * h;
       ctx.save();
       ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-      ctx.translate(x + w / 2, y + h * 0.53);
-      ctx.scale(Math.min(1.15, (w * 1.04) / ctx.measureText(ch).width), 1);
-      ctx.fillText(ch, 0, 0);
+      ctx.font = `${heavy.has(ch) ? 500 : 700} ${h * 0.98}px ${family}`; ctx.fillText(ch, x + w / 2, y + h * 0.53);
       ctx.restore();
     });
     const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     const ink = new Uint8Array(canvas.width * canvas.height);
     for (let i = 0; i < ink.length; i++) ink[i] = px[i * 4];
-    const shape = new Float32Array(8 * GLYPHS.length);
+    const shape = new Float32Array(9 * GLYPHS.length);
     GLYPHS.forEach((_, g) => {
       const ox = (g % across) * w, oy = Math.floor(g / across) * h;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const slot = Math.min(3, Math.floor((y / h) * 4)) * 2 + Math.min(1, Math.floor((x / w) * 2));
-        shape[g * 8 + slot] += ink[(oy + y) * canvas.width + ox + x] / 255 / ((w * h) / 8);
+        const slot = Math.min(2, Math.floor((y / h) * 3)) * 3 + Math.min(2, Math.floor((x / w) * 3));
+        shape[g * 9 + slot] += ink[(oy + y) * canvas.width + ox + x] / 255 / ((w * h) / 9);
       }
     });
     // Each slot is scaled by its own fullest glyph, so flat tones use the whole vocabulary.
-    for (let s = 0; s < 8; s++) {
+    for (let s = 0; s < 9; s++) {
       let peak = 1e-4;
-      for (let g = 0; g < GLYPHS.length; g++) peak = Math.max(peak, shape[g * 8 + s]);
-      for (let g = 0; g < GLYPHS.length; g++) shape[g * 8 + s] /= peak;
+      for (let g = 0; g < GLYPHS.length; g++) peak = Math.max(peak, shape[g * 9 + s]);
+      for (let g = 0; g < GLYPHS.length; g++) shape[g * 9 + s] /= peak;
     }
     const tex = (data, tw, th, type) => { const q = new THREE.DataTexture(data, tw, th, THREE.RedFormat, type); q.unpackAlignment = 1; q.needsUpdate = true; return q; };
     this.printMat.uniforms.tAtlas.value?.dispose();
     this.cellMat.uniforms.tShape.value?.dispose();
     this.printMat.uniforms.tAtlas.value = tex(ink, canvas.width, canvas.height, THREE.UnsignedByteType);
-    this.cellMat.uniforms.tShape.value = tex(shape, 8, GLYPHS.length, THREE.FloatType);
+    this.cellMat.uniforms.tShape.value = tex(shape, 9, GLYPHS.length, THREE.FloatType);
+    this.cellMat.uniforms.tLines.value ??= tex(new Float32Array(LINES.flat()), LONGEST, LINES.length, THREE.FloatType);
     this.printMat.uniforms.uAcross.value = across;
     // The large signs, drawn twice as high as a letter.
-    const s = h * 2, big = document.createElement('canvas'); big.width = 8 * s; big.height = Math.ceil(KANJI.length / 8) * s;
+    const s = h * 2, big = document.createElement('canvas'); big.width = 8 * s; big.height = Math.ceil(SIGNS.length / 8) * s;
     const b = big.getContext('2d'); b.fillStyle = '#fff'; b.textAlign = 'center'; b.textBaseline = 'middle'; b.font = `700 ${s * 0.94}px ${FONT}, "Yu Gothic", sans-serif`;
-    KANJI.forEach((ch, i) => b.fillText(ch, (i % 8 + 0.5) * s, (Math.floor(i / 8) + 0.54) * s));
+    SIGNS.forEach((ch, i) => b.fillText(ch, (i % 8 + 0.5) * s, (Math.floor(i / 8) + 0.54) * s));
     const seen = b.getImageData(0, 0, big.width, big.height).data, signs = new Uint8Array(big.width * big.height);
     for (let i = 0; i < signs.length; i++) signs[i] = seen[i * 4 + 3];
     this.printMat.uniforms.tKanji.value?.dispose(); const k = this.printMat.uniforms.tKanji.value = tex(signs, big.width, big.height, THREE.UnsignedByteType); k.minFilter = k.magFilter = THREE.LinearFilter;
@@ -554,7 +557,7 @@ export class Curtain {
 
   // width, height and charHeight in device pixels.
   resize(width, height, charHeight) {
-    const h = Math.max(8, Math.round(charHeight)), w = Math.max(4, Math.round(h / 2));
+    const h = Math.max(8, Math.round(charHeight)), w = h; // Japanese letters are square
     this.cell = [w, h];
     this.cols = Math.ceil(width / w); this.rows = Math.ceil(height / h);
     this.#atlas(w, h);
@@ -568,7 +571,7 @@ export class Curtain {
     const lw = Math.ceil(width / 6), lh = Math.ceil(height / 6);
     for (const l of this.#light) l.setSize(lw, lh);
     this.lightMat.uniforms.uSize.value.set(lw, lh); this.lightMat.uniforms.uAspect.value = this.aspect;
-    this.printMat.uniforms.uCell.value = [w, h];
+    this.printMat.uniforms.uCell.value = [w, h]; this.cellMat.uniforms.uGrid.value = [this.cols, this.rows];
     this.printMat.uniforms.uSize.value.set(this.cols * w, this.rows * h);
     U.uScreen.value.copy(this.printMat.uniforms.uSize.value);
   }
@@ -619,7 +622,7 @@ export class Curtain {
     const detail = this.wipe > 0 || this.lens.r > 0 ? Math.min(1, this.detail + 0.3) : this.detail;
     const [w, h] = this.cell, W = Math.round(this.cols * w * detail), H = Math.round(this.rows * h * detail);
     this.hidden.setSize(W, H); this.#paint.setSize(W, H);
-    this.cellMat.uniforms.uTexel.value.set(W / (this.cols * 4), H / (this.rows * 8));
+    this.cellMat.uniforms.uTexel.value.set(W / (this.cols * 6), H / (this.rows * 6));
     const s = this.#at.copy(camera.position).addScaledVector(sunDir, 500).project(camera);
     const ahead = s.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(s.x), Math.abs(s.y)) - 1) / 0.7) : 0;
     this.sun.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, ahead);
