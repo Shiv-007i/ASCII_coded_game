@@ -591,11 +591,12 @@ export class Curtain {
   get hero() { return this.#hero.texture; } // the fighters alone, sharp, on nothing
   get aspect() { return (this.cols * this.cell[0]) / (this.rows * this.cell[1]); }
 
-  // Gets every pass ready without holding up the page.
-  async warm() {
-    for (const [material, where] of [[this.lightMat, this.#light[0]], [this.paintMat, this.#paint], [this.blurMat, this.#light[1]], [this.cellMat, this.#cells[0]], [this.ghostMat, this.#ghosts[0]], [this.airMat, this.#air], [this.printMat, this.woven], [this.glowMat, this.#glow[0]], [this.finishMat, null]]) {
-      this.#quad.material = material; this.#renderer.setRenderTarget(where); await this.#renderer.compileAsync(this.#scene, this.#cam);
+  // Gets every pass ready without holding up the page. All are handed over at once: the driver works on several at a time.
+  warm() {
+    const all = []; for (const [material, where] of [[this.lightMat, this.#light[0]], [this.paintMat, this.#paint], [this.blurMat, this.#light[1]], [this.cellMat, this.#cells[0]], [this.ghostMat, this.#ghosts[0]], [this.airMat, this.#air], [this.printMat, this.woven], [this.glowMat, this.#glow[0]], [this.finishMat, null]]) {
+      this.#quad.material = material; this.#renderer.setRenderTarget(where); all.push(this.#renderer.compileAsync(this.#scene, this.#cam));
     }
+    return Promise.all(all);
   }
 
   // The camera has cut to another place: nothing of the old picture may linger.

@@ -282,8 +282,9 @@ renderer.setAnimationLoop(frame);
 // Shaders compile on first use: draw once here, while the front page still covers everything.
 await loading(0.9, 'Lighting the lanterns');
 // Also what is still invisible, so the first slash does not stutter. Asked politely: the driver compiles on its own threads.
-renderer.setRenderTarget(curtain.hidden); await renderer.compileAsync(scene, camera); await curtain.warm(); await finale.warm(); await victory.warm(); renderer.setRenderTarget(null); await renderer.compileAsync(curtain.overlay, camera);
+renderer.setRenderTarget(curtain.hidden); const ready = [renderer.compileAsync(scene, camera), curtain.warm(), finale.warm()]; renderer.setRenderTarget(null); await Promise.all([...ready, renderer.compileAsync(curtain.overlay, camera)]);
 step(0.016); draw(); await loading(0.97); draw();
+victory.warm().catch(() => {}); // not waited for
 
 // What the front page needs. onButton: called when a phone or gamepad button starts the game.
 export const game = {
