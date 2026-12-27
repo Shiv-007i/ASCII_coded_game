@@ -18,8 +18,8 @@ export const WRITTEN = ['iroha', 'stones', 'stones', 'spring', 'spring', 'bells'
 
 const KANA = 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン';
 // From light to heavy: few strokes to very many.
-const KANJI = '人入八十力刀大小川山口上下土士千天水火木月日中心少生白石立目旦里雨空虫糸見足車金門長青音風飛食馬鳥魚黒雪雲星琴無番道遠夢楽塩電墓慕幕墨龍霧霜露闇艦響鐘鷹籠轟鬱麗鬼魔騎驚';
-export const GLYPHS = [...new Set([...MARKS, ...KANA, ...Object.values(TEXTS).join(''), ...KANJI])];
+const DENSE = '人入八十力刀大小川山口上下土士千天水火木月日中心少生白石立目旦里雨空虫糸見足車金門長青音風飛食馬鳥魚黒雪雲星琴無番道遠夢楽塩電墓慕幕墨龍霧霜露闇艦響鐘鷹籠轟鬱麗鬼魔騎驚';
+export const GLYPHS = [...new Set([...MARKS, ...KANA, ...Object.values(TEXTS).join(''), ...DENSE])];
 export const FIRST = MARKS.length; // from here on, signs that read as writing
 
 // The texts as numbers of letters, one row each, repeated to the same length.
@@ -27,4 +27,4 @@ export const LENGTHS = NAMES.map((n) => TEXTS[n].length), LONGEST = Math.max(...
 export const LINES = NAMES.map((n) => Array.from({ length: LONGEST }, (_, i) => GLYPHS.indexOf(TEXTS[n][i % TEXTS[n].length])));
 
 // Signs that mean something, drawn large: they hang in the evening clouds and lie here and there on the land.
-export const SIGNS = [...'影雪風月花夢刀火水山空心夜星雲雨桜竹松川道声光闇音剣侍神鬼龍鶴灯霧霜春秋冬命魂絆祈永遠静'];
+export const KANJI = [...'影雪風月花夢刀火水山空心夜星雲雨桜竹松川道声光闇音剣侍神鬼龍鶴灯霧霜春秋冬命魂絆祈永遠静'];

@@ -4,8 +4,6 @@ import '@fontsource/m-plus-1-code/700.css';
 import './style.css';
 import { clothCare } from './engine/cloth.js';
 import { Pace } from './pace.js';
-import { Curtain, FONT } from './curtain.js';
-import { GLYPHS, SIGNS } from './letters.js';
 import { Duel } from './duel.js';
 import { createDuelUI } from './duel-ui.js';
 import { Finale } from './finale.js';
@@ -29,7 +27,9 @@ import { LAKE, PLACES, POND, START } from './world/terrain.js';
 import { gust } from './wind.js';
 
 const canvas = document.getElementById('view');
-const state = { curtain: true, text: 0.6, size: 15, glow: 0.8, dusk: 0.8, music: 0.6, sounds: 0.8 };
+// The duel is written in Japanese, the demo keeps the curtain it always had.
+const { Curtain, FONT, GLYPHS, KANJI } = LAKE ? { ...await import('./curtain.js'), ...await import('./letters.js') } : await import('./curtain-demo.js');
+const state = { curtain: true, text: 0.6, size: LAKE ? 15 : 11, glow: 0.8, dusk: 0.8, music: 0.6, sounds: 0.8 };
 const ui = createUI({ onCurtain: setCurtain, onChange: change });
 
 let renderer;
@@ -42,7 +42,7 @@ try {
 renderer.autoClear = true;
 
 // The curtain is made of letters, so the letters must exist first. If loading fails, system fonts take over.
-await Promise.allSettled([500, 700].map((weight) => document.fonts.load(`${weight} 16px ${FONT}`, [...GLYPHS, ...SIGNS].join(''))));
+await Promise.allSettled([500, 700].map((weight) => document.fonts.load(`${weight} 16px ${FONT}`, [...GLYPHS, ...KANJI].join(''))));
 
 // Tells the front page how far we are, and lets it draw a frame before the next heavy step.
 function loading(done, what) {

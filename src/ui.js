@@ -136,7 +136,7 @@ export function createUI({ onCurtain, onChange } = {}) {
 
   const curtainSliderRows = [
     slider('text', 'Text strength', 0, 1, 0.05, pct),
-    slider('size', 'Character size', 10, 28, 1, raw),
+    slider('size', 'Character size', 8, 28, 1, raw),
     slider('glow', 'Letter glow', 0, 1.5, 0.05, pct),
     slider('dusk', 'Darkness', 0, 1, 0.05, pct),
   ];

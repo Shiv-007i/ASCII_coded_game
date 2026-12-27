@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ID } from '../src/kit.js';
-import { FIRST, GLYPHS, LENGTHS, LINES, LONGEST, SIGNS, TEXTS, WRITTEN } from '../src/letters.js';
+import { FIRST, GLYPHS, LENGTHS, LINES, LONGEST, KANJI, TEXTS, WRITTEN } from '../src/letters.js';
 
 test('the curtain knows only Japanese letters, each one once', () => {
   assert.equal(new Set(GLYPHS).size, GLYPHS.length); assert.ok(GLYPHS.length > 200 && GLYPHS.length < 512); // the shader keeps a letter's number below 512
-  for (const ch of [...GLYPHS, ...SIGNS]) assert.match(ch, /[\u3000-\u30ff\u4e00-\u9fff\u2025\u2026]/, ch);
+  for (const ch of [...GLYPHS, ...KANJI]) assert.match(ch, /[\u3000-\u30ff\u4e00-\u9fff\u2025\u2026]/, ch);
 });
 
 test('every material has a text, and every text can be written', () => {

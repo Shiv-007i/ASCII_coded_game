@@ -44,3 +44,4 @@ Not checked: sound by ear, real phones, two people.
 
 JAPANESE CURTAIN (28 Dec), branch japanese-curtain, an experiment the user tests: src/letters.js (letters, texts per material, WRITTEN by ID), square cells, 3 x 3 shapes, cells in float targets (letter numbers above 128). To drop it: stay on version-2. To keep it: merge japanese-curtain into version-2. Speed equal to the old curtain.
 Loading: victory.js was one program of six films and took 11 s to compile; now one per film, in the background (also on version-2).
+The demo is not to be touched (user, 28 Dec): it keeps the old curtain, src/curtain-demo.js; main.js picks by LAKE. Open: graphify hooks fail now and then (uvx, private app storage for Python) and cost 4 s each; the installed `graphify` command does the same in 0.6 s.

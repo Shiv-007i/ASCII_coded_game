@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { lerp } from './kit.js';
-import { FIRST, GLYPHS, LENGTHS, LINES, LONGEST, SIGNS, WRITTEN } from './letters.js';
+import { FIRST, GLYPHS, KANJI as SIGNS, LENGTHS, LINES, LONGEST, WRITTEN } from './letters.js';
 import { COMMON, U } from './surface.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
