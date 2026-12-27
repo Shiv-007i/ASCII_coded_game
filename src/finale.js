@@ -95,7 +95,7 @@ export class Finale {
     this.scene.clear(); this.scene.add(this.quad); this.broken.clear(); this.broken.add(this.glass);
   }
   // Shaders compile here, while nobody is waiting.
-  async warm() { this.#build(); this.renderer.setRenderTarget(this.still); await this.renderer.compileAsync(this.scene, this.flat); this.renderer.setRenderTarget(null); await this.renderer.compileAsync(this.broken, this.flat); }
+  warm() { this.#build(); this.renderer.setRenderTarget(this.still); const ink = this.renderer.compileAsync(this.scene, this.flat); this.renderer.setRenderTarget(null); return Promise.all([ink, this.renderer.compileAsync(this.broken, this.flat)]); }
   // mode: 0 ink and sun, 1 cut in two, 2 pale
   // The big picture, in the size of the window as it is now.
   picture() { const size = this.renderer.getDrawingBufferSize(new THREE.Vector2()); if (!this.size?.equals(size)) this.#build(); return this.live; }
