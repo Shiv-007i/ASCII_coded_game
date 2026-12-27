@@ -41,3 +41,6 @@ WINNER FILMS AND SPECIALS (27 Dec): the user never saw a special move. Three cau
 src/victory.js: six films after docs/design/ref/pose_01..06 (user's "cool fight pose" PDF). Look: node tools/films.mjs out.webp 0,1,2 0.8,1.9,3 800x450 [level]. Hits: curtain.blow (black and white, stroke, cracks). Music: 160 bpm, sound.heat.
 Speed on Intel, level 4: fight 18 ms, films about 25 ms, special 17 ms. The body movements are unchanged on purpose (user loves them).
 Not checked: sound by ear, real phones, two people.
+
+JAPANESE CURTAIN (28 Dec), branch japanese-curtain, an experiment the user tests: src/letters.js (letters, texts per material, WRITTEN by ID), square cells, 3 x 3 shapes, cells in float targets (letter numbers above 128). To drop it: stay on version-2. To keep it: merge japanese-curtain into version-2. Speed equal to the old curtain.
+Loading: victory.js was one program of six films and took 11 s to compile; now one per film, in the background (also on version-2).
